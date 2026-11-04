@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/models/bookmark.dart';
-import '../bookmark_state.dart';
+import '../stores/bookmark_state.dart';
+import '../viewmodels/bookmark.dart';
 
 /// 递归收集 parentId 下所有子孙文件夹 ID（含自身）
 List<String> _collectAllDescendants(List<BookmarkFolder> folders, String parentId) {

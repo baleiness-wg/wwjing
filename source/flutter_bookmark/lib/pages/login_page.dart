@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../app/app_config.dart';
-import '../../bookmarks/presentation/bookmark_state.dart';
+import '../constants/app_config.dart';
+import '../stores/bookmark_state.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, this.appConfig});

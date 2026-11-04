@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../domain/services/cover_url_cleaner.dart';
+import '../utils/cover_url_cleaner.dart';
 
 class BookmarkCover extends StatelessWidget {
   const BookmarkCover({

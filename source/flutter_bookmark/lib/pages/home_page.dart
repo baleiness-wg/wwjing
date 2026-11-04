@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../domain/models/bookmark.dart';
-import '../../../../app/app_config.dart';
-import '../../../../core/platform/link_launcher.dart';
-import '../bookmark_state.dart';
-import '../widgets/bookmark_item_card.dart';
-import '../folders/folder_navigation.dart';
-import '../folders/folder_picker_dialog.dart';
-import '../widgets/random_folders_filter_dialog.dart';
+import '../components/bookmark_item_card.dart';
+import '../components/folder_picker_dialog.dart';
+import '../components/random_folders_filter_dialog.dart';
+import '../constants/app_config.dart';
+import '../stores/bookmark_state.dart';
+import '../viewmodels/bookmark.dart';
+import '../utils/link_launcher.dart';
+import 'folder_navigation.dart';
 
 sealed class _DragEntry {
   const _DragEntry();

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/models/bookmark.dart';
-import '../bookmark_state.dart';
+import '../stores/bookmark_state.dart';
+import '../viewmodels/bookmark.dart';
 
 Future<String?> showFolderPicker({
   required BuildContext context,

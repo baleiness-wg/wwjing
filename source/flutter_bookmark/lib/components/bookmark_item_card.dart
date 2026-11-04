@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/models/bookmark.dart';
+import '../viewmodels/bookmark.dart';
 import 'app_popup_menu.dart';
 import 'bookmark_cover.dart';
 

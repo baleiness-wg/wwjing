@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../../domain/models/bookmark.dart';
-import '../../domain/services/shared_link_parser.dart';
-import '../../data/metadata/bilibili_resolver.dart';
-import '../../data/metadata/douyin_resolver.dart';
-import '../../../../core/platform/link_launcher.dart';
-import '../bookmark_state.dart';
-import '../widgets/bookmark_cover.dart';
-import '../folders/folder_picker_dialog.dart';
+import '../components/bookmark_cover.dart';
+import '../components/folder_picker_dialog.dart';
+import '../stores/bookmark_state.dart';
+import '../viewmodels/bookmark.dart';
+import '../utils/bilibili_resolver.dart';
+import '../utils/douyin_resolver.dart';
+import '../utils/link_launcher.dart';
+import '../utils/shared_link_parser.dart';
 
 class BookmarkForm extends StatefulWidget {
   const BookmarkForm({super.key});

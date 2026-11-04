@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/app_config.dart';
-import '../../domain/models/bookmark.dart';
-import '../bookmark_state.dart';
-import '../widgets/app_popup_menu.dart';
-import 'folder_picker_dialog.dart';
+import '../components/app_popup_menu.dart';
+import '../components/folder_picker_dialog.dart';
+import '../constants/app_config.dart';
+import '../stores/bookmark_state.dart';
+import '../viewmodels/bookmark.dart';
 
 class FolderNavigation extends StatelessWidget {
   const FolderNavigation({

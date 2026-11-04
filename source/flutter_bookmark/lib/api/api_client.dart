@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../../features/bookmarks/domain/models/bookmark.dart';
-import '../storage/token_store.dart';
+import '../viewmodels/bookmark.dart';
+import '../utils/token_store.dart';
 
 class ApiException implements Exception {
   const ApiException(this.message, {this.statusCode, this.code, this.data});

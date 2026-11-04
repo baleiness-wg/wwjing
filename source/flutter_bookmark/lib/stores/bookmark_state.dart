@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../domain/models/bookmark.dart';
-import '../domain/services/shared_link_parser.dart';
-import '../../../core/network/api_client.dart';
-import '../../../core/storage/preferences_store.dart';
-import '../../../core/storage/token_store.dart';
+import '../api/api_client.dart';
+import '../viewmodels/bookmark.dart';
+import '../utils/preferences_store.dart';
+import '../utils/shared_link_parser.dart';
+import '../utils/token_store.dart';
 
 enum BookmarkView { all, uncategorized, folder }
 
