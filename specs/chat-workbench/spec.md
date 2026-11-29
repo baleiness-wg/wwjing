@@ -1,6 +1,6 @@
 # 表格聊天工作台 模块规格说明
 
-- 版本：202611291447
+- 版本：202611291556
 - 最后更新：2026-11-29
 - 模块名称：chat-workbench（表格与文字聊天工作台）
 
@@ -19,7 +19,13 @@
 - 浏览器本地只保存已创建或密码验证成功加入的房间；房间列表不展示服务端全部房间。用户按完整房间名称搜索并输入密码，验证成功后加入本地列表。
 - 本地房间可从列表移除而不删除服务端房间；房间所有者仍可删除服务端房间。房间名称、密码、所有者、工作表内容、作者信息、列宽和导入样式由服务端持久化；服务端更新或重启后房间 ID 保持不变，可继续搜索和进入。在线连接、编辑锁和未提交草稿不持久化。
 - 服务端使用 PostgreSQL 房间表 `office_rooms` 和工作表内容表 `office_room_contents` 保存房间及内容；房间创建、删除、密码修改和工作表变更在数据库事务提交后才回复成功，写入失败时提示错误，不得谎称保存成功。同一房间的写入按顺序处理，避免覆盖并发编辑。
-- 首次启动时如配置的旧文件目录存在房间文件，则将其导入数据库并保留原房间 ID、密码和内容；已迁移文件不得覆盖数据库中已有房间，原文件保留。Docker 默认不挂载旧文件卷，需迁移旧卷时由部署者临时挂载并指定 `OFFICE_DATA_DIR`。
+- 本次升级后不再从旧文件导入 Office 房间；已有旧房间及内容按用户要求清除。
+- 服务端为每个游客登记唯一身份并生成独立随机凭证；数据库只保存凭证摘要，浏览器保存凭证，刷新和重新进入后复用。同浏览器多标签页必须共享同一身份，凭证验证失败不得静默更换身份；游客昵称和设备 ID 不可作为身份验证依据。
+- 游客凭证存于当前浏览器本地，清除站点数据后无法恢复或继续管理原游客创建的房间；各设备和浏览器的游客身份独立。
+- Office 的 HTTP 请求及 WebSocket 连接必须验证游客凭证；创建房间的游客身份作为所有者，修改密码和删除房间仅允许相同的已验证所有者。房间密码继续用于房间访问，游客凭证不替代房间密码。
+- 本次升级按用户要求一次性清除原有 Office 房间和内容，并禁止从旧文件重新导入；其他业务数据不受影响。
+- 右上角用户菜单可打开 Office 内账号登录弹窗；使用现有账号密码由服务端验证，不跳转到其他登录页面。登录后以用户名显示，游客身份作废；原游客写过的单元格作者及创建的房间归属迁移到登录账号。
+- 登录后右上角不提供随意修改昵称；退出账号后创建新的游客身份。登录、退出失败时保留当前身份并提示错误。
 - 搜索房间始终查询当前服务端，不使用本地列表作为搜索结果；查询不得使用浏览器缓存。
 - 搜索和房间状态查询应在 10 秒内超时；用户主动搜索失败时显示网络错误并解除操作锁以便重试。仅在服务端确认房间不存在或同名房间 ID 已改变时清除对应本地入口和密码，网络异常不得清除。
 
@@ -78,6 +84,33 @@
 
 ## 接口说明
 
+### 创建游客身份
+
+- 接口路径：`/api/office/guest`。
+- 请求方式：POST 创建；GET 验证已保存的游客凭证。
+- 请求参数：无；同一浏览器只在没有已有凭证时创建。
+- 返回参数：`id` 为唯一游客身份，`credential` 为仅客户端保存的秘密凭证；响应禁止缓存。
+- GET 使用 `X-Office-Guest-Id` 和 `X-Office-Guest-Credential`，验证成功返回 `id`，失败返回 401。
+
+```json
+{"id":"guest-unique-id","credential":"random-secret"}
+```
+
+### Office 登录和退出
+
+- 接口路径：`/api/office/login`、`/api/office/logout`。
+- 请求方式：POST。
+- 请求参数：登录携带当前游客凭证及用户名、密码；退出携带 Office 登录令牌。
+- 返回参数：登录返回账号身份和 Office 令牌；退出撤销登录令牌并返回新游客身份和凭证。
+
+```json
+{"username":"example","password":"example-password"}
+```
+
+```json
+{"user":{"id":"user-id","username":"example"},"token":"office-session-token"}
+```
+
 ### 按名称查询房间
 
 - 接口路径：`GET /api/office/rooms?name=<房间名称>`。
@@ -104,7 +137,7 @@
 {"room":{"id":"room-example","name":"项目协作","protected":true,"online":0}}
 ```
 
-- WebSocket 路径：`/api/office/ws?token=Bearer%20<token>&roomId=<roomId>&password=<password>`。
+- WebSocket 路径：`/api/office/ws?roomId=<roomId>&password=<password>`，游客使用 `Sec-WebSocket-Protocol` 的 `office`、`office-id.<id>`、`office-secret.<credential>` 传递身份；登录用户使用 `office`、`office-session.<token>`。HTTP 游客请求使用 `X-Office-Guest-Id` 和 `X-Office-Guest-Credential`，登录请求使用 `X-Office-Session`，无效身份返回 401，WebSocket 验证失败以 4001 关闭。
 - WebSocket 消息：客户端发送 `cell:lock`、`cell:unlock`、`cell:update`、`sheet:initialize`、`sheet:replace`；服务端发送 `snapshot`、`presence`、`cell:lock`、`cell:unlock`、`cell:updated`、`sheet:initialized`、`sheet:replaced`、`cell:lock:rejected` 和 `cell:update:ack`。`snapshot.online`、`presence.count` 及 HTTP 房间信息中的 `online` 为当前房间按浏览器 ID 去重的在线人数；已验证房间连接的 `snapshot.members` 和 `presence.members` 包含在线昵称 `name`、用于内部识别的设备 ID `clientId`、浏览器 `browser` 和设备类型 `deviceType`，未提供 ID 的连接各自计数。WebSocket 连接可通过 `browser` 与 `deviceType` 参数发送归一化的浏览器和设备类别，服务端校验后返回；未知或旧客户端返回未知。
 - 服务端无法持久化 WebSocket 写操作时发送 `office:save-error`，包含操作的 `requestId` 和错误提示，客户端显示保存失败。
 
@@ -118,7 +151,7 @@
 - `cell:lock` 和 `cell:update` 均以服务端返回的结果为准，锁与连接绑定，连接关闭后自动释放。
 - HTTP 快照：`GET /api/office/snapshot`，返回 `user`、`topics`、`locks` 和房间基本信息 `room`；旧客户端忽略新增字段。
 - HTTP 快照、单元格和锁请求使用 `X-Office-Room` 指定房间；密码写入 `X-Office-Password`，编码后使用 `X-Office-Password-Encoding: uri`，快照验证失败返回 403。
-- HTTP 单元格写入可通过 `X-Office-Client-Id` 提供浏览器稳定身份；WebSocket 通过 `clientId` 参数携带同一身份，`user:rename` 包含新 ID 和原 ID，服务端同步匹配身份的作者并广播 `user:renamed`。
+- HTTP 和 WebSocket 编辑均使用服务端验证后的游客 ID 作为作者和设备身份，忽略客户端自报的设备 ID；`user:rename` 包含新 ID 和原 ID，服务端同步匹配身份的作者并广播 `user:renamed`。
 
 ```json
 {"type":"user:rename","oldName":"游客123456","name":"新昵称"}
@@ -178,3 +211,5 @@
 | 2026-11-29 | 202611291431 | 页面顶部协作提示改为简洁文字样式 |
 | 2026-11-29 | 202611291440 | 在线人员右侧显示浏览器和手机、平板、电脑类型 |
 | 2026-11-29 | 202611291447 | 页面操作成功提示改为无背景的简洁文字 |
+| 2026-11-29 | 202611291502 | 游客身份由服务端登记并验证独立凭证，按要求清除旧 Office 房间 |
+| 2026-11-29 | 202611291556 | Office 内登录账号，迁移游客作者和房间归属，退出生成新游客 |

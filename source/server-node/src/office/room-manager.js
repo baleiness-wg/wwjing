@@ -9,8 +9,7 @@ function roomData(room) {
   return { version: room.version, id: room.id, name: room.name, password: room.password, ownerId: room.ownerId, ownerName: room.ownerName, columnWidths: room.columnWidths, revision: room.revision, topics: room.topics };
 }
 
-async function initializeRoomStorage(store, directory) {
-  await store.importLegacy(directory);
+async function initializeRoomStorage(store) {
   const saved = await store.load();
   const loaded = new Map();
   for (const data of saved) {
@@ -199,6 +198,42 @@ async function renameClientAuthors(clientId, previousName, nextName, currentRoom
   return updatedRooms;
 }
 
+async function migrateGuestIdentity(guestId, user, tokenHash) {
+  if (!repository?.migrateIdentity) throw new Error("房间持久化不可用");
+  const accountId = `user:${user.id}`;
+  const changes = [];
+  for (const room of rooms.values()) {
+    const data = JSON.parse(JSON.stringify(roomData(room)));
+    let changed = false;
+    if (data.ownerId === `guest:${guestId}`) {
+      data.ownerId = accountId;
+      data.ownerName = user.username;
+      changed = true;
+    }
+    for (const topic of data.topics) {
+      for (const [key, owner] of Object.entries(topic.cellAuthorIds || {})) {
+        if (owner !== guestId) continue;
+        topic.cellAuthorIds[key] = accountId;
+        (topic.cellAuthors ||= {})[key] = user.username;
+        changed = true;
+      }
+    }
+    if (changed) {
+      data.revision = (data.revision || 0) + 1;
+      changes.push({ room, data });
+    }
+  }
+  await repository.migrateIdentity(guestId, user, tokenHash, changes.map(({ data }) => data));
+  for (const { room, data } of changes) {
+    Object.assign(room, data);
+    broadcast(room, { type: "user:renamed", oldName: "", name: user.username, clientId: guestId, newClientId: accountId, revision: room.revision });
+  }
+  // 撤销游客凭证后，旧连接不得继续使用该身份。
+  for (const room of rooms.values()) {
+    for (const client of room.clients) if (client.officeClientId === guestId) client.close(4001, "游客身份已转换");
+  }
+}
+
 async function removeRoom(roomId) {
   if (roomId === "main") return false;
   if (repository && rooms.has(roomId)) await repository.remove(roomId);
@@ -233,4 +268,4 @@ function removeClient(roomId, client) {
   // 连接和编辑锁是临时状态，断线时释放，不写入数据库。
 }
 
-module.exports = { getRoom, listRooms, findRoomByName, createNamedRoom, verifyRoom, removeRoom, countOnlineUsers, listOnlineUsers, broadcast, removeClient, initializeTopic, defaultColumnWidths, renameClientAuthors, initializeRoomStorage, commitRoom, withRoomOperation };
+module.exports = { getRoom, listRooms, findRoomByName, createNamedRoom, verifyRoom, removeRoom, countOnlineUsers, listOnlineUsers, broadcast, removeClient, initializeTopic, defaultColumnWidths, renameClientAuthors, migrateGuestIdentity, initializeRoomStorage, commitRoom, withRoomOperation };

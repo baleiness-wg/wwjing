@@ -1,11 +1,10 @@
-const jwt = require("jsonwebtoken");
 const { WebSocketServer } = require("ws");
-const config = require("../config");
+const { verifyIdentity } = require("./guest-service");
 const { verifyRoom, getRoom, broadcast, removeClient, listOnlineUsers, initializeTopic, defaultColumnWidths, renameClientAuthors, commitRoom, withRoomOperation } = require("./room-manager");
 const { validCell, createRateLimiter } = require("./write-limits");
 
 function attachOfficeWebSocket(server) {
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, handleProtocols: (protocols) => protocols.has("office") ? "office" : false });
   const allowWrites = createRateLimiter({ limit: 300, windowMs: 10000 });
   // 及时回收断网后无法正常关闭的连接，避免在线人数和编辑锁长期残留。
   const heartbeat = setInterval(() => {
@@ -21,22 +20,35 @@ function attachOfficeWebSocket(server) {
   }, 30000);
   heartbeat.unref();
   server.on("close", () => clearInterval(heartbeat));
-  server.on("upgrade", (request, socket, head) => {
+  server.on("upgrade", async (request, socket, head) => {
     if (new URL(request.url, "http://localhost").pathname !== "/api/office/ws") return;
-    const requestUrl = new URL(request.url, "http://localhost");
-    const token = requestUrl.searchParams.get("token")?.replace(/^Bearer\s+/i, "");
-    try {
-      request.user = token ? jwt.verify(token, config.jwtSecretKey) : { sub: `guest:${requestUrl.searchParams.get("guest") || "游客"}`, username: requestUrl.searchParams.get("guest") || "游客" };
-    } catch {
+    socket.on("error", () => {});
+    if (!String(request.headers["sec-websocket-protocol"] || "").split(",").map((part) => part.trim()).includes("office")) {
+      socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
       socket.destroy();
       return;
     }
     wss.handleUpgrade(request, socket, head, (client) => wss.emit("connection", client, request));
   });
-  wss.on("connection", (client, request) => {
-    withRoomOperation("office", () => {
-    if (client.readyState !== 1) return;
+  wss.on("connection", async (client, request) => {
+    client.on("error", () => {});
     const url = new URL(request.url, "http://localhost");
+    client.officeAlive = true;
+    client.on("pong", () => { client.officeAlive = true; });
+    const protocols = String(request.headers["sec-websocket-protocol"] || "").split(",").map((part) => part.trim());
+    const id = protocols.find((part) => part.startsWith("office-id."))?.slice(10);
+    const credential = protocols.find((part) => part.startsWith("office-secret."))?.slice(14);
+    const token = protocols.find((part) => part.startsWith("office-session."))?.slice(15);
+    let authenticated = false;
+    let earlyClosed = false;
+    client.on("close", () => { earlyClosed = true; });
+    delete request.headers["sec-websocket-protocol"];
+    try { request.user = await verifyIdentity(id, credential, token); }
+    catch { client.close(1011, "身份服务不可用"); return; }
+    if (!request.user) { client.close(4001, "游客身份无效"); return; }
+    authenticated = true;
+    withRoomOperation("office", () => {
+    if (!authenticated || earlyClosed || client.readyState !== 1) return;
     const roomId = url.searchParams.get("roomId");
     const room = roomId ? verifyRoom(roomId, url.searchParams.get("password") || "") : null;
     if (!room) {
@@ -47,13 +59,11 @@ function attachOfficeWebSocket(server) {
     if (!(room.lockClients instanceof Map)) room.lockClients = new Map();
     room.columnWidths ||= [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
      room.clients.add(client);
-     client.officeAlive = true;
-     client.on("pong", () => { client.officeAlive = true; });
      room.columnWidths ||= [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
-     const displayName = String(url.searchParams.get("displayName") || request.user.username || "用户").trim().slice(0, 40);
+     const displayName = String(request.user.userId ? request.user.username : url.searchParams.get("displayName") || request.user.username || "用户").trim().slice(0, 40);
      const user = { id: String(request.user.sub), name: displayName || "用户" };
       client.officeUser = user;
-      client.officeClientId = String(url.searchParams.get("clientId") || "").slice(0, 100);
+      client.officeClientId = request.user.identityId;
       const browser = url.searchParams.get("browser");
       const deviceType = url.searchParams.get("deviceType");
       client.officeBrowser = ["Edge", "Chrome", "Firefox", "Safari", "Opera", "Samsung Internet"].includes(browser) ? browser : "未知浏览器";
@@ -73,7 +83,10 @@ function attachOfficeWebSocket(server) {
        try {
        await withRoomOperation(room.id, async () => {
         if (getRoom(roomId) !== room) return;
-        if (message.type === "user:rename") {
+        const validIdentity = await verifyIdentity(id, credential, token);
+        if (!validIdentity || validIdentity.sub !== request.user.sub) { client.close(4001, "身份已失效"); return; }
+      if (message.type === "user:rename") {
+          if (request.user.userId) { client.send(JSON.stringify({ type: "office:save-error", message: "登录后不能修改显示 ID" })); return; }
           const nextName = String(message.name || "").trim().slice(0, 40);
           if (!nextName) return;
           const previousName = String(message.oldName || client.officeUser?.name || "用户").trim().slice(0, 40);
@@ -121,7 +134,7 @@ function attachOfficeWebSocket(server) {
          return;
       }
        if (message.type === "sheet:initialize") {
-         const topic = room.topics.find((item) => item.id === message.topicId);
+      const topic = room.topics.find((item) => item.id === message.topicId);
          if (!topic) return;
            await commitRoom(room, () => {
           initializeTopic(topic);

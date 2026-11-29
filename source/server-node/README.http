@@ -4,39 +4,70 @@
 @space = star
 
 ### Office：使用创建房间后返回的房间 ID；中文及特殊字符密码需 URI 编码
+### Office 请求使用 X-Office-Guest-Id 与 X-Office-Guest-Credential；必须保护凭证并使用 HTTPS
 ### 房间和工作表保存到 PostgreSQL 的 office_rooms、office_room_contents；启动前运行 npm run db:migrate
-### 首次启动时事务性导入 OFFICE_DATA_DIR 中的旧文件；Docker 如需迁移旧卷，需临时挂载并设置 OFFICE_DATA_DIR，原文件保留
+### Office 游客注册：首次访问创建身份，credential 只在客户端保存；清理浏览器数据后不能找回。本次迁移将清除所有旧 Office 房间和内容。
+POST {{baseUrl}}/office/guest
+
+### 后续请求携带游客 ID 和独立凭证，不使用昵称作为授权依据
+@officeGuestId = replace-with-guest-id
+@officeGuestCredential = replace-with-guest-credential
+
+### 验证已保存的游客身份
+GET {{baseUrl}}/office/guest
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
+
+### Office 内登录：验证账号并将当前游客的作者与房间归属迁移到账号
+POST {{baseUrl}}/office/login
+Content-Type: application/json
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
+
+{"username":"{{username}}","password":"{{password}}"}
+
+### 退出 Office 登录，撤销当前会话并创建新游客身份
+@officeSession = replace-with-office-session
+POST {{baseUrl}}/office/logout
+X-Office-Session: {{officeSession}}
+### 登录后的房间 HTTP 请求使用 X-Office-Session，WebSocket 子协议使用 office, office-session.<token>
 @officeRoomId = replace-with-room-id
 @officePasswordEncoded = %E5%AF%86%E7%A0%81%20%25%26%2B%20test
 
 ### 按完整名称搜索房间；未找到返回 404，未提供名称返回 400
 GET {{baseUrl}}/office/rooms?name=%E9%A1%B9%E7%9B%AE%E5%8D%8F%E4%BD%9C
-X-Office-Guest: %E6%B8%B8%E5%AE%A2
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
 
 ### 创建房间；同名房间返回 409
 POST {{baseUrl}}/office/rooms
 Content-Type: application/json
-X-Office-Guest: %E6%B8%B8%E5%AE%A2
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
 
 {"name":"项目协作","password":"example-password"}
 
 ### 获取房间快照（含 room 基本信息），密码错误返回 403
 GET {{baseUrl}}/office/snapshot
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
 X-Office-Room: {{officeRoomId}}
 X-Office-Password: {{officePasswordEncoded}}
 X-Office-Password-Encoding: uri
 
-### Office WebSocket 连接成功后 snapshot.online 为按 clientId 去重的人数；snapshot.members 与 presence.members 包含当前房间在线昵称、设备 ID、browser 和 deviceType
-### ws://localhost:3000/api/office/ws?roomId={{officeRoomId}}&password=replace-with-password&guest=guest&clientId=replace-with-stable-client-id&browser=Edge&deviceType=desktop
+### Office WebSocket 使用验证后的游客 ID 去重；snapshot.members 与 presence.members 包含当前房间在线昵称、设备 ID、browser 和 deviceType
+### wss://example.com/api/office/ws?roomId={{officeRoomId}}&password=replace-with-password&browser=Edge&deviceType=desktop
+### Sec-WebSocket-Protocol: office, office-id.{{officeGuestId}}, office-secret.{{officeGuestCredential}}（反向代理需转发此请求头且不要记录该值）
 ### 写入房间失败时通过 WebSocket 返回 office:save-error 及 requestId，HTTP 写入返回 500
 
-### 写入单元格；客户端 ID 在浏览器中持久保存，用于改名时识别作者
+### 写入单元格；使用验证后的游客身份识别作者
 POST {{baseUrl}}/office/cell
 Content-Type: application/json
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
 X-Office-Room: {{officeRoomId}}
 X-Office-Password: {{officePasswordEncoded}}
 X-Office-Password-Encoding: uri
-X-Office-Client-Id: replace-with-stable-client-id
 X-Office-Display-Name: %E6%B8%B8%E5%AE%A2
 
 {"topicId":"topic-1","row":2,"column":0,"value":"测试"}

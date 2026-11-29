@@ -1,7 +1,3 @@
-const fs = require("node:fs");
-const path = require("node:path");
-const crypto = require("node:crypto");
-
 function createRoomRepository(pool) {
   async function transaction(operation) {
     const client = await pool.connect();
@@ -35,24 +31,20 @@ function createRoomRepository(pool) {
         if (content.rowCount !== 1) throw new Error("房间内容不存在");
       });
     },
-    async remove(id) { await pool.query("DELETE FROM office_rooms WHERE id=$1", [id]); },
-    async importLegacy(directory) {
+    migrateIdentity(guestId, user, tokenHash, changedRooms) {
       return transaction(async (client) => {
-        await client.query("SELECT pg_advisory_xact_lock(1820261129)");
-        const marker = "office_legacy_files_import_v1";
-        if ((await client.query("SELECT 1 FROM schema_migrations WHERE filename=$1", [marker])).rowCount) return;
-        let files;
-        try { files = fs.readdirSync(directory).filter((name) => /^[a-f0-9]{64}\.json$/.test(name)); }
-        catch (error) { if (error.code !== "ENOENT") throw error; files = []; }
-        for (const filename of files) {
-          const room = JSON.parse(fs.readFileSync(path.join(directory, filename), "utf8"));
-          if (!room || typeof room.id !== "string" || !room.id || typeof room.name !== "string" || typeof room.password !== "string" || !Array.isArray(room.topics) || !Array.isArray(room.columnWidths) || `${crypto.createHash("sha256").update(room.id).digest("hex")}.json` !== filename) throw new Error(`无效的旧房间文件：${filename}`);
-          const existing = await client.query("SELECT id FROM office_rooms WHERE id=$1", [room.id]);
-          if (!existing.rowCount) await insert(client, room);
+        const revoked = await client.query("DELETE FROM office_guests WHERE id=$1", [guestId]);
+        if (revoked.rowCount !== 1) throw Object.assign(new Error("游客身份已失效"), { status: 401 });
+        await client.query("INSERT INTO office_sessions (credential_hash,user_id) VALUES ($1,$2)", [tokenHash, user.id]);
+        for (const room of changedRooms) {
+          const result = await client.query("UPDATE office_rooms SET owner_id=$2, owner_name=$3, revision=$4 WHERE id=$1", [room.id, room.ownerId, room.ownerName, room.revision]);
+          if (result.rowCount !== 1) throw new Error("房间不存在");
+          const content = await client.query("UPDATE office_room_contents SET topics=$2::jsonb WHERE room_id=$1", [room.id, JSON.stringify(room.topics)]);
+          if (content.rowCount !== 1) throw new Error("房间内容不存在");
         }
-        await client.query("INSERT INTO schema_migrations (filename) VALUES ($1)", [marker]);
       });
-    }
+    },
+    async remove(id) { await pool.query("DELETE FROM office_rooms WHERE id=$1", [id]); }
   };
 }
 

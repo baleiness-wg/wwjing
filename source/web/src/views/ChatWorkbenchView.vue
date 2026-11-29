@@ -23,8 +23,121 @@ const activeTopicId = ref("");
 const user = ref({ name: "用户" });
 const guestName = ref(localStorage.getItem("office_guest_name") || `游客${Math.floor(100000 + Math.random() * 900000)}`);
 localStorage.setItem("office_guest_name", guestName.value);
-const officeClientId = localStorage.getItem("office_client_id") || globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-localStorage.setItem("office_client_id", officeClientId);
+let officeClientId = "";
+const officeIdentityReady = ref(false);
+const officeIdentityError = ref("");
+let officeGuestIdentity = null;
+const officeAccount = ref(null);
+let officeSessionToken = "";
+let officeIdentityPending = null;
+let officeDisposed = false;
+const officeCredentialKey = "office_guest_identity_v1";
+const officeSessionKey = "office_account_session_v1";
+const officeResetKey = "office_guest_identity_reset_v1";
+
+function officeIdentityHeaders(identity = officeGuestIdentity) {
+  if (officeSessionToken && identity === officeGuestIdentity) return { "X-Office-Session": officeSessionToken };
+  return identity ? { "X-Office-Guest-Id": identity.id, "X-Office-Guest-Credential": identity.credential } : {};
+}
+
+async function initializeOfficeIdentity() {
+  if (officeIdentityPending) return officeIdentityPending;
+  officeIdentityReady.value = false;
+  officeIdentityError.value = "";
+  officeIdentityPending = (async () => {
+    const initialize = async () => {
+      const savedSession = localStorage.getItem(officeSessionKey);
+      if (savedSession) {
+        const session = JSON.parse(savedSession);
+        if (!/^[A-Za-z0-9_-]{43}$/.test(session.token || "")) throw new Error("Office 登录凭证损坏，请联系管理员处理");
+        const response = await fetch("/api/office/guest", { cache: "no-store", headers: { "X-Office-Session": session.token } });
+        if (response.status === 401) throw new Error("Office 登录状态已失效，请联系管理员处理");
+        if (!response.ok) throw new Error("无法验证 Office 登录状态，请检查服务连接");
+        const user = await response.json();
+        if (user.type !== "user" || !user.username || !user.id) throw new Error("Office 登录状态无效");
+        return { account: user, token: session.token };
+      }
+      let identity;
+      const saved = localStorage.getItem(officeCredentialKey);
+      if (saved) {
+        try { identity = JSON.parse(saved); } catch { throw new Error("本地游客凭证损坏，请恢复原有凭证"); }
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identity?.id || "") || !/^[A-Za-z0-9_-]{43}$/.test(identity?.credential || "")) throw new Error("本地游客凭证损坏，请恢复原有凭证");
+        const response = await fetch("/api/office/guest", { cache: "no-store", headers: officeIdentityHeaders(identity) });
+        if (response.status === 401) throw new Error("游客凭证无效，请恢复原有凭证");
+        if (!response.ok) throw new Error("无法验证游客身份，请检查服务连接");
+        if ((await response.json()).id !== identity.id) throw new Error("游客身份验证结果不匹配");
+      } else {
+        const response = await fetch("/api/office/guest", { method: "POST", cache: "no-store" });
+        if (!response.ok) throw new Error("无法创建游客身份，请检查服务连接");
+        identity = await response.json();
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identity?.id || "") || !/^[A-Za-z0-9_-]{43}$/.test(identity?.credential || "")) throw new Error("服务端游客凭证无效");
+        localStorage.setItem(officeCredentialKey, JSON.stringify(identity));
+      }
+      if (!localStorage.getItem(officeResetKey)) {
+        // 本次升级清除旧房间及其本地入口，不清除其他业务数据。
+        const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
+        keys.filter((key) => key?.startsWith("office_room_password:")).forEach((key) => localStorage.removeItem(key));
+        localStorage.removeItem("office_joined_rooms");
+        localStorage.removeItem("office_active_room");
+        localStorage.removeItem("office_client_id");
+        localStorage.removeItem("office_pending_renames");
+        localStorage.removeItem("office_display_name");
+        displayName.value = "";
+        localStorage.setItem(officeResetKey, "1");
+      }
+      // 不同游客身份不能继承先前浏览器中保存的私有房间入口。
+      const ownerKey = "office_room_list_owner_v1";
+      if (localStorage.getItem(ownerKey) && localStorage.getItem(ownerKey) !== identity.id) {
+        const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
+        keys.filter((key) => key?.startsWith("office_room_password:")).forEach((key) => localStorage.removeItem(key));
+        localStorage.removeItem("office_joined_rooms");
+        localStorage.removeItem("office_active_room");
+        localStorage.removeItem("office_pending_renames");
+        localStorage.removeItem("office_display_name");
+        displayName.value = "";
+      }
+      localStorage.setItem(ownerKey, identity.id);
+      // 未配置登录昵称时使用服务端唯一 ID 的短格式作为游客显示名。
+      guestName.value = `游客${identity.id.slice(0, 8)}`;
+      localStorage.setItem("office_guest_name", guestName.value);
+      localStorage.setItem("office_guest_name_id", identity.id);
+      return identity;
+    };
+    // 浏览器锁保证同一浏览器的多个标签不会同时注册不同身份。
+    if (!navigator.locks?.request) throw new Error("浏览器不支持跨标签身份同步，请更新浏览器");
+    return navigator.locks.request("office-guest-registration", initialize);
+  })();
+  try {
+    const identity = await officeIdentityPending;
+  if (officeDisposed) return;
+    officeAccount.value = identity.account || null;
+    officeSessionToken = identity.token || "";
+    officeGuestIdentity = identity.account ? null : identity;
+    officeClientId = identity.account?.id || identity.id;
+    if (!identity.account) guestName.value = `游客${identity.id.slice(0, 8)}`;
+    officeIdentityReady.value = true;
+    officeIdentityError.value = "";
+    activeRoomId.value = localStorage.getItem("office_active_room") || "";
+    roomPassword.value = localStorage.getItem(`office_room_password:${activeRoomId.value}`) || "";
+    if (activeRoomId.value && roomPassword.value) {
+      pendingRoomId.value = activeRoomId.value;
+      activateRoom(activeRoomId.value, roomPassword.value);
+    }
+    loadRooms();
+  } catch (error) {
+    roomConnectionSequence += 1;
+    snapshotSequence += 1;
+    window.clearTimeout(reconnectTimer);
+    socket.value?.close();
+    socket.value = null;
+    officeGuestIdentity = null;
+    officeSessionToken = "";
+    officeAccount.value = null;
+    officeIdentityReady.value = false;
+    roomDialogVisible.value = false;
+    if (!officeDisposed) officeIdentityError.value = error.message || "游客身份初始化失败，请检查网络后重试";
+  } finally { officeIdentityPending = null; }
+}
 const displayName = ref(localStorage.getItem("office_display_name") || "");
 function getLoggedInUsername() {
   if (!localStorage.getItem("wwjing_token")) return "";
@@ -35,7 +148,7 @@ function getLoggedInUsername() {
     return "";
   }
 }
-const currentDisplayName = computed(() => displayName.value || getLoggedInUsername() || guestName.value);
+const currentDisplayName = computed(() => officeAccount.value?.username || displayName.value || guestName.value);
 const defaultDocumentTitle = document.title || "Whaleland";
 let titleFlashTimer;
 let titleFlashIndex = 0;
@@ -340,8 +453,7 @@ function isOwnEdit(clientId, author) {
 function roomHeaders(roomId, password) {
   return {
     Authorization: "",
-    "X-Office-Guest": encodeURIComponent(guestName.value),
-    "X-Office-Client-Id": officeClientId,
+    ...officeIdentityHeaders(),
     "X-Office-Room": roomId,
     "X-Office-Password": encodeURIComponent(password),
     "X-Office-Password-Encoding": "uri"
@@ -443,7 +555,7 @@ function resumeOffice() {
     showOfficeMessage("房间成员", "后台有新的编辑，请查看表格");
   }
   clearOfficeTitleNotice();
-  if (!activeRoomId.value) return;
+  if (!officeIdentityReady.value || !activeRoomId.value) return;
   loadSnapshotForCurrentRoom();
   if (!socket.value || socket.value.readyState === WebSocket.CLOSED || socket.value.readyState === WebSocket.CLOSING) {
     window.clearTimeout(reconnectTimer);
@@ -620,13 +732,13 @@ function applySnapshot(snapshot) {
 }
 
 function connect() {
-  if (!activeRoomId.value) return;
+  if (!activeRoomId.value || (!officeGuestIdentity && !officeSessionToken)) return;
   if (socket.value?.readyState === WebSocket.OPEN || socket.value?.readyState === WebSocket.CONNECTING) return;
   const connectionRoomId = activeRoomId.value;
   const connectionSequence = roomConnectionSequence;
-  const token = "";
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  socket.value = new WebSocket(`${protocol}//${window.location.host}/api/office/ws?token=${encodeURIComponent(token)}&guest=${encodeURIComponent(guestName.value)}&displayName=${encodeURIComponent(currentDisplayName.value)}&clientId=${encodeURIComponent(officeClientId)}&browser=${encodeURIComponent(officeDevice.browser)}&deviceType=${encodeURIComponent(officeDevice.deviceType)}&roomId=${encodeURIComponent(activeRoomId.value)}&password=${encodeURIComponent(roomPassword.value)}`);
+  const protocols = officeSessionToken ? ["office", `office-session.${officeSessionToken}`] : ["office", `office-id.${officeGuestIdentity.id}`, `office-secret.${officeGuestIdentity.credential}`];
+  socket.value = new WebSocket(`${protocol}//${window.location.host}/api/office/ws?displayName=${encodeURIComponent(currentDisplayName.value)}&browser=${encodeURIComponent(officeDevice.browser)}&deviceType=${encodeURIComponent(officeDevice.deviceType)}&roomId=${encodeURIComponent(activeRoomId.value)}&password=${encodeURIComponent(roomPassword.value)}`, protocols);
   socket.value.onopen = () => { if (connectionSequence === roomConnectionSequence) { reconnectDelay = 1000; connectionText.value = "实时"; } };
   socket.value.onerror = () => { if (connectionSequence === roomConnectionSequence) connectionText.value = "已加载"; };
   socket.value.onclose = (event) => {
@@ -634,6 +746,12 @@ function connect() {
     onlineCount.value = null;
     onlineMembers.value = [];
     renameInFlight = false;
+    if (event.code === 4001) {
+      if (officeIdentityTransition) return;
+      officeIdentityReady.value = false;
+      officeIdentityError.value = "游客凭证无效，请恢复原有凭证";
+      return;
+    }
   if (event.code === 4003) {
       connectionText.value = "连接失败";
       if (cancelledRoomEntries.has(connectionRoomId)) return;
@@ -742,7 +860,7 @@ function connect() {
           for (const [key, author] of Object.entries(topic.cellAuthors || {})) {
             if ((message.clientId && topic.cellAuthorIds?.[key] === message.clientId) || (!topic.cellAuthorIds?.[key] && author === message.oldName)) {
               topic.cellAuthors[key] = message.name;
-              if (message.clientId) (topic.cellAuthorIds ||= {})[key] = message.clientId;
+              if (message.clientId) (topic.cellAuthorIds ||= {})[key] = message.newClientId || message.clientId;
             }
           }
         }
@@ -953,12 +1071,14 @@ function handleOfficePointerDown(event) {
 }
 
 function handleOfficeWindowBlur() {
+  if (!officeIdentityReady.value) return;
   flushEditingCell();
   flushFixedCellWrites();
   if (document.activeElement?.dataset?.officeUnreadKey) document.activeElement.blur();
 }
 
 function beginCreateRoom() {
+  if (!officeIdentityReady.value) return;
   pendingRoom.value = null;
   pendingRoomId.value = "";
   roomDialogMode.value = "create";
@@ -993,17 +1113,23 @@ function handleFocusIn(event) {
 }
 
 const fixedCellWriteTimers = new Map();
+const fixedCellSaves = new Set();
 function flushFixedCellWrites() {
   let changed = false;
+  const saves = [];
   for (const [key, pending] of fixedCellWriteTimers) {
     window.clearTimeout(pending.timer);
     fixedCellWriteTimers.delete(key);
     if (pending.roomId !== activeRoomId.value) continue;
     changed = true;
     send({ type: "cell:update", topicId: pending.topicId, row: pending.row, column: pending.column, value: pending.value });
-    updateCellFallback(pending.topicId, pending.row, pending.column, pending.value);
+    const save = updateCellFallback(pending.topicId, pending.row, pending.column, pending.value);
+    fixedCellSaves.add(save);
+    save.finally(() => fixedCellSaves.delete(save));
+    saves.push(save);
   }
   if (changed) scheduleFitAllColumnWidths(true);
+  return saves;
 }
 
 function scheduleFixedCellWrite(row, column, value) {
@@ -1194,7 +1320,7 @@ async function fetchRoomByName(name) {
       (async () => {
         const response = await fetch(`/api/office/rooms?name=${encodeURIComponent(name)}`, {
           cache: "no-store",
-          headers: { Authorization: "", "X-Office-Guest": encodeURIComponent(guestName.value) },
+          headers: officeIdentityHeaders(),
           signal: controller.signal
         });
         const result = await response.json().catch(() => null);
@@ -1281,6 +1407,7 @@ function rememberRoom(room) {
 }
 
 function openRoomSearch() {
+  if (!officeIdentityReady.value) return;
   roomEntrySequence += 1;
   pendingRoomId.value = "";
   pendingRoom.value = null;
@@ -1338,7 +1465,7 @@ async function changeRoomPassword(room) {
   const password = window.prompt("输入新房间密码", "")?.trim();
   if (!password) return;
   if (password.length < 4) return ElMessage.warning("房间密码至少 4 位");
-  const response = await fetch(`/api/office/rooms/${encodeURIComponent(room.id)}/password`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "", "X-Office-Guest": encodeURIComponent(guestName.value) }, body: JSON.stringify({ password }) });
+  const response = await fetch(`/api/office/rooms/${encodeURIComponent(room.id)}/password`, { method: "PATCH", headers: { "Content-Type": "application/json", ...officeIdentityHeaders() }, body: JSON.stringify({ password }) });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
     return ElMessage.error(payload.message || payload.error?.message || `修改密码失败（${response.status}）`);
@@ -1350,7 +1477,7 @@ async function changeRoomPassword(room) {
 
 async function deleteRoom(room) {
   if (!window.confirm(`确定删除房间“${room.name}”吗？`)) return;
-  const response = await fetch(`/api/office/rooms/${encodeURIComponent(room.id)}`, { method: "DELETE", headers: { Authorization: "", "X-Office-Guest": encodeURIComponent(guestName.value) } }).catch(() => null);
+  const response = await fetch(`/api/office/rooms/${encodeURIComponent(room.id)}`, { method: "DELETE", headers: officeIdentityHeaders() }).catch(() => null);
   if (!response?.ok) {
     if (await lookupRoomStatus(room) === "missing") {
       removeExpiredRoom(room);
@@ -1464,7 +1591,7 @@ async function createRoom() {
   const password = roomPasswordInput.value;
   roomActionLoading.value = true;
   try {
-    const response = await fetch("/api/office/rooms", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "", "X-Office-Guest": encodeURIComponent(guestName.value) }, body: JSON.stringify({ name: roomName.value.trim(), password }) });
+    const response = await fetch("/api/office/rooms", { method: "POST", headers: { "Content-Type": "application/json", ...officeIdentityHeaders() }, body: JSON.stringify({ name: roomName.value.trim(), password }) });
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
       return ElMessage.error(payload.message || "创建房间失败");
@@ -1496,6 +1623,7 @@ function logout() {
 }
 
 function renameGuest() {
+  if (officeAccount.value) return;
   const next = window.prompt("修改昵称", currentDisplayName.value)?.trim();
   if (!next || next.slice(0, 40) === currentDisplayName.value) return;
   const oldName = currentDisplayName.value;
@@ -1506,6 +1634,80 @@ function renameGuest() {
   localStorage.setItem("office_pending_renames", JSON.stringify(pending));
   syncPendingRename();
   user.value = { ...user.value, name: displayName.value };
+}
+
+const officeLoginVisible = ref(false);
+const officeLoginLoading = ref(false);
+const officeLoginForm = reactive({ username: "", password: "" });
+let officeIdentityTransition = false;
+function beginOfficeLogin() {
+  officeLoginForm.username = "";
+  officeLoginForm.password = "";
+  officeLoginVisible.value = true;
+}
+
+async function submitOfficeLogin() {
+  if (officeLoginLoading.value || !officeGuestIdentity) return;
+  if (!officeLoginForm.username.trim() || !officeLoginForm.password) return ElMessage.warning("请输入用户名和密码");
+  officeLoginLoading.value = true;
+  try {
+    await flushEditingCell();
+    const fixedSaves = flushFixedCellWrites();
+    await Promise.all([...pendingCellSaves.values()]);
+    if ((await Promise.all([...fixedCellSaves, ...fixedSaves])).some((saved) => !saved)) return ElMessage.error("表头保存失败，请重试后登录");
+    if (failedCellSaves.size) return ElMessage.error("请先重试保存失败的单元格");
+    officeIdentityTransition = true;
+    const response = await fetch("/api/office/login", { method: "POST", headers: { "Content-Type": "application/json", ...officeIdentityHeaders() }, body: JSON.stringify({ username: officeLoginForm.username.trim(), password: officeLoginForm.password }) });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) return ElMessage.error(result.message || "登录失败");
+    if (!result.user?.id || !result.user?.username || !/^[A-Za-z0-9_-]{43}$/.test(result.token || "")) return ElMessage.error("登录响应无效");
+    localStorage.setItem(officeSessionKey, JSON.stringify({ token: result.token }));
+    localStorage.removeItem(officeCredentialKey);
+    localStorage.removeItem("office_pending_renames");
+    localStorage.removeItem("office_display_name");
+    localStorage.setItem("office_room_list_owner_v1", `user:${result.user.id}`);
+    officeSessionToken = result.token;
+    officeGuestIdentity = null;
+    officeAccount.value = { id: `user:${result.user.id}`, username: result.user.username };
+    officeClientId = officeAccount.value.id;
+    displayName.value = "";
+    officeLoginVisible.value = false;
+    officeLoginForm.password = "";
+    if (activeRoomId.value) activateRoom(activeRoomId.value, roomPassword.value);
+    showOfficeMessage("", "登录成功");
+  } catch { ElMessage.error("登录失败，请检查网络后重试"); }
+  finally { officeIdentityTransition = false; officeLoginLoading.value = false; }
+}
+
+async function logoutOfficeAccount() {
+  if (!officeSessionToken || officeLoginLoading.value) return;
+  officeLoginLoading.value = true;
+  try {
+    await flushEditingCell();
+    const fixedSaves = flushFixedCellWrites();
+    await Promise.all([...pendingCellSaves.values()]);
+    if ((await Promise.all([...fixedCellSaves, ...fixedSaves])).some((saved) => !saved)) return ElMessage.error("表头保存失败，请重试后退出");
+    if (failedCellSaves.size) return ElMessage.error("请先重试保存失败的单元格");
+    officeIdentityTransition = true;
+    const response = await fetch("/api/office/logout", { method: "POST", headers: officeIdentityHeaders() });
+    const identity = await response.json().catch(() => ({}));
+    if (!response.ok || !identity.id || !identity.credential) return ElMessage.error(identity.message || "退出失败");
+    localStorage.setItem(officeCredentialKey, JSON.stringify(identity));
+    localStorage.removeItem(officeSessionKey);
+    officeSessionToken = "";
+    officeAccount.value = null;
+    officeGuestIdentity = identity;
+    officeClientId = identity.id;
+    guestName.value = `游客${identity.id.slice(0, 8)}`;
+    localStorage.setItem("office_guest_name", guestName.value);
+    localStorage.removeItem("office_pending_renames");
+    localStorage.removeItem("office_display_name");
+    localStorage.setItem("office_room_list_owner_v1", identity.id);
+    displayName.value = "";
+    if (activeRoomId.value) activateRoom(activeRoomId.value, roomPassword.value);
+    showOfficeMessage("", "已退出登录，已创建新游客身份");
+  } catch { ElMessage.error("退出失败，请检查网络后重试"); }
+  finally { officeIdentityTransition = false; officeLoginLoading.value = false; }
 }
 
 function syncPendingRename() {
@@ -1540,11 +1742,7 @@ async function submitPassword() {
 
 onMounted(() => {
   document.addEventListener("scroll", handleOfficeScroll, true);
-  if (activeRoomId.value && roomPassword.value) {
-    pendingRoomId.value = activeRoomId.value;
-    activateRoom(activeRoomId.value, roomPassword.value);
-  }
-  loadRooms();
+  initializeOfficeIdentity();
 });
 onMounted(() => document.addEventListener("visibilitychange", resumeOffice));
 onMounted(() => {
@@ -1559,7 +1757,7 @@ watch(roomDialogVisible, (visible) => {
 }, { flush: "sync" });
 onMounted(() => {
   snapshotTimer = window.setInterval(() => {
-    if (socket.value?.readyState !== WebSocket.OPEN || document.visibilityState === "visible") loadSnapshotForCurrentRoom();
+    if (officeIdentityReady.value && (socket.value?.readyState !== WebSocket.OPEN || document.visibilityState === "visible")) loadSnapshotForCurrentRoom();
   }, 15000);
 });
 onMounted(() => {
@@ -1569,11 +1767,14 @@ onMounted(() => {
   document.addEventListener("pointerdown", handleOfficePointerDown, true);
 });
 onUnmounted(() => {
+  officeDisposed = true;
   window.clearTimeout(officeMessageTimer);
   window.clearTimeout(desktopOfficeMessageTimer);
   desktopOfficeMessage?.close?.();
-  flushEditingCell();
-  flushFixedCellWrites();
+  if (officeIdentityReady.value) {
+    flushEditingCell();
+    flushFixedCellWrites();
+  }
   roomEntrySequence += 1;
   roomConnectionSequence += 1;
   snapshotSequence += 1;
@@ -1603,12 +1804,12 @@ onUnmounted(() => {
 <template>
   <div class="office-page">
     <div v-if="officeMessage" class="office-notice" role="status">{{ officeMessage }}</div>
-    <header class="office-titlebar"><span class="office-app-icon">X</span><strong>{{ activeRoomName }}</strong><span class="office-save">{{ title }}</span><span class="office-online"><span class="presence-dot"></span>{{ roomActionLoading ? (roomDialogMode === 'create' ? '创建中…' : '进入中…') : connectionText }}</span><button type="button" class="office-user" @click="renameGuest">{{ currentDisplayName }}⌄</button></header>
+    <header class="office-titlebar"><span class="office-app-icon">X</span><strong>{{ activeRoomName }}</strong><span class="office-save">{{ title }}</span><span class="office-online"><span class="presence-dot"></span>{{ roomActionLoading ? (roomDialogMode === 'create' ? '创建中…' : '进入中…') : connectionText }}</span><el-dropdown trigger="click"><button type="button" class="office-user" :disabled="!officeIdentityReady || officeLoginLoading">{{ currentDisplayName }}⌄</button><template #dropdown><el-dropdown-menu><el-dropdown-item v-if="!officeAccount" @click="renameGuest">修改游客昵称</el-dropdown-item><el-dropdown-item v-if="!officeAccount" @click="beginOfficeLogin">登录</el-dropdown-item><el-dropdown-item v-else @click="logoutOfficeAccount">退出登录</el-dropdown-item></el-dropdown-menu></template></el-dropdown></header>
     <nav class="office-ribbon"><button>文件</button><button class="is-active">开始</button><button>插入</button><button>布局</button><button>审阅</button><span class="ribbon-separator"></span><span class="ribbon-tool">剪切</span><span class="ribbon-tool">复制</span><span class="ribbon-tool">粘贴</span><span class="ribbon-separator"></span><span class="ribbon-tool">自动换行</span><span class="ribbon-tool">筛选</span></nav>
     <section class="workbench-shell">
       <aside v-if="!roomListCollapsed" class="office-room-list"><div class="office-room-head"><strong>我的房间</strong><span><button type="button" title="搜索房间" aria-label="搜索房间" :disabled="roomActionLoading" @click="openRoomSearch">⌕</button><button type="button" title="新建房间" :disabled="roomActionLoading" @click="beginCreateRoom">＋</button><button type="button" class="room-collapse-button" title="收起房间列表" aria-label="收起房间列表" @click="roomListCollapsed = true">‹</button></span></div><div v-for="room in rooms" :key="room.id" class="office-room-row"><button type="button" class="office-room-item" :disabled="roomActionLoading" :class="{ 'is-active': room.id === activeRoomId }" @click="room.id === activeRoomId ? null : enterRoom(room)">{{ room.name }}<small>{{ room.protected ? '🔒' : '' }}</small></button><el-dropdown trigger="click"><button type="button" class="office-room-more">⋯</button><template #dropdown><el-dropdown-menu><el-dropdown-item @click="forgetRoom(room)">从列表移除</el-dropdown-item><el-dropdown-item @click="changeRoomPassword(room)">修改密码</el-dropdown-item><el-dropdown-item divided @click="deleteRoom(room)">删除房间</el-dropdown-item></el-dropdown-menu></template></el-dropdown></div></aside>
       <button v-else type="button" class="office-room-expand" title="展开房间列表" aria-label="展开房间列表" @click="roomListCollapsed = false">›</button>
-       <div v-if="!activeRoomId" class="office-empty-room"><h2>加入或创建房间</h2><p>搜索房间名称并输入密码，或创建新房间。</p><div class="office-empty-actions"><button type="button" :disabled="roomActionLoading" @click="openRoomSearch">搜索房间</button><button type="button" :disabled="roomActionLoading" @click="beginCreateRoom">＋ 创建房间</button></div></div><div v-else class="sheet-panel" :class="{ 'is-imported-sheet': importedSheet }">
+       <div v-if="!officeIdentityReady" class="office-empty-room"><h2>游客身份</h2><p>{{ officeIdentityError || '正在验证游客身份…' }}</p><button v-if="officeIdentityError" type="button" @click="initializeOfficeIdentity">重试</button></div><div v-else-if="!activeRoomId" class="office-empty-room"><h2>加入或创建房间</h2><p>搜索房间名称并输入密码，或创建新房间。</p><div class="office-empty-actions"><button type="button" :disabled="roomActionLoading" @click="openRoomSearch">搜索房间</button><button type="button" :disabled="roomActionLoading" @click="beginCreateRoom">＋ 创建房间</button></div></div><div v-else class="sheet-panel" :class="{ 'is-imported-sheet': importedSheet }">
          <div class="sheet-toolbar"><div class="sheet-tab"><span class="sheet-tab-icon">▦</span> 工作表</div><div class="sheet-actions"><button type="button" class="sheet-clear-button" @click="clearCurrentSheet">初始化</button><button type="button" @click="importFileInput?.click()">导入 Excel</button><input ref="importFileInput" class="office-hidden-file-input" type="file" accept=".xlsx,.xlsm" @change="importExcel"></div><span class="sheet-save-state">{{ saveState }}</span><button type="button" class="office-notification-button" @click="configureOfficeNotifications">{{ notificationButtonText }}</button><el-popover placement="bottom-end" trigger="click" :width="280"><template #reference><button type="button" class="office-online-count" aria-label="查看当前房间在线人员">在线{{ onlineCount === null ? '—' : onlineCount }}人</button></template><div class="office-presence-list"><strong>当前房间在线人员</strong><p v-if="onlineCount === null">连接中，在线状态暂不可用</p><p v-else-if="!displayedOnlineMembers.length">暂无在线人员详情</p><ul v-else><li v-for="(member, index) in displayedOnlineMembers" :key="member.clientId || index"><span>{{ member.label }}</span><small>{{ member.deviceLabel }}</small></li></ul></div></el-popover></div>
         <div class="formula-bar"><span class="name-box">{{ selectedCell }}</span><span class="formula-symbol">fx</span><input value="点击单元格编辑内容" readonly aria-label="公式栏提示"></div>
         <div class="sheet-scroll"><table class="workbench-sheet" :style="{ width: `${sheetWidth}px` }"><colgroup><col class="col-row-number"><col v-for="(_, index) in sheetColumns" :key="index" :style="{ width: `${columnWidths[index]}px` }"></colgroup><thead><tr class="column-letters" :style="{ height: `${rowHeights.letters || 26}px` }"><th class="row-number"></th><th v-for="(_, index) in sheetColumns" :key="index">{{ String.fromCharCode(65 + index) }}<span class="column-resize-handle" @mousedown="beginResize(index, $event)"></span><span class="row-resize-handle" @mousedown="beginRowResize(0, $event)"></span></th></tr><tr class="sheet-title-row" :style="{ height: `${rowHeights.title || 30}px` }"><th class="row-number">1</th><th :colspan="sheetColumns.length" class="sheet-title-cell"><template v-if="fixedCellAuthor(0, 0)"><span class="cell-author">{{ fixedCellAuthor(0, 0) }}</span><span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.['0:0']) }}：</span></template><input :value="title" aria-label="表格标题" @input="updateTitle($event.target.value)"><span class="row-resize-handle" @mousedown="beginRowResize(1, $event)"></span></th></tr><tr class="sheet-header" :style="{ height: `${rowHeights.header || 28}px` }"><th class="row-number">2</th><th v-for="(_, index) in sheetColumns" :key="index"><template v-if="index < 7 && fixedCellAuthor(1, index)"><span class="cell-author">{{ fixedCellAuthor(1, index) }}</span><span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.[`1:${index}`]) }}：</span></template><input v-if="index < 7" :value="columns[index]" :aria-label="`第 ${index + 1} 列标题`" @input="updateHeader(index, $event.target.value)"></th></tr></thead><tbody><tr v-for="(row, rowIndex) in rows" :key="rowIndex" :style="{ height: `${rowHeights[rowIndex + 2] || 28}px` }"><td class="row-number">{{ rowIndex + 3 }}</td><td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}` }" @click="selectedCell = `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`"><template v-if="cellAuthor(rowIndex, cellIndex)"><span class="cell-author">{{ cellAuthor(rowIndex, cellIndex) }}</span><span class="cell-edited-at">{{ formatEditedAt(cellEditedAt(rowIndex, cellIndex)) }}：</span></template><div class="cell-content" :data-value="displayCellValue(rowIndex + 2, cellIndex)"><textarea rows="1" :value="displayCellValue(rowIndex + 2, cellIndex)" :aria-label="`${sheetColumns[cellIndex]} 第 ${rowIndex + 3} 行`" @input="updateCell(rowIndex, cellIndex, $event.target.value)"></textarea></div><span class="row-resize-handle" @mousedown="beginRowResize(rowIndex + 2, $event)"></span></td></tr></tbody></table></div>
@@ -1617,6 +1818,7 @@ onUnmounted(() => {
       </div>
     </section>
     <el-dialog v-model="roomDialogVisible" :title="roomDialogMode === 'create' ? '新建聊天房间' : roomDialogMode === 'search' ? '搜索房间' : '进入聊天房间'" width="min(92vw, 380px)" :show-close="!roomActionLoading" :close-on-click-modal="!roomActionLoading" :close-on-press-escape="!roomActionLoading"><el-form label-position="top" @submit.prevent><el-form-item v-if="roomDialogMode !== 'enter'" label="房间名称"><el-input v-model="roomName" maxlength="80" :disabled="roomActionLoading" @keyup.enter="roomDialogMode === 'search' ? searchRoom() : createRoom()" /></el-form-item><p v-if="roomDialogMode === 'enter' && pendingRoom">{{ pendingRoom.name }}</p><el-form-item v-if="roomDialogMode !== 'search'" label="房间密码"><el-input v-model="roomPasswordInput" type="password" show-password :disabled="roomActionLoading" @keyup.enter="roomDialogMode === 'create' ? createRoom() : confirmEnterRoom()" /></el-form-item></el-form><template #footer><el-button :disabled="roomActionLoading" @click="roomDialogVisible = false; roomEntrySequence++">取消</el-button><el-button type="primary" :loading="roomActionLoading" @click="roomDialogMode === 'create' ? createRoom() : roomDialogMode === 'search' ? searchRoom() : confirmEnterRoom()">{{ roomDialogMode === 'create' ? '创建' : roomDialogMode === 'search' ? '搜索' : '进入' }}</el-button></template></el-dialog>
+    <el-dialog v-model="officeLoginVisible" title="登录 Office" width="min(92vw, 380px)" :close-on-click-modal="!officeLoginLoading"><el-form label-position="top" @submit.prevent="submitOfficeLogin"><el-form-item label="用户名"><el-input v-model="officeLoginForm.username" autocomplete="username" :disabled="officeLoginLoading" /></el-form-item><el-form-item label="密码"><el-input v-model="officeLoginForm.password" type="password" show-password autocomplete="current-password" :disabled="officeLoginLoading" @keyup.enter="submitOfficeLogin" /></el-form-item></el-form><template #footer><el-button :disabled="officeLoginLoading" @click="officeLoginVisible = false">取消</el-button><el-button type="primary" :loading="officeLoginLoading" @click="submitOfficeLogin">登录</el-button></template></el-dialog>
     <el-dialog v-model="passwordDialogVisible" title="修改密码" width="min(92vw, 420px)"><el-form label-position="top" @submit.prevent="submitPassword"><el-form-item label="当前密码"><el-input v-model="passwordForm.currentPassword" type="password" show-password /></el-form-item><el-form-item label="新密码"><el-input v-model="passwordForm.newPassword" type="password" show-password /></el-form-item><el-form-item label="确认新密码"><el-input v-model="passwordForm.confirmPassword" type="password" show-password @keyup.enter="submitPassword" /></el-form-item></el-form><template #footer><el-button @click="passwordDialogVisible = false">取消</el-button><el-button type="primary" :loading="passwordLoading" @click="submitPassword">确认修改</el-button></template></el-dialog>
   </div>
 </template>
