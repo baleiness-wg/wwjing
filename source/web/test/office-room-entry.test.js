@@ -439,6 +439,49 @@ test("保存失败保留本地内容，重新聚焦并失焦可重试", async (t
   assert.equal(state.saveState, "已同步");
 });
 
+test("旧快照不能覆盖失焦后待确认的作者和新增行内容", async (t) => {
+  const request = deferred();
+  const { state, storage } = setup(t, (url) => url.endsWith("/cell") ? request.promise : Promise.resolve({ ok: true, json: async () => ({ rooms: [] }) }), { office_display_name: "测试用户" });
+  state.activateRoom("room", "password", snapshot("原值"));
+  state.beginCellEdit(3, 0);
+  state.updateCell(1, 0, "新行内容");
+  const saving = state.flushEditingCell();
+  const old = snapshot("原值");
+  old.revision = 2;
+  state.applySnapshot(old);
+  assert.equal(state.activeTopic.cells[3][0], "新行内容");
+  assert.equal(state.activeTopic.cellAuthors["3:0"], "测试用户");
+  assert.equal(state.activeTopic.cellAuthorIds["3:0"], storage.get("office_client_id"));
+  assert.ok(state.activeTopic.cellEditedAt["3:0"]);
+  request.resolve({ ok: true });
+  await saving;
+  const confirmed = snapshot("原值");
+  confirmed.revision = 3;
+  confirmed.topics[0].cells.push(["新行内容"]);
+  confirmed.topics[0].cellAuthors = { "3:0": "测试用户" };
+  confirmed.topics[0].cellAuthorIds = { "3:0": storage.get("office_client_id") };
+  confirmed.topics[0].cellEditedAt = { "3:0": 1234 };
+  state.applySnapshot(confirmed);
+  assert.equal(state.activeTopic.cellAuthors["3:0"], "测试用户");
+  assert.equal(state.activeTopic.cellEditedAt["3:0"], 1234);
+});
+
+test("晚到的旧实时更新不能覆盖同一单元格的新草稿和作者", async (t) => {
+  const request = deferred();
+  const { state, sockets, storage } = setup(t, (url) => url.endsWith("/cell") ? request.promise : Promise.resolve({ ok: true, json: async () => ({ rooms: [] }) }), { office_display_name: "测试用户" });
+  state.activateRoom("room", "password", snapshot("原值"));
+  state.beginCellEdit(2, 0);
+  state.updateCell(0, 0, "第一次");
+  const saving = state.flushEditingCell();
+  state.beginCellEdit(2, 0);
+  state.updateCell(0, 0, "第二次");
+  sockets[0].onmessage({ data: JSON.stringify({ type: "cell:updated", topicId: "topic-1", row: 2, column: 0, value: "第一次", user: "测试用户", clientId: storage.get("office_client_id"), editedAt: 123, revision: 2 }) });
+  assert.equal(state.displayCellValue(2, 0), "第二次");
+  assert.equal(state.activeTopic.cellAuthors["2:0"], "测试用户");
+  request.resolve({ ok: true });
+  await saving;
+});
+
 test("关闭密码窗口后延迟连接错误不会再次打开，主动进入可重新打开", async (t) => {
   const { state, sockets } = setup(t, async () => ({ ok: true, json: async () => ({ rooms: [] }) }));
   state.activateRoom("room", "password", snapshot("初始"));
