@@ -486,3 +486,24 @@ test("多行文本编辑在失焦时保存完整内容", async (t) => {
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(posts[0].value, "较长的第一行\n第二行");
 });
+
+test("在线人员以昵称显示并区分同名设备和自己", (t) => {
+  const { state, storage } = setup(t, async () => ({ ok: true, json: async () => ({ rooms: [] }) }));
+  state.onlineMembers = [
+    { clientId: storage.get("office_client_id"), name: "小明" },
+    { clientId: "another", name: "小明" },
+    { clientId: "third", name: "小李" }
+  ];
+  assert.deepEqual(state.displayedOnlineMembers.map((member) => member.label), ["小明（1）（我）", "小明（2）", "小李"]);
+});
+
+test("自动列宽忽略跨列标题并限制长内容的宽度", (t) => {
+  const { state } = setup(t, async () => ({ ok: true, json: async () => ({ rooms: [] }) }));
+  state.topics = [{ id: "topic", cells: [["标题".repeat(500)], ["名称"], ["内容"]], cellAuthors: {} }];
+  state.columns = ["名称"];
+  state.fitColumnWidth(0, false);
+  assert.equal(state.columnWidths[0], 42);
+  state.topics[0].cells[2][0] = "长".repeat(500);
+  state.fitColumnWidth(0, false);
+  assert.equal(state.columnWidths[0], 360);
+});
