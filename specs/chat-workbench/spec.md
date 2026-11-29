@@ -1,6 +1,6 @@
 # 表格聊天工作台 模块规格说明
 
-- 版本：202611291431
+- 版本：202611291447
 - 最后更新：2026-11-29
 - 模块名称：chat-workbench（表格与文字聊天工作台）
 
@@ -29,6 +29,7 @@
 - 工作台主体由表格区域和聊天区域组成，桌面端左右分栏，移动端上下排列。
 - 表格提供列标题、行号、可编辑单元格、工具栏和状态栏。
 - 房间工作表右上角显示当前房间在线人数；点击人数展开仅包含该房间在线设备的昵称，当前设备标记“我”，同名设备用序号区分，界面不显示随机设备 ID。同一浏览器身份打开多个窗口只计算一次，不同浏览器身份分别计数；加入、退出或改名时及时更新详情，不在全局显示在线好友列表。
+- 在线人员昵称右侧显示浏览器和设备类型，例如“Edge · 电脑”“Safari · 平板”；依据浏览器提供的信息尽力识别手机、平板和电脑，无法识别时显示未知。老版本客户端连接同样显示未知。
 - 在线人数显示为“在线1人”格式；搜索房间后输入密码时，房间名称显示在密码框上方。
 - 实时连接断开或重连时显示人数未知；房间连接验证成功后至少显示自己一人，并在收到服务端人数后更新。服务端定期心跳清理异常断线，避免长时间虚增在线人数。
 - 聊天区域显示消息列表、输入框和发送按钮。
@@ -70,7 +71,7 @@
 - 移除工作表“＋ 行”按钮，继续按需补充空白行并支持首次编辑自动创建行。
 - 同一次编辑的实时更新、重复消息和快照最多提示一次，包括清空内容的编辑；自己的编辑不提示。
 - Office 页面在前台或后台时，通知权限已授予则使用系统通知提醒其他人的新编辑；新消息立即替换并关闭上一条提醒，不排队，回到窗口时清除标题提醒。页面可见时新消息同时立即替换上一条页面内协作提示。
-- 页面顶部协作提示使用简洁文字，不显示背景色、边框或阴影。
+- 页面顶部协作提示和操作成功提示使用简洁文字，不显示背景色、边框或阴影。
 - 房间工具栏提供桌面通知状态与测试入口；未授权时可由用户主动申请，已拒绝或浏览器不支持时说明原因，通知调用失败时显示明确提示；测试通知使用与协作提醒相同的调用路径。
 - 页面可见但窗口失焦时也显示页面内提示；系统通知不可用时保留标题和页面提示。恢复到页面时立即请求最新快照并尝试恢复断开的连接；无论使用实时消息或快照恢复，优先使用设备 ID 区分自身和其他同名用户，避免遗漏其他人的编辑。
 - 用户关闭房间密码弹窗后，旧请求或已失效连接的延迟结果不得重新打开该弹窗。
@@ -104,11 +105,11 @@
 ```
 
 - WebSocket 路径：`/api/office/ws?token=Bearer%20<token>&roomId=<roomId>&password=<password>`。
-- WebSocket 消息：客户端发送 `cell:lock`、`cell:unlock`、`cell:update`、`sheet:initialize`、`sheet:replace`；服务端发送 `snapshot`、`presence`、`cell:lock`、`cell:unlock`、`cell:updated`、`sheet:initialized`、`sheet:replaced`、`cell:lock:rejected` 和 `cell:update:ack`。`snapshot.online`、`presence.count` 及 HTTP 房间信息中的 `online` 为当前房间按浏览器 ID 去重的在线人数；已验证房间连接的 `snapshot.members` 和 `presence.members` 包含在线昵称 `name` 与用于内部识别的设备 ID `clientId`，未提供 ID 的连接各自计数。
+- WebSocket 消息：客户端发送 `cell:lock`、`cell:unlock`、`cell:update`、`sheet:initialize`、`sheet:replace`；服务端发送 `snapshot`、`presence`、`cell:lock`、`cell:unlock`、`cell:updated`、`sheet:initialized`、`sheet:replaced`、`cell:lock:rejected` 和 `cell:update:ack`。`snapshot.online`、`presence.count` 及 HTTP 房间信息中的 `online` 为当前房间按浏览器 ID 去重的在线人数；已验证房间连接的 `snapshot.members` 和 `presence.members` 包含在线昵称 `name`、用于内部识别的设备 ID `clientId`、浏览器 `browser` 和设备类型 `deviceType`，未提供 ID 的连接各自计数。WebSocket 连接可通过 `browser` 与 `deviceType` 参数发送归一化的浏览器和设备类别，服务端校验后返回；未知或旧客户端返回未知。
 - 服务端无法持久化 WebSocket 写操作时发送 `office:save-error`，包含操作的 `requestId` 和错误提示，客户端显示保存失败。
 
 ```json
-{"type":"presence","count":2,"members":[{"clientId":"browser-1","name":"小明"},{"clientId":"browser-2","name":"小李"}]}
+{"type":"presence","count":2,"members":[{"clientId":"browser-1","name":"小明","browser":"Edge","deviceType":"desktop"},{"clientId":"browser-2","name":"小李","browser":"Safari","deviceType":"tablet"}]}
 ```
 
 ```json
@@ -175,3 +176,5 @@
 | 2026-11-29 | 202611291226 | 修复前台不触发系统通知，增加通知授权状态与测试入口 |
 | 2026-11-29 | 202611291304 | 修复失焦保存时旧快照覆盖作者 ID 与新行内容 |
 | 2026-11-29 | 202611291431 | 页面顶部协作提示改为简洁文字样式 |
+| 2026-11-29 | 202611291440 | 在线人员右侧显示浏览器和手机、平板、电脑类型 |
+| 2026-11-29 | 202611291447 | 页面操作成功提示改为无背景的简洁文字 |

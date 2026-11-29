@@ -239,6 +239,27 @@ const lockedCellDetails = computed(() => Object.entries(cellLocks.value)
 const connectionText = ref("连接中");
 const onlineCount = ref(null);
 const onlineMembers = ref([]);
+function identifyOfficeDevice(info) {
+  const ua = String(info?.userAgent || "");
+  let browser = "未知浏览器";
+  if (/Edg(?:e|A|iOS)?\//i.test(ua)) browser = "Edge";
+  else if (/SamsungBrowser\//i.test(ua)) browser = "Samsung Internet";
+  else if (/(?:OPR|OPT|Opera)\//i.test(ua)) browser = "Opera";
+  else if (/(?:Firefox|FxiOS)\//i.test(ua)) browser = "Firefox";
+  else if (/(?:Chrome|CriOS)\//i.test(ua)) browser = "Chrome";
+  else if (/Safari\//i.test(ua)) browser = "Safari";
+  let deviceType = "unknown";
+  if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && Number(info?.maxTouchPoints) > 1) || (/Android/i.test(ua) && !/Mobile/i.test(ua))) deviceType = "tablet";
+  else if (/(?:iPhone|iPod|Android.+Mobile|Windows Phone)/i.test(ua)) deviceType = "phone";
+  else if (/(?:Windows NT|Macintosh|Mac OS X|X11|Linux)/i.test(ua)) deviceType = "desktop";
+  return { browser, deviceType };
+}
+const officeDevice = identifyOfficeDevice(typeof navigator === "undefined" ? null : navigator);
+function officeDeviceLabel(member) {
+  const browser = ["Edge", "Chrome", "Firefox", "Safari", "Opera", "Samsung Internet"].includes(member.browser) ? member.browser : "未知浏览器";
+  const type = { desktop: "电脑", phone: "手机", tablet: "平板", unknown: "未知设备" }[member.deviceType] || "未知设备";
+  return `${browser} · ${type}`;
+}
 const displayedOnlineMembers = computed(() => {
   const counts = new Map();
   const indices = new Map();
@@ -246,7 +267,7 @@ const displayedOnlineMembers = computed(() => {
   return onlineMembers.value.map((member) => {
     const index = (indices.get(member.name) || 0) + 1;
     indices.set(member.name, index);
-    return { ...member, label: `${member.name}${counts.get(member.name) > 1 ? `（${index}）` : ""}${member.clientId && member.clientId === officeClientId ? "（我）" : ""}` };
+    return { ...member, label: `${member.name}${counts.get(member.name) > 1 ? `（${index}）` : ""}${member.clientId && member.clientId === officeClientId ? "（我）" : ""}`, deviceLabel: officeDeviceLabel(member) };
   });
 });
 const editingCell = ref(null);
@@ -369,7 +390,7 @@ async function configureOfficeNotifications() {
   window.clearTimeout(desktopOfficeMessageTimer);
   desktopOfficeMessage?.close?.();
   if (!showDesktopOfficeNotification("桌面通知已开启")) return ElMessage.error("系统通知发送失败，请检查浏览器和系统通知设置");
-  ElMessage.success("已发送测试通知，请检查系统通知设置");
+  showOfficeMessage("", "已发送测试通知，请检查系统通知设置");
 }
 
 function notifyOffice(message, body) {
@@ -391,7 +412,8 @@ function notifyOffice(message, body) {
 }
 
 function showOfficeMessage(author, body) {
-  officeMessage.value = `${author}：${body}`;
+  window.clearTimeout(officeMessageTimer);
+  officeMessage.value = author ? `${author}：${body}` : body;
   officeMessageTimer = window.setTimeout(() => { officeMessage.value = ""; }, 3000);
 }
 
@@ -604,7 +626,7 @@ function connect() {
   const connectionSequence = roomConnectionSequence;
   const token = "";
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  socket.value = new WebSocket(`${protocol}//${window.location.host}/api/office/ws?token=${encodeURIComponent(token)}&guest=${encodeURIComponent(guestName.value)}&displayName=${encodeURIComponent(currentDisplayName.value)}&clientId=${encodeURIComponent(officeClientId)}&roomId=${encodeURIComponent(activeRoomId.value)}&password=${encodeURIComponent(roomPassword.value)}`);
+  socket.value = new WebSocket(`${protocol}//${window.location.host}/api/office/ws?token=${encodeURIComponent(token)}&guest=${encodeURIComponent(guestName.value)}&displayName=${encodeURIComponent(currentDisplayName.value)}&clientId=${encodeURIComponent(officeClientId)}&browser=${encodeURIComponent(officeDevice.browser)}&deviceType=${encodeURIComponent(officeDevice.deviceType)}&roomId=${encodeURIComponent(activeRoomId.value)}&password=${encodeURIComponent(roomPassword.value)}`);
   socket.value.onopen = () => { if (connectionSequence === roomConnectionSequence) { reconnectDelay = 1000; connectionText.value = "实时"; } };
   socket.value.onerror = () => { if (connectionSequence === roomConnectionSequence) connectionText.value = "已加载"; };
   socket.value.onclose = (event) => {
@@ -1323,7 +1345,7 @@ async function changeRoomPassword(room) {
   }
   localStorage.setItem(`office_room_password:${room.id}`, password);
   if (activeRoomId.value === room.id) roomPassword.value = password;
-  ElMessage.success("房间密码已修改");
+  showOfficeMessage("", "房间密码已修改");
 }
 
 async function deleteRoom(room) {
@@ -1332,12 +1354,12 @@ async function deleteRoom(room) {
   if (!response?.ok) {
     if (await lookupRoomStatus(room) === "missing") {
       removeExpiredRoom(room);
-      return ElMessage.success("房间已失效，已从本地列表移除");
+      return showOfficeMessage("", "房间已失效，已从本地列表移除");
     }
     return ElMessage.error("删除房间失败，请检查权限或网络");
   }
   forgetRoom(room);
-  ElMessage.success("房间已删除");
+  showOfficeMessage("", "房间已删除");
 }
 
 function activateRoom(roomId, password, snapshot = null) {
@@ -1506,7 +1528,7 @@ async function submitPassword() {
   passwordLoading.value = true;
   try {
     await changePassword(passwordForm);
-    ElMessage.success("密码修改成功，请重新登录");
+    showOfficeMessage("", "密码修改成功，请重新登录");
     passwordDialogVisible.value = false;
     logout();
   } catch (error) {
@@ -1587,7 +1609,7 @@ onUnmounted(() => {
       <aside v-if="!roomListCollapsed" class="office-room-list"><div class="office-room-head"><strong>我的房间</strong><span><button type="button" title="搜索房间" aria-label="搜索房间" :disabled="roomActionLoading" @click="openRoomSearch">⌕</button><button type="button" title="新建房间" :disabled="roomActionLoading" @click="beginCreateRoom">＋</button><button type="button" class="room-collapse-button" title="收起房间列表" aria-label="收起房间列表" @click="roomListCollapsed = true">‹</button></span></div><div v-for="room in rooms" :key="room.id" class="office-room-row"><button type="button" class="office-room-item" :disabled="roomActionLoading" :class="{ 'is-active': room.id === activeRoomId }" @click="room.id === activeRoomId ? null : enterRoom(room)">{{ room.name }}<small>{{ room.protected ? '🔒' : '' }}</small></button><el-dropdown trigger="click"><button type="button" class="office-room-more">⋯</button><template #dropdown><el-dropdown-menu><el-dropdown-item @click="forgetRoom(room)">从列表移除</el-dropdown-item><el-dropdown-item @click="changeRoomPassword(room)">修改密码</el-dropdown-item><el-dropdown-item divided @click="deleteRoom(room)">删除房间</el-dropdown-item></el-dropdown-menu></template></el-dropdown></div></aside>
       <button v-else type="button" class="office-room-expand" title="展开房间列表" aria-label="展开房间列表" @click="roomListCollapsed = false">›</button>
        <div v-if="!activeRoomId" class="office-empty-room"><h2>加入或创建房间</h2><p>搜索房间名称并输入密码，或创建新房间。</p><div class="office-empty-actions"><button type="button" :disabled="roomActionLoading" @click="openRoomSearch">搜索房间</button><button type="button" :disabled="roomActionLoading" @click="beginCreateRoom">＋ 创建房间</button></div></div><div v-else class="sheet-panel" :class="{ 'is-imported-sheet': importedSheet }">
-         <div class="sheet-toolbar"><div class="sheet-tab"><span class="sheet-tab-icon">▦</span> 工作表</div><div class="sheet-actions"><button type="button" class="sheet-clear-button" @click="clearCurrentSheet">初始化</button><button type="button" @click="importFileInput?.click()">导入 Excel</button><input ref="importFileInput" class="office-hidden-file-input" type="file" accept=".xlsx,.xlsm" @change="importExcel"></div><span class="sheet-save-state">{{ saveState }}</span><button type="button" class="office-notification-button" @click="configureOfficeNotifications">{{ notificationButtonText }}</button><el-popover placement="bottom-end" trigger="click" :width="240"><template #reference><button type="button" class="office-online-count" aria-label="查看当前房间在线人员">在线{{ onlineCount === null ? '—' : onlineCount }}人</button></template><div class="office-presence-list"><strong>当前房间在线人员</strong><p v-if="onlineCount === null">连接中，在线状态暂不可用</p><p v-else-if="!displayedOnlineMembers.length">暂无在线人员详情</p><ul v-else><li v-for="(member, index) in displayedOnlineMembers" :key="member.clientId || index">{{ member.label }}</li></ul></div></el-popover></div>
+         <div class="sheet-toolbar"><div class="sheet-tab"><span class="sheet-tab-icon">▦</span> 工作表</div><div class="sheet-actions"><button type="button" class="sheet-clear-button" @click="clearCurrentSheet">初始化</button><button type="button" @click="importFileInput?.click()">导入 Excel</button><input ref="importFileInput" class="office-hidden-file-input" type="file" accept=".xlsx,.xlsm" @change="importExcel"></div><span class="sheet-save-state">{{ saveState }}</span><button type="button" class="office-notification-button" @click="configureOfficeNotifications">{{ notificationButtonText }}</button><el-popover placement="bottom-end" trigger="click" :width="280"><template #reference><button type="button" class="office-online-count" aria-label="查看当前房间在线人员">在线{{ onlineCount === null ? '—' : onlineCount }}人</button></template><div class="office-presence-list"><strong>当前房间在线人员</strong><p v-if="onlineCount === null">连接中，在线状态暂不可用</p><p v-else-if="!displayedOnlineMembers.length">暂无在线人员详情</p><ul v-else><li v-for="(member, index) in displayedOnlineMembers" :key="member.clientId || index"><span>{{ member.label }}</span><small>{{ member.deviceLabel }}</small></li></ul></div></el-popover></div>
         <div class="formula-bar"><span class="name-box">{{ selectedCell }}</span><span class="formula-symbol">fx</span><input value="点击单元格编辑内容" readonly aria-label="公式栏提示"></div>
         <div class="sheet-scroll"><table class="workbench-sheet" :style="{ width: `${sheetWidth}px` }"><colgroup><col class="col-row-number"><col v-for="(_, index) in sheetColumns" :key="index" :style="{ width: `${columnWidths[index]}px` }"></colgroup><thead><tr class="column-letters" :style="{ height: `${rowHeights.letters || 26}px` }"><th class="row-number"></th><th v-for="(_, index) in sheetColumns" :key="index">{{ String.fromCharCode(65 + index) }}<span class="column-resize-handle" @mousedown="beginResize(index, $event)"></span><span class="row-resize-handle" @mousedown="beginRowResize(0, $event)"></span></th></tr><tr class="sheet-title-row" :style="{ height: `${rowHeights.title || 30}px` }"><th class="row-number">1</th><th :colspan="sheetColumns.length" class="sheet-title-cell"><template v-if="fixedCellAuthor(0, 0)"><span class="cell-author">{{ fixedCellAuthor(0, 0) }}</span><span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.['0:0']) }}：</span></template><input :value="title" aria-label="表格标题" @input="updateTitle($event.target.value)"><span class="row-resize-handle" @mousedown="beginRowResize(1, $event)"></span></th></tr><tr class="sheet-header" :style="{ height: `${rowHeights.header || 28}px` }"><th class="row-number">2</th><th v-for="(_, index) in sheetColumns" :key="index"><template v-if="index < 7 && fixedCellAuthor(1, index)"><span class="cell-author">{{ fixedCellAuthor(1, index) }}</span><span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.[`1:${index}`]) }}：</span></template><input v-if="index < 7" :value="columns[index]" :aria-label="`第 ${index + 1} 列标题`" @input="updateHeader(index, $event.target.value)"></th></tr></thead><tbody><tr v-for="(row, rowIndex) in rows" :key="rowIndex" :style="{ height: `${rowHeights[rowIndex + 2] || 28}px` }"><td class="row-number">{{ rowIndex + 3 }}</td><td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}` }" @click="selectedCell = `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`"><template v-if="cellAuthor(rowIndex, cellIndex)"><span class="cell-author">{{ cellAuthor(rowIndex, cellIndex) }}</span><span class="cell-edited-at">{{ formatEditedAt(cellEditedAt(rowIndex, cellIndex)) }}：</span></template><div class="cell-content" :data-value="displayCellValue(rowIndex + 2, cellIndex)"><textarea rows="1" :value="displayCellValue(rowIndex + 2, cellIndex)" :aria-label="`${sheetColumns[cellIndex]} 第 ${rowIndex + 3} 行`" @input="updateCell(rowIndex, cellIndex, $event.target.value)"></textarea></div><span class="row-resize-handle" @mousedown="beginRowResize(rowIndex + 2, $event)"></span></td></tr></tbody></table></div>
         <footer class="sheet-status"><span>{{ statusText }}</span><span>◉ {{ user.name }}</span></footer>

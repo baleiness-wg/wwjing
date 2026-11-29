@@ -26,8 +26,8 @@ X-Office-Room: {{officeRoomId}}
 X-Office-Password: {{officePasswordEncoded}}
 X-Office-Password-Encoding: uri
 
-### Office WebSocket 连接成功后 snapshot.online 为按 clientId 去重的人数；snapshot.members 与 presence.members 仅包含已验证的当前房间在线设备昵称和 ID，加入、离开、改名时更新
-### ws://localhost:3000/api/office/ws?roomId={{officeRoomId}}&password=replace-with-password&guest=guest&clientId=replace-with-stable-client-id
+### Office WebSocket 连接成功后 snapshot.online 为按 clientId 去重的人数；snapshot.members 与 presence.members 包含当前房间在线昵称、设备 ID、browser 和 deviceType
+### ws://localhost:3000/api/office/ws?roomId={{officeRoomId}}&password=replace-with-password&guest=guest&clientId=replace-with-stable-client-id&browser=Edge&deviceType=desktop
 ### 写入房间失败时通过 WebSocket 返回 office:save-error 及 requestId，HTTP 写入返回 500
 
 ### 写入单元格；客户端 ID 在浏览器中持久保存，用于改名时识别作者

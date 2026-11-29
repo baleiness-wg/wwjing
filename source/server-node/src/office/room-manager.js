@@ -144,7 +144,7 @@ function listOnlineUsers(room) {
   const identities = new Map();
   for (const client of room.clients) {
     const identity = client.officeClientId || client;
-    if (!identities.has(identity)) identities.set(identity, { clientId: client.officeClientId || "", name: client.officeUser?.name || "用户" });
+    if (!identities.has(identity)) identities.set(identity, { clientId: client.officeClientId || "", name: client.officeUser?.name || "用户", browser: client.officeBrowser || "未知浏览器", deviceType: client.officeDeviceType || "unknown" });
   }
   return [...identities.values()];
 }
