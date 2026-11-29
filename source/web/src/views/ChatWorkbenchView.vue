@@ -207,7 +207,7 @@ const resizeStartY = ref(0);
 const resizeStartHeight = ref(28);
 const activeTopic = computed(() => topics.value.find((topic) => topic.id === activeTopicId.value));
 const temporaryImages = reactive({});
-const hiddenImageCells = reactive({});
+const shownImageCells = reactive({});
 const imagePreviewUrl = ref("");
 let imageLoadSequence = 0;
 let imageMutations = Promise.resolve();
@@ -225,7 +225,7 @@ function clearTemporaryImages(topicId = null) {
     if (topicId && !key.startsWith(`${topicId}:`)) continue;
     for (const image of images) URL.revokeObjectURL(image.url);
     delete temporaryImages[key];
-    delete hiddenImageCells[key];
+    delete shownImageCells[key];
   }
   imagePreviewUrl.value = "";
 }
@@ -269,12 +269,13 @@ async function pasteCellImages(event, row, column) {
   const topicId = activeTopicId.value;
   const sequence = imageLoadSequence;
   const pendingLoad = roomImageLoad;
-  const records = files.map((blob) => ({ id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`, roomId, topicId, row, column, blob }));
+  const records = files.map((blob) => ({ id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`, roomId, topicId, row, column, blob, author: officeClientId, authorName: currentDisplayName.value }));
   try {
     await enqueueImageMutation(async () => { await pendingLoad; await saveImages(records); });
     if (sequence !== imageLoadSequence || roomId !== activeRoomId.value) return;
     (temporaryImages[key] ||= []).push(...records.map((record) => ({ ...record, url: URL.createObjectURL(record.blob) })));
-    delete hiddenImageCells[key];
+    shownImageCells[key] = true;
+    fitColumnWidth(column, false);
   } catch { ElMessage.error("图片保存失败，请检查浏览器存储空间"); }
 }
 
@@ -285,10 +286,36 @@ async function removeCellImage(key, image) {
     const images = temporaryImages[key];
     if (images) {
       temporaryImages[key] = images.filter((item) => item.id !== image.id);
-      if (!temporaryImages[key].length) { delete temporaryImages[key]; delete hiddenImageCells[key]; }
+      if (!temporaryImages[key].length) { delete temporaryImages[key]; delete shownImageCells[key]; }
     }
     if (imagePreviewUrl.value === image.url) imagePreviewUrl.value = "";
+    const [, , column] = key.split(":");
+    fitColumnWidth(Number(column), false);
   } catch { ElMessage.error("图片删除失败，请重试"); }
+}
+
+function toggleCellImages(row, column) {
+  const key = cellKey(row, column);
+  shownImageCells[key] = !shownImageCells[key];
+  fitColumnWidth(column, false);
+}
+
+// 把图片当作单元格文本的一部分：删除键到达图片位置时直接删除，无需单独的删除按钮
+function handleCellImageKeydown(event, row, column) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const key = cellKey(row, column);
+  const images = temporaryImages[key];
+  if (!images?.length) return;
+  const input = event.target;
+  if (input.selectionStart !== input.selectionEnd) return;
+  const value = input.value || "";
+  if (event.key === "Backspace" && !value && input.selectionStart === 0) {
+    event.preventDefault();
+    removeCellImage(key, images[images.length - 1]);
+  } else if (event.key === "Delete" && input.selectionStart === value.length) {
+    event.preventDefault();
+    removeCellImage(key, images[0]);
+  }
 }
 
 const importedSheet = computed(() => Boolean(activeTopic.value?.imported));
@@ -331,6 +358,9 @@ function endResize() {
 }
 
 function fitColumnWidth(index, broadcast = true) {
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d");
+  context.font = "12px Arial, Microsoft YaHei, sans-serif";
   const values = [columns.value[index] || ""];
   topics.value.forEach((topic) => topic.cells?.forEach((row, rowIndex) => {
     // 标题横跨所有列，不参与单列宽度计算；作者信息与正文首行同行。
@@ -342,15 +372,39 @@ function fitColumnWidth(index, broadcast = true) {
     const lines = value.split("\n");
     values.push(`${author || ""} ${time} ${lines[0]}`, ...lines.slice(1));
   }));
-  const canvas = document.createElement("canvas");
-  const context = canvas.getContext("2d");
-  context.font = "12px Arial, Microsoft YaHei, sans-serif";
   let longest = 0;
   const measured = new Set(values);
   measured.forEach((value) => { longest = Math.max(longest, context.measureText(value).width); });
-  const width = Math.min(360, Math.max(42, Math.ceil(longest + 16)));
+  const textWidth = Math.min(360, Math.max(42, Math.ceil(longest + 16)));
+  const width = Math.max(textWidth, imageWidthForColumn(index, context));
   columnWidths.value[index] = width;
-  if (broadcast) send({ type: "column:resize", index, width });
+  // 图片只存在于本机，列宽同步时只广播文字所需宽度，避免影响其他用户。
+  if (broadcast) send({ type: "column:resize", index, width: textWidth });
+}
+
+// 图片横向排列不换行，按图片与作者标签的实际宽度计算所需列宽。
+function imageWidthForColumn(index, context) {
+  let total = 0;
+  for (const [key, images] of Object.entries(temporaryImages)) {
+    if (!shownImageCells[key] || !images?.length) continue;
+    if (Number(key.split(":")[2]) !== index) continue;
+    total = Math.max(total, images.reduce((sum, image) => {
+      const label = image.authorName ? Math.ceil(context.measureText(image.authorName).width) + 3 : 0;
+      return sum + label + 28 + 4;
+    }, 0));
+  }
+  return total ? Math.ceil(total + 28) : 0;
+}
+
+// 快照或他人列宽同步后，重新按本机已显示图片撑开列宽，避免图片被挤到第二行。
+function applyLocalImageWidths() {
+  if (!Object.values(shownImageCells).some(Boolean)) return;
+  const context = document.createElement("canvas").getContext("2d");
+  context.font = "12px Arial, Microsoft YaHei, sans-serif";
+  sheetColumns.value.forEach((_, index) => {
+    const width = imageWidthForColumn(index, context);
+    if (width > (columnWidths.value[index] || 0)) columnWidths.value[index] = width;
+  });
 }
 
 function fitAllColumnWidths(broadcast = false) {
@@ -853,6 +907,7 @@ function applySnapshot(snapshot) {
   if (JSON.stringify(cellLocks.value) !== JSON.stringify(locks)) cellLocks.value = locks;
   if (editingCell.value) cellLocks.value[editingCell.value] = currentDisplayName.value;
   if (snapshot.columnWidths && JSON.stringify(columnWidths.value) !== JSON.stringify(snapshot.columnWidths)) columnWidths.value = snapshot.columnWidths;
+  applyLocalImageWidths();
   const selectedTopic = topics.value.find((topic) => topic.id === activeTopicId.value) || topics.value[0];
   if (topicsChanged && selectedTopic) selectTopic(selectedTopic);
   if (initialSnapshot && selectedTopic && !selectedTopic.imported) scheduleFitAllColumnWidths(false);
@@ -924,6 +979,7 @@ function connect() {
         delete cellLocks.value[message.key];
       } else if (message.type === "column:resized") {
         columnWidths.value[message.index] = message.width;
+        applyLocalImageWidths();
       } else if (message.type === "cell:editing" || message.type === "cell:editing-end") {
         if (message.type === "cell:editing") cellLocks.value[message.key] = message.user;
         else delete cellLocks.value[message.key];
@@ -1946,7 +2002,7 @@ onUnmounted(() => {
        <div v-if="!officeIdentityReady" class="office-empty-room"><h2>游客身份</h2><p>{{ officeIdentityError || '正在验证游客身份…' }}</p><button v-if="officeIdentityError" type="button" @click="initializeOfficeIdentity">重试</button></div><div v-else-if="!activeRoomId" class="office-empty-room"><h2>加入或创建房间</h2><p>搜索房间名称并输入密码，或创建新房间。</p><div class="office-empty-actions"><button type="button" :disabled="roomActionLoading" @click="openRoomSearch">搜索房间</button><button type="button" :disabled="roomActionLoading" @click="beginCreateRoom">＋ 创建房间</button></div></div><div v-else class="sheet-panel" :class="{ 'is-imported-sheet': importedSheet }">
          <div class="sheet-toolbar"><div class="sheet-tab"><span class="sheet-tab-icon">▦</span> 工作表</div><div class="sheet-actions"><button type="button" class="sheet-clear-button" @click="clearCurrentSheet">初始化</button><button type="button" @click="importFileInput?.click()">导入 Excel</button><input ref="importFileInput" class="office-hidden-file-input" type="file" accept=".xlsx,.xlsm" @change="importExcel"></div><span class="sheet-save-state">{{ saveState }}</span><div class="sheet-toolbar-right"><button type="button" class="office-notification-button" @click="configureOfficeNotifications">{{ notificationButtonText }}</button><el-popover placement="bottom-end" trigger="click" :width="280"><template #reference><button type="button" class="office-online-count" aria-label="查看当前房间在线人员">在线{{ onlineCount === null ? '—' : onlineCount }}人</button></template><div class="office-presence-list"><strong>当前房间在线人员</strong><p v-if="onlineCount === null">连接中，在线状态暂不可用</p><p v-else-if="!displayedOnlineMembers.length">暂无在线人员详情</p><ul v-else><li v-for="(member, index) in displayedOnlineMembers" :key="member.clientId || index"><span>{{ member.label }}</span><small>{{ member.deviceLabel }}</small></li></ul></div></el-popover></div></div>
         <div class="formula-bar"><span class="name-box">{{ selectedCell }}</span><span class="formula-symbol">fx</span><input value="点击单元格编辑内容" readonly aria-label="公式栏提示"></div>
-        <div class="sheet-scroll"><table class="workbench-sheet" :style="{ width: `${sheetWidth}px` }"><colgroup><col class="col-row-number"><col v-for="(_, index) in sheetColumns" :key="index" :style="{ width: `${columnWidths[index]}px` }"></colgroup><thead><tr class="column-letters" :style="{ height: `${rowHeights.letters || 26}px` }"><th class="row-number"></th><th v-for="(_, index) in sheetColumns" :key="index">{{ String.fromCharCode(65 + index) }}<span class="column-resize-handle" @mousedown="beginResize(index, $event)"></span><span class="row-resize-handle" @mousedown="beginRowResize(0, $event)"></span></th></tr><tr class="sheet-title-row" :style="{ height: `${rowHeights.title || 30}px` }"><th class="row-number">1</th><th :colspan="sheetColumns.length" class="sheet-title-cell"><template v-if="fixedCellAuthor(0, 0)"><span class="cell-author">{{ fixedCellAuthor(0, 0) }}</span><span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.['0:0']) }}：</span></template><input :value="title" aria-label="表格标题" @input="updateTitle($event.target.value)"><span class="row-resize-handle" @mousedown="beginRowResize(1, $event)"></span></th></tr><tr class="sheet-header" :style="{ height: `${rowHeights.header || 28}px` }"><th class="row-number">2</th><th v-for="(_, index) in sheetColumns" :key="index"><template v-if="index < 7 && fixedCellAuthor(1, index)"><span class="cell-author">{{ fixedCellAuthor(1, index) }}</span><span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.[`1:${index}`]) }}：</span></template><input v-if="index < 7" :value="columns[index]" :aria-label="`第 ${index + 1} 列标题`" @input="updateHeader(index, $event.target.value)"></th></tr></thead><tbody><tr v-for="(row, rowIndex) in rows" :key="rowIndex" :style="{ height: `${rowHeights[rowIndex + 2] || 28}px` }"><td class="row-number">{{ rowIndex + 3 }}</td><td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`, 'has-cell-images': temporaryImages[cellKey(rowIndex + 2, cellIndex)]?.length }" @click="selectedCell = `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`"><template v-if="cellAuthor(rowIndex, cellIndex)"><span class="cell-author">{{ cellAuthor(rowIndex, cellIndex) }}</span><span class="cell-edited-at">{{ formatEditedAt(cellEditedAt(rowIndex, cellIndex)) }}：</span></template><div class="cell-content" :data-value="displayCellValue(rowIndex + 2, cellIndex)"><textarea rows="1" :value="displayCellValue(rowIndex + 2, cellIndex)" :aria-label="`${sheetColumns[cellIndex]} 第 ${rowIndex + 3} 行`" @paste="pasteCellImages($event, rowIndex + 2, cellIndex)" @input="updateCell(rowIndex, cellIndex, $event.target.value)"></textarea></div><button v-if="temporaryImages[cellKey(rowIndex + 2, cellIndex)]?.length" type="button" class="cell-image-toggle" :aria-label="hiddenImageCells[cellKey(rowIndex + 2, cellIndex)] ? '显示此单元格图片' : '隐藏此单元格图片'" :title="hiddenImageCells[cellKey(rowIndex + 2, cellIndex)] ? '显示图片' : '隐藏图片'" @click.stop="hiddenImageCells[cellKey(rowIndex + 2, cellIndex)] = !hiddenImageCells[cellKey(rowIndex + 2, cellIndex)]"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="3"/><path v-if="hiddenImageCells[cellKey(rowIndex + 2, cellIndex)]" d="M4 4l16 16"/></svg></button><div v-if="!hiddenImageCells[cellKey(rowIndex + 2, cellIndex)] && temporaryImages[cellKey(rowIndex + 2, cellIndex)]?.length" class="cell-images"><div v-for="image in temporaryImages[cellKey(rowIndex + 2, cellIndex)]" :key="image.id" class="cell-image-item"><button type="button" class="cell-image-button" aria-label="放大查看图片" @click.stop="imagePreviewUrl = image.url"><img :src="image.url" alt="粘贴的图片"></button><button type="button" class="cell-image-remove" aria-label="删除图片" title="删除图片" @click.stop="removeCellImage(cellKey(rowIndex + 2, cellIndex), image)">×</button></div></div><span class="row-resize-handle" @mousedown="beginRowResize(rowIndex + 2, $event)"></span></td></tr></tbody></table></div>
+        <div class="sheet-scroll"><table class="workbench-sheet" :style="{ width: `${sheetWidth}px` }"><colgroup><col class="col-row-number"><col v-for="(_, index) in sheetColumns" :key="index" :style="{ width: `${columnWidths[index]}px` }"></colgroup><thead><tr class="column-letters" :style="{ height: `${rowHeights.letters || 26}px` }"><th class="row-number"></th><th v-for="(_, index) in sheetColumns" :key="index">{{ String.fromCharCode(65 + index) }}<span class="column-resize-handle" @mousedown="beginResize(index, $event)"></span><span class="row-resize-handle" @mousedown="beginRowResize(0, $event)"></span></th></tr><tr class="sheet-title-row" :style="{ height: `${rowHeights.title || 30}px` }"><th class="row-number">1</th><th :colspan="sheetColumns.length" class="sheet-title-cell"><template v-if="fixedCellAuthor(0, 0)"><span class="cell-author">{{ fixedCellAuthor(0, 0) }}</span><span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.['0:0']) }}：</span></template><input :value="title" aria-label="表格标题" @input="updateTitle($event.target.value)"><span class="row-resize-handle" @mousedown="beginRowResize(1, $event)"></span></th></tr><tr class="sheet-header" :style="{ height: `${rowHeights.header || 28}px` }"><th class="row-number">2</th><th v-for="(_, index) in sheetColumns" :key="index"><template v-if="index < 7 && fixedCellAuthor(1, index)"><span class="cell-author">{{ fixedCellAuthor(1, index) }}</span><span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.[`1:${index}`]) }}：</span></template><input v-if="index < 7" :value="columns[index]" :aria-label="`第 ${index + 1} 列标题`" @input="updateHeader(index, $event.target.value)"></th></tr></thead><tbody><tr v-for="(row, rowIndex) in rows" :key="rowIndex" :style="{ height: `${rowHeights[rowIndex + 2] || 28}px` }"><td class="row-number">{{ rowIndex + 3 }}</td><td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`, 'has-cell-images': temporaryImages[cellKey(rowIndex + 2, cellIndex)]?.length }" @click="selectedCell = `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`"><template v-if="cellAuthor(rowIndex, cellIndex)"><span class="cell-author">{{ cellAuthor(rowIndex, cellIndex) }}</span><span class="cell-edited-at">{{ formatEditedAt(cellEditedAt(rowIndex, cellIndex)) }}：</span></template><div class="cell-content" :data-value="displayCellValue(rowIndex + 2, cellIndex)"><textarea rows="1" :value="displayCellValue(rowIndex + 2, cellIndex)" :aria-label="`${sheetColumns[cellIndex]} 第 ${rowIndex + 3} 行`" @paste="pasteCellImages($event, rowIndex + 2, cellIndex)" @keydown="handleCellImageKeydown($event, rowIndex + 2, cellIndex)" @input="updateCell(rowIndex, cellIndex, $event.target.value)"></textarea></div><button v-if="temporaryImages[cellKey(rowIndex + 2, cellIndex)]?.length" type="button" class="cell-image-toggle" :aria-label="shownImageCells[cellKey(rowIndex + 2, cellIndex)] ? '隐藏此单元格图片' : '显示此单元格图片'" :title="shownImageCells[cellKey(rowIndex + 2, cellIndex)] ? '隐藏图片' : '显示图片'" @click.stop="toggleCellImages(rowIndex + 2, cellIndex)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="3"/><path v-if="!shownImageCells[cellKey(rowIndex + 2, cellIndex)]" d="M4 4l16 16"/></svg></button><div v-if="shownImageCells[cellKey(rowIndex + 2, cellIndex)] && temporaryImages[cellKey(rowIndex + 2, cellIndex)]?.length" class="cell-images"><div v-for="image in temporaryImages[cellKey(rowIndex + 2, cellIndex)]" :key="image.id" class="cell-image-item"><span v-if="image.authorName" class="cell-image-author">{{ image.authorName }}</span><button type="button" class="cell-image-button" aria-label="放大查看图片" @click.stop="imagePreviewUrl = image.url"><img :src="image.url" alt="粘贴的图片"></button><button type="button" class="cell-image-remove" aria-label="删除图片" title="删除图片" @click.stop="removeCellImage(cellKey(rowIndex + 2, cellIndex), image)">×</button></div></div><span class="row-resize-handle" @mousedown="beginRowResize(rowIndex + 2, $event)"></span></td></tr></tbody></table></div>
         <footer class="sheet-status"><span>{{ statusText }}</span><span>◉ {{ user.name }}</span></footer>
         <div class="office-sheet-tabs"><button v-for="topic in topics" :key="topic.id" type="button" :class="{ 'is-active': topic.id === activeTopicId }" @click="selectTopic(topic)">▦ {{ topic.name }}</button><button type="button" class="add-sheet" title="新建话题" @click="addTopic">＋</button></div>
       </div>
