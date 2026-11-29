@@ -1,0 +1,293 @@
+﻿const crypto = require("node:crypto");
+
+const rooms = new Map();
+const ROOM_VERSION = 7;
+let repository = null;
+const operationQueues = new Map();
+
+function roomData(room) {
+  return { version: room.version, id: room.id, name: room.name, password: room.password, ownerId: room.ownerId, ownerName: room.ownerName, columnWidths: room.columnWidths, revision: room.revision, topics: room.topics };
+}
+
+async function initializeRoomStorage(store) {
+  const saved = await store.load();
+  const loaded = new Map();
+  for (const data of saved) {
+    if (!data || typeof data.id !== "string" || !data.id || typeof data.name !== "string" || typeof data.password !== "string" || !Array.isArray(data.topics) || !Array.isArray(data.columnWidths) || loaded.has(data.id) || [...loaded.values()].some((room) => room.name === data.name)) {
+      throw new Error("鏁版嵁搴撲腑鐨勬埧闂存暟鎹棤鏁?);
+    }
+    loaded.set(data.id, { ...data, locks: {}, lockClients: new Map(), clients: new Set() });
+  }
+  rooms.clear();
+  for (const [id, room] of loaded) rooms.set(id, room);
+  repository = store;
+}
+
+function withRoomOperation(_key, operation) {
+  // 鎵€鏈夋寔涔呭寲鎿嶄綔涓茶锛岃法鎴块棿鏀瑰悕涓嶄細閫犳垚閿侀『搴忔閿併€?  const key = "office";
+  const previous = operationQueues.get(key) || Promise.resolve();
+  const current = previous.catch(() => {}).then(operation);
+  operationQueues.set(key, current);
+  return current.finally(() => { if (operationQueues.get(key) === current) operationQueues.delete(key); });
+}
+
+async function commitRoom(room, change) {
+  const previous = JSON.parse(JSON.stringify(roomData(room)));
+  const previousLocks = { ...room.locks };
+  const previousLockClients = new Map(room.lockClients);
+  try {
+    const result = change();
+    if (repository && room.id !== "main") await repository.save(roomData(room));
+    return result;
+  } catch (error) {
+    Object.assign(room, previous, { locks: previousLocks, lockClients: previousLockClients });
+    throw error;
+  }
+}
+
+const defaultColumnWidths = [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
+
+function createRoom(roomId = "main", name = "榛樿鎴块棿", password = "", ownerId = null, ownerName = null) {
+  const rows = [
+    ["鍛ㄦ姤绱犳潗鏁寸悊", "杩涜涓?, "涓嬪崍鍐嶇湅涓€涓?],
+    ["椤甸潰闂磋窛璋冩暣", "宸插畬鎴?, "瑙嗚鏇寸揣鍑?],
+    ["涓嬫浼氳鍑嗗", "寰呭鐞?, "鍏堝垪涓変釜瑕佺偣"],
+    ["棣栭〉鏁版嵁鏍稿", "瀹屾垚", ""],
+    ["鐢ㄦ埛鍙嶉鏁寸悊", "杩涜涓?, "绛夋埅鍥?],
+    ["鎺ュ彛鍝嶅簲妫€鏌?, "", ""],
+    ["绉诲姩绔竷灞€澶嶆牳", "杩涜涓?, "妯睆涔熺湅涓€涓嬶紝灏ゅ叾鏄〃鏍艰繖閲?],
+    ["鏂囨鐗堟湰纭", "宸插畬鎴?, "宸插悓姝?],
+    ["鍥剧墖璧勬簮褰掓。", "寰呭鐞?, "鏀惧叡浜洰褰?],
+    ["鐧诲綍娴佺▼娴嬭瘯", "宸插畬鎴?, "娴嬭瘯璐﹀彿閫氳繃"],
+    ["鎼滅储浣撻獙浼樺寲", "杩涜涓?, "琛ョ┖鐘舵€佹彁绀?],
+    ["琛ㄦ牸瀛楁纭", "宸插畬鎴?, ""],
+    ["婕旂ず鏁版嵁鍑嗗", "杩涜涓?, "鏈懆鏍蜂緥杩樺樊涓€浜?],
+    ["鏉冮檺杈圭晫妫€鏌?, "寰呭鐞?, "鍏变韩鐩綍闇€瑕佸鏍?],
+    ["鏈嶅姟鏃ュ織鏌ョ湅", "瀹屾垚", "鏆傛棤寮傚父璇锋眰"],
+    ["鍙戝竷璇存槑鑽夋嫙", "杩涜涓?, "鍛ㄤ簲鍓嶏紵"],
+    ["鏁版嵁搴撹繛鎺ラ獙璇?, "宸插畬鎴?, ""],
+    ["鏀惰棌鍗＄墖妫€鏌?, "杩涜涓?, "闀挎爣棰樿鎴柇"],
+    ["鐩綍鏍戜氦浜掑鏍?, "寰呭鐞?, "鍏虫敞閫変腑鐘舵€?],
+    ["娴忚鍣ㄥ吋瀹规祴璇?, "杩涜涓?, "琛ユ祴 Safari / Edge"],
+    ["澶囦唤鏂囦欢娓呯悊", "宸插畬鎴?, "淇濈暀鏈€杩戜袱浠?],
+    ["宸ヤ綔娴佹枃妗ｆ洿鏂?, "寰呭鐞?, ""],
+    ["鎺ュ彛閿欒鎻愮ず缁熶竴", "杩涜涓?, "缁熶竴 401 鏂囨"],
+    ["闅忔満鎺ㄨ崘澶嶆牳", "宸插畬鎴?, "閫掑綊鐩綍姝ｅ父"],
+    ["鏂囦欢浼犺緭娴嬭瘯", "杩涜涓?, "100 MB 鏂囦欢杩樻病娴?],
+    ["鍗忎綔椤甸潰鍒濆鍖?, "宸插畬鎴?, "鍔犲叆涓存椂宸ヤ綔琛?],
+    ["鍦ㄧ嚎缂栬緫鍐茬獊妫€鏌?, "寰呭鐞?, "鍑嗗涓ょ娴嬭瘯"],
+    ["鐢ㄦ埛鍚嶆樉绀虹‘璁?, "杩涜涓?, ""],
+    ["瀵艰埅鍏ュ彛鏁寸悊", "宸插畬鎴?, "淇濈暀蹇呰鍥炬爣"],
+    ["鐢熶骇閰嶇疆澶嶆牳", "寰呭鐞?, "纭鏁版嵁搴撶綉缁?],
+    ["鏈懆浜嬮」鏀跺熬", "杩涜涓?, "涓嬪崍缁熶竴妫€鏌?],
+    ["涓存椂璁板綍", "", "鍏堟斁杩欓噷"],
+    ["浼氳瀹ら瀹?, "宸插畬鎴?, "鍛ㄥ洓 15:00"],
+    ["璧勬枡閾炬帴琛ュ厖", "寰呭鐞?, ""],
+    ["鏃ч〉闈㈡埅鍥?, "宸插畬鎴?, "涓嶇敤鍒狅紝鐣欑潃瀵规瘮"],
+    ["璺熻繘璁捐鍙嶉", "杩涜涓?, "鏄庡ぉ鍐嶇‘璁や竴杞?],
+    ["鎶ラ攢鍗?, "", ""]
+  ];
+  return {
+    version: ROOM_VERSION,
+    id: roomId,
+    name,
+    password,
+    ownerId,
+    ownerName,
+    locks: {},
+    lockClients: new Map(),
+    columnWidths: [...defaultColumnWidths],
+    revision: 0,
+    topics: [{
+      id: "topic-1",
+      name: "浠婃棩璁板綍",
+      cells: [["System娣诲姞鏂版祴璇曠珯鐨勬祦绋?], ["No", "绯荤粺", "姝ラ", "璇︾粏淇℃伅", "RD", "鏃堕棿", "缁撴灉"], ...rows.map((row, index) => [index + 1, "TEST", row[0], row[2], "", "", row[1]])],
+      cellAuthors: {},
+      cellAuthorIds: {},
+      cellEditedAt: {},
+      messages: [],
+      images: []
+    }],
+    clients: new Set()
+  };
+}
+
+function initializeTopic(topic) {
+  const template = createRoom("template").topics[0];
+  topic.cells = JSON.parse(JSON.stringify(template.cells));
+  topic.cellStyles = {};
+  topic.imported = false;
+  delete topic.rowHeights;
+  topic.cellAuthors = {};
+  topic.cellAuthorIds = {};
+  topic.cellEditedAt = {};
+  topic.messages = [];
+  topic.images = [];
+}
+
+function getRoom(roomId = "main") {
+  if (roomId === "main" && !rooms.has(roomId)) {
+    rooms.set(roomId, createRoom(roomId));
+  }
+  const room = rooms.get(roomId);
+  if (!room) return null;
+  room.locks ||= {};
+  if (!(room.lockClients instanceof Map)) room.lockClients = new Map();
+  room.revision ||= 0;
+  room.columnWidths ||= [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
+  room.columnWidths ||= [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
+  room.topics.forEach((topic) => { topic.cellAuthors ||= {}; topic.cellEditedAt ||= {}; topic.images ||= []; });
+  return room;
+}
+
+function listOnlineUsers(room) {
+  const identities = new Map();
+  for (const client of room.clients) {
+    const identity = client.officeClientId || client;
+    if (!identities.has(identity)) identities.set(identity, { clientId: client.officeClientId || "", name: client.officeUser?.name || "鐢ㄦ埛", browser: client.officeBrowser || "鏈煡娴忚鍣?, deviceType: client.officeDeviceType || "unknown" });
+  }
+  return [...identities.values()];
+}
+
+function countOnlineUsers(room) {
+  return listOnlineUsers(room).length;
+}
+
+function listRooms() {
+  return [...rooms.values()].map((room) => ({ id: room.id, name: room.name, online: countOnlineUsers(room), protected: Boolean(room.password) }));
+}
+
+function listRoomsByOwner(ownerId) {
+  if (!ownerId) return [];
+  return [...rooms.values()]
+    .filter((room) => room.ownerId === ownerId)
+    .map((room) => ({ id: room.id, name: room.name, online: countOnlineUsers(room), protected: Boolean(room.password) }));
+}
+
+async function createNamedRoom(name, password, ownerId, ownerName) {
+  if (findRoomByName(name)) return null;
+  const id = `room-${crypto.randomUUID()}`;
+  const room = createRoom(id, name, password, ownerId, ownerName);
+  if (repository) await repository.create(roomData(room));
+  rooms.set(id, room);
+  return room;
+}
+
+function findRoomByName(name) {
+  return [...rooms.values()].find((room) => room.name === name) || null;
+}
+
+function verifyRoom(roomId, password) {
+  const room = rooms.get(roomId);
+  return room && room.password === password ? room : null;
+}
+
+async function renameClientAuthors(clientId, previousName, nextName, currentRoom) {
+  const updatedRooms = [];
+  for (const room of rooms.values()) {
+    const matches = [];
+    const images = [];
+    for (const topic of room.topics) {
+      for (const [key, author] of Object.entries(topic.cellAuthors || {})) {
+        const owner = topic.cellAuthorIds?.[key];
+        if ((clientId && owner === clientId) || (room === currentRoom && !owner && author === previousName)) matches.push([topic, key]);
+      }
+      for (const image of topic.images || []) {
+        if (clientId && image.author === clientId) images.push(image);
+        else if (!clientId && room === currentRoom && image.authorName === previousName) images.push(image);
+      }
+    }
+    if (matches.length || images.length) {
+      await commitRoom(room, () => {
+        for (const [topic, key] of matches) {
+          topic.cellAuthors[key] = nextName;
+          if (clientId) (topic.cellAuthorIds ||= {})[key] = clientId;
+        }
+        for (const image of images) image.authorName = nextName;
+        room.revision = (room.revision || 0) + 1;
+      });
+      updatedRooms.push(room);
+    }
+  }
+  return updatedRooms;
+}
+
+async function migrateGuestIdentity(guestId, user, tokenHash) {
+  if (!repository?.migrateIdentity) throw new Error("鎴块棿鎸佷箙鍖栦笉鍙敤");
+  const accountId = `user:${user.id}`;
+  const changes = [];
+  for (const room of rooms.values()) {
+    const data = JSON.parse(JSON.stringify(roomData(room)));
+    let changed = false;
+    if (data.ownerId === `guest:${guestId}`) {
+      data.ownerId = accountId;
+      data.ownerName = user.username;
+      changed = true;
+    }
+    for (const topic of data.topics) {
+      for (const [key, owner] of Object.entries(topic.cellAuthorIds || {})) {
+        if (owner !== guestId) continue;
+        topic.cellAuthorIds[key] = accountId;
+        (topic.cellAuthors ||= {})[key] = user.username;
+        changed = true;
+      }
+      for (const image of topic.images || []) {
+        if (image.author !== guestId) continue;
+        image.author = accountId;
+        image.authorName = user.username;
+        changed = true;
+      }
+    }
+    if (changed) {
+      data.revision = (data.revision || 0) + 1;
+      changes.push({ room, data });
+    }
+  }
+  await repository.migrateIdentity(guestId, user, tokenHash, changes.map(({ data }) => data));
+  for (const { room, data } of changes) {
+    Object.assign(room, data);
+    broadcast(room, { type: "user:renamed", oldName: "", name: user.username, clientId: guestId, newClientId: accountId, revision: room.revision });
+  }
+  // 鎾ら攢娓稿鍑瘉鍚庯紝鏃ц繛鎺ヤ笉寰楃户缁娇鐢ㄨ韬唤銆?  for (const room of rooms.values()) {
+    for (const client of room.clients) {
+      if (client.officeClientId !== guestId) continue;
+      removeClient(room.id, client);
+      client.close(4001, "娓稿韬唤宸茶浆鎹?);
+    }
+  }
+}
+
+async function removeRoom(roomId) {
+  if (roomId === "main") return false;
+  if (repository && rooms.has(roomId)) await repository.remove(roomId);
+  const room = rooms.get(roomId);
+  const removed = rooms.delete(roomId);
+  if (room) {
+    for (const client of room.clients) client.close(4003, "鎴块棿宸插垹闄?);
+  }
+  return removed;
+}
+
+function broadcast(room, message, except) {
+  const payload = JSON.stringify(message);
+  room.clients.forEach((client) => {
+    if (client !== except && client.readyState === 1) client.send(payload);
+  });
+}
+
+function removeClient(roomId, client) {
+  const room = rooms.get(roomId);
+  if (!room) return;
+  if (!(room.lockClients instanceof Map)) room.lockClients = new Map();
+  room.locks ||= {};
+  room.clients.delete(client);
+  for (const [key, owner] of room.lockClients) {
+    if (owner === client) {
+      room.lockClients.delete(key);
+      delete room.locks[key];
+      broadcast(room, { type: "cell:unlock", key, user: client.officeUser?.name || "鐢ㄦ埛", reason: "disconnect" });
+    }
+  }
+  // 杩炴帴鍜岀紪杈戦攣鏄复鏃剁姸鎬侊紝鏂嚎鏃堕噴鏀撅紝涓嶅啓鍏ユ暟鎹簱銆?}
+
+module.exports = { getRoom, listRooms, listRoomsByOwner, findRoomByName, createNamedRoom, verifyRoom, removeRoom, countOnlineUsers, listOnlineUsers, broadcast, removeClient, initializeTopic, defaultColumnWidths, renameClientAuthors, migrateGuestIdentity, initializeRoomStorage, commitRoom, withRoomOperation };

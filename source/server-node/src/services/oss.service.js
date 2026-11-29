@@ -4,7 +4,10 @@ const crypto = require("node:crypto");
 const BookmarkError = require("./bookmark-errors");
 const path = require("node:path");
 
+let cachedClient = null;
+
 function client() {
+  if (cachedClient) return cachedClient;
   const { region, bucket, endpoint, accessKeyId, accessKeySecret } = config.oss;
   const missing = [
     ["OSS_REGION", region],
@@ -16,7 +19,28 @@ function client() {
   if (missing.length) {
     throw new BookmarkError(503, "OSS_NOT_CONFIGURED", `OSS 尚未配置：缺少 ${missing.join(", ")}`);
   }
-  return new OSS({ region, bucket, endpoint, accessKeyId, accessKeySecret, secure: true });
+  cachedClient = new OSS({ region, bucket, endpoint, accessKeyId, accessKeySecret, secure: true });
+  return cachedClient;
+}
+
+function isConfigured() {
+  try { client(); return true; } catch { return false; }
+}
+
+async function putObject(key, buffer, contentType) {
+  if (!key) throw new BookmarkError(400, "INVALID_IMAGE", "缺少对象 key");
+  await client().put(key, buffer, { headers: { "Content-Type": contentType || "application/octet-stream" } });
+  return key;
+}
+
+async function getObject(key) {
+  const result = await client().get(key);
+  return { content: result.content, contentType: result.res?.headers?.["content-type"] || "application/octet-stream" };
+}
+
+async function removeObject(key) {
+  if (!key) return;
+  await client().delete(key);
 }
 
 async function upload(userId, itemId, file) {
@@ -76,4 +100,4 @@ function signImages(images = []) {
   return images.map(signedUrl);
 }
 
-module.exports = { upload, signedUrl, signImages, objectKey };
+module.exports = { upload, signedUrl, signImages, objectKey, putObject, getObject, removeObject, isConfigured };

@@ -277,6 +277,26 @@ function broadcast(room, message, except) {
   });
 }
 
+// 快照只下发图片元数据，图片二进制由独立接口按需加载，避免切换房间时传输大体积数据。
+function snapshotTopics(room) {
+  return room.topics.map((topic) => {
+    if (!Array.isArray(topic.images) || !topic.images.length) return topic;
+    return { ...topic, images: topic.images.map(({ data, key, ...meta }) => meta) };
+  });
+}
+
+function listRoomImageKeys(roomId) {
+  const room = rooms.get(roomId);
+  if (!room) return [];
+  const keys = [];
+  for (const topic of room.topics) {
+    for (const image of topic.images || []) {
+      if (image.key) keys.push(image.key);
+    }
+  }
+  return keys;
+}
+
 function removeClient(roomId, client) {
   const room = rooms.get(roomId);
   if (!room) return;
@@ -293,4 +313,4 @@ function removeClient(roomId, client) {
   // 连接和编辑锁是临时状态，断线时释放，不写入数据库。
 }
 
-module.exports = { getRoom, listRooms, listRoomsByOwner, findRoomByName, createNamedRoom, verifyRoom, removeRoom, countOnlineUsers, listOnlineUsers, broadcast, removeClient, initializeTopic, defaultColumnWidths, renameClientAuthors, migrateGuestIdentity, initializeRoomStorage, commitRoom, withRoomOperation };
+module.exports = { getRoom, listRooms, listRoomsByOwner, findRoomByName, createNamedRoom, verifyRoom, removeRoom, countOnlineUsers, listOnlineUsers, broadcast, removeClient, initializeTopic, defaultColumnWidths, renameClientAuthors, migrateGuestIdentity, initializeRoomStorage, commitRoom, withRoomOperation, snapshotTopics, listRoomImageKeys };

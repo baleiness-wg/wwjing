@@ -1,0 +1,304 @@
+﻿@baseUrl = http://localhost:3000/api
+@username = bookmark-demo
+@password = replace-with-password
+@space = star
+
+### Office锛氫娇鐢ㄥ垱寤烘埧闂村悗杩斿洖鐨勬埧闂?ID锛涗腑鏂囧強鐗规畩瀛楃瀵嗙爜闇€ URI 缂栫爜
+### Office 璇锋眰浣跨敤 X-Office-Guest-Id 涓?X-Office-Guest-Credential锛涘繀椤讳繚鎶ゅ嚟璇佸苟浣跨敤 HTTPS
+### 鎴块棿鍜屽伐浣滆〃淇濆瓨鍒?PostgreSQL 鐨?office_rooms銆乷ffice_room_contents锛涘惎鍔ㄥ墠杩愯 npm run db:migrate
+### Office 娓稿娉ㄥ唽锛氶娆¤闂垱寤鸿韩浠斤紝credential 鍙湪瀹㈡埛绔繚瀛橈紱娓呯悊娴忚鍣ㄦ暟鎹悗涓嶈兘鎵惧洖銆傛湰娆¤縼绉诲皢娓呴櫎鎵€鏈夋棫 Office 鎴块棿鍜屽唴瀹广€?POST {{baseUrl}}/office/guest
+
+### 鍚庣画璇锋眰鎼哄甫娓稿 ID 鍜岀嫭绔嬪嚟璇侊紝涓嶄娇鐢ㄦ樀绉颁綔涓烘巿鏉冧緷鎹?@officeGuestId = replace-with-guest-id
+@officeGuestCredential = replace-with-guest-credential
+
+### 楠岃瘉宸蹭繚瀛樼殑娓稿韬唤
+GET {{baseUrl}}/office/guest
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
+
+### Office 鍐呯櫥褰曪細楠岃瘉璐﹀彿骞跺皢褰撳墠娓稿鐨勪綔鑰呬笌鎴块棿褰掑睘杩佺Щ鍒拌处鍙?POST {{baseUrl}}/office/login
+Content-Type: application/json
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
+
+{"username":"{{username}}","password":"{{password}}"}
+
+### 浣跨敤宸叉湁椴哥晫浠ょ墝鑷姩鐧诲綍锛屽彲閫夋惡甯︽父瀹㈠嚟璇佷互杩佺Щ娓稿鏁版嵁
+POST {{baseUrl}}/office/token-login
+Authorization: Bearer {{TOKEN}}
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
+
+### 閫€鍑?Office 鐧诲綍锛屾挙閿€褰撳墠浼氳瘽骞跺垱寤烘柊娓稿韬唤
+@officeSession = replace-with-office-session
+POST {{baseUrl}}/office/logout
+X-Office-Session: {{officeSession}}
+### 鐧诲綍鍚庣殑鎴块棿 HTTP 璇锋眰浣跨敤 X-Office-Session锛學ebSocket 瀛愬崗璁娇鐢?office, office-session.<token>
+@officeRoomId = replace-with-room-id
+@officePasswordEncoded = %E5%AF%86%E7%A0%81%20%25%26%2B%20test
+
+### 鎸夊畬鏁村悕绉版悳绱㈡埧闂达紱鏈壘鍒拌繑鍥?404锛屾湭鎻愪緵鍚嶇О杩斿洖 400
+GET {{baseUrl}}/office/rooms?name=%E9%A1%B9%E7%9B%AE%E5%8D%8F%E4%BD%9C
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
+
+### 鐧诲綍璐﹀彿鑾峰彇鑷繁鍒涘缓鐨勬埧闂达紝渚夸簬璺ㄨ澶囨樉绀猴紱娓稿杩斿洖绌哄垪琛?GET {{baseUrl}}/office/rooms/mine
+X-Office-Session: {{officeSession}}
+
+### 鍒涘缓鎴块棿锛涘悓鍚嶆埧闂磋繑鍥?409
+POST {{baseUrl}}/office/rooms
+Content-Type: application/json
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
+
+{"name":"椤圭洰鍗忎綔","password":"example-password"}
+
+### 鑾峰彇鎴块棿蹇収锛堝惈 room 鍩烘湰淇℃伅锛夛紝瀵嗙爜閿欒杩斿洖 403
+GET {{baseUrl}}/office/snapshot
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
+X-Office-Room: {{officeRoomId}}
+X-Office-Password: {{officePasswordEncoded}}
+X-Office-Password-Encoding: uri
+
+### Office WebSocket 浣跨敤楠岃瘉鍚庣殑娓稿 ID 鍘婚噸锛泂napshot.members 涓?presence.members 鍖呭惈褰撳墠鎴块棿鍦ㄧ嚎鏄电О銆佽澶?ID銆乥rowser 鍜?deviceType
+### wss://example.com/api/office/ws?roomId={{officeRoomId}}&password=replace-with-password&browser=Edge&deviceType=desktop
+### Sec-WebSocket-Protocol: office, office-id.{{officeGuestId}}, office-secret.{{officeGuestCredential}}锛堝弽鍚戜唬鐞嗛渶杞彂姝よ姹傚ご涓斾笉瑕佽褰曡鍊硷級
+### 鍐欏叆鎴块棿澶辫触鏃堕€氳繃 WebSocket 杩斿洖 office:save-error 鍙?requestId锛孒TTP 鍐欏叆杩斿洖 500
+
+### 鍐欏叆鍗曞厓鏍硷紱浣跨敤楠岃瘉鍚庣殑娓稿韬唤璇嗗埆浣滆€?POST {{baseUrl}}/office/cell
+Content-Type: application/json
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
+X-Office-Room: {{officeRoomId}}
+X-Office-Password: {{officePasswordEncoded}}
+X-Office-Password-Encoding: uri
+X-Office-Display-Name: %E6%B8%B8%E5%AE%A2
+
+{"topicId":"topic-1","row":2,"column":0,"value":"娴嬭瘯"}
+
+### Register a bookmark test account (run once)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "username": "{{username}}",
+  "password": "{{password}}"
+}
+
+### Change password; success invalidates this client session
+POST {{baseUrl}}/auth/change-password
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{
+  "currentPassword": "{{password}}",
+  "newPassword": "replace-with-new-password",
+  "confirmPassword": "replace-with-new-password"
+}
+
+### Log in, then copy the response token without its leading "Bearer " into TOKEN
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{username}}",
+  "password": "{{password}}"
+}
+
+### Read current content
+GET http://localhost:3000/api/transfer/content
+Authorization: Bearer {{TOKEN}}
+
+### List folders in an app space
+GET {{baseUrl}}/bookmarks/folders?space={{space}}
+Authorization: Bearer {{TOKEN}}
+
+### List bookmark items in an app space
+GET {{baseUrl}}/bookmarks/items?space={{space}}&page=1&pageSize=20
+Authorization: Bearer {{TOKEN}}
+
+### List cookie tags
+GET {{baseUrl}}/bookmarks/tags?space=cookie
+Authorization: Bearer {{TOKEN}}
+
+### Create a cookie tag
+POST {{baseUrl}}/bookmarks/tags
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{
+  "space": "cookie",
+  "name": "蹇墜"
+}
+
+### Pick a random cookie recipe (supports optional folderIds, e.g. folderIds=1,2,3)
+GET {{baseUrl}}/bookmarks/random?space=cookie&folderIds=1,2
+Authorization: Bearer {{TOKEN}}
+
+### Save text content
+POST http://localhost:3000/api/transfer/content/text
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{
+  "text": "鍐呭灏嗗湪鍚屼竴璐﹀彿鐨勫叾浠栬澶囦笂鍙"
+}
+
+### Upload a file (maximum 100 MB)
+POST http://localhost:3000/api/transfer/content/file
+Authorization: Bearer {{TOKEN}}
+Content-Type: multipart/form-data; boundary=boundary
+
+--boundary
+Content-Disposition: form-data; name="file"; filename="example.txt"
+Content-Type: text/plain
+
+example file content
+--boundary--
+
+### Download current file
+GET http://localhost:3000/api/transfer/content/file
+Authorization: Bearer {{TOKEN}}
+
+### Errors
+# 401: missing or invalid token
+# 404: no content found
+# 409: current content is text
+# 413: uploaded file is larger than 100 MB
+
+### List the flat folder tree
+GET {{baseUrl}}/bookmarks/folders
+Authorization: Bearer {{TOKEN}}
+
+### Create a root folder; copy folder.id into ROOT_FOLDER_ID
+POST {{baseUrl}}/bookmarks/folders
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{
+  "name": "绋嶅悗闃呰",
+  "position": 0
+}
+
+### Create a child folder; copy folder.id into CHILD_FOLDER_ID
+POST {{baseUrl}}/bookmarks/folders
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{
+  "name": "鎶€鏈枃绔?,
+  "parentId": "{{ROOT_FOLDER_ID}}",
+  "position": 0
+}
+
+### Save a categorized link
+POST {{baseUrl}}/bookmarks/items
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{
+  "folderIds": ["{{ROOT_FOLDER_ID}}", "{{CHILD_FOLDER_ID}}"],
+  "sourceUrl": "https://example.com/article/?utm_source=demo#section",
+  "title": "绀轰緥鏂囩珷",
+  "description": "浠呭搷搴旇繑鍥炴弿杩帮紱鏈嶅姟绔棩蹇椾笉浼氳褰曟鏂?,
+  "coverUrl": "https://example.com/cover.jpg"
+}
+
+### Fetch public page metadata (private and local network targets are rejected)
+POST {{baseUrl}}/bookmarks/metadata
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{
+  "sourceUrl": "https://example.com/article"
+}
+
+### Trigger duplicate detection (returns 409 and existing item summary)
+POST {{baseUrl}}/bookmarks/items
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{
+  "sourceUrl": "https://EXAMPLE.com/article?utm_medium=share",
+  "title": "閲嶅绀轰緥"
+}
+
+### Explicitly allow the duplicate
+POST {{baseUrl}}/bookmarks/items
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{
+  "sourceUrl": "https://example.com/article",
+  "title": "淇濈暀涓嶅悓涓婁笅鏂?,
+  "allowDuplicate": true
+}
+
+### Save an uncategorized link
+POST {{baseUrl}}/bookmarks/items
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{
+  "sourceUrl": "https://example.org/unclassified",
+  "description": "鏈寚瀹?folderId"
+}
+
+### List uncategorized bookmarks with stable pagination
+GET {{baseUrl}}/bookmarks/items?uncategorized=true&page=1&pageSize=20
+Authorization: Bearer {{TOKEN}}
+
+### Search title, description, or source URL
+GET {{baseUrl}}/bookmarks/items?query=绀轰緥&page=1&pageSize=20
+Authorization: Bearer {{TOKEN}}
+
+### Chat with the current loaded bookmark directory context
+POST {{baseUrl}}/ai/chat
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{
+  "context": {
+    "space": "star",
+    "directoryId": "{{CHILD_FOLDER_ID}}",
+    "directoryName": "鎶€鏈枃绔?,
+    "directoryPath": "绋嶅悗闃呰 / 鎶€鏈枃绔?,
+    "loadedItemCount": 1,
+    "items": [
+      {
+        "title": "绀轰緥鏂囩珷",
+        "description": "浠呭彂閫佸綋鍓嶉〉闈㈠凡鍔犺浇鐨勬敹钘忓厓鏁版嵁",
+        "sourceHost": "example.com",
+        "sourceUrl": "https://example.com/article",
+        "folderPath": "绋嶅悗闃呰 / 鎶€鏈枃绔?
+      }
+    ]
+  },
+  "history": [],
+  "message": "璇锋牴鎹綋鍓嶇洰褰曠殑鏀惰棌锛岀粰鎴戜竴涓槄璇诲缓璁?
+}
+
+# Success: { "answer": "...", "truncated": false }
+# Errors: 400 AI_INVALID_INPUT; 401 missing/invalid token;
+# 502 AI_PROVIDER_ERROR; 503 AI_NOT_CONFIGURED; 504 AI_TIMEOUT.
+
+### Pin a folder
+PATCH {{baseUrl}}/bookmarks/folders/{{FOLDER_ID}}
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{"space":"star","pinned":true}
+
+### Share a folder with another username
+POST {{baseUrl}}/bookmarks/folders/{{FOLDER_ID}}/shares
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{"space":"star","username":"other-user"}
+### 鏀惰棌鏉＄洰鍥剧墖涓婁紶鎺ュ彛锛堥鐣欙級
+# 褰撳墠鐗堟湰浠呴鐣欒矾鐢憋紝灏氭湭瀹炵幇鏂囦欢瀛樺偍銆?POST {{baseUrl}}/api/bookmarks/items/{{itemId}}/images
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data
+
+# 鏈潵瀛楁锛歩mages[]锛屾敮鎸佷竴娆′笂浼犲寮犲浘鐗囥€?# 褰撳墠杩斿洖 501 IMAGE_UPLOAD_NOT_IMPLEMENTED銆?

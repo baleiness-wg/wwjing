@@ -1,0 +1,64 @@
+﻿const express = require("express");
+const officeAuth = require("../middlewares/office-auth");
+const officeController = require("../controllers/office.controller");
+const { createRateLimiter } = require("../office/write-limits");
+const { createGuest, verifyGuest, verifySession, createSession, logoutSession, digest, newSecret } = require("../office/guest-service");
+const authService = require("../services/auth.service");
+const mainAuth = require("../middlewares/auth");
+const usersModel = require("../models/users.model");
+const { migrateGuestIdentity, withRoomOperation } = require("../office/room-manager");
+
+const router = express.Router();
+const allowWrite = createRateLimiter({ limit: 120, windowMs: 10000 });
+function limitWrites(req, res, next) {
+  // 涓嶄娇鐢ㄥ彲浼€犵殑娓稿鏄电О鎴栬浆鍙戝ご浣滀负闄愭祦渚濇嵁銆?  if (allowWrite(req.socket.remoteAddress || "unknown")) return next();
+  res.set("Retry-After", "10");
+  return res.status(429).json({ message: "鎿嶄綔杩囦簬棰戠箒锛岃绋嶅悗閲嶈瘯" });
+}
+router.post("/guest", limitWrites, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.status(201).json(await createGuest());
+});
+router.post("/token-login", limitWrites, mainAuth, async (req, res) => {
+  const user = await usersModel.findById(req.auth.sub);
+  if (!user) return res.status(401).json({ message: "璐﹀彿涓嶅瓨鍦ㄦ垨鐧诲綍宸插け鏁? });
+  const id = req.headers["x-office-guest-id"];
+  const credential = req.headers["x-office-guest-credential"];
+  const existingSession = req.headers["x-office-session"];
+  let token;
+  if (existingSession) {
+    const session = await verifySession(existingSession);
+    if (!session || String(session.userId) !== String(user.id)) return res.status(401).json({ message: "Office 璐﹀彿涓庨哺鐣岃处鍙蜂笉涓€鑷? });
+    token = existingSession;
+  } else if (id || credential) {
+    const guest = await verifyGuest(id, credential);
+    if (!guest) return res.status(401).json({ message: "娓稿韬唤鏃犳晥锛屾棤娉曡縼绉? });
+    token = newSecret();
+    await withRoomOperation("office", () => migrateGuestIdentity(guest.guestId, user, digest(token)));
+  } else {
+    token = await createSession(user.id);
+  }
+  res.set("Cache-Control", "no-store");
+  res.json({ user: { id: user.id, username: user.username }, token });
+});
+router.use(...officeAuth);
+router.get("/guest", (req, res) => { res.set("Cache-Control", "no-store"); res.json(req.auth.userId ? { id: req.auth.identityId, username: req.auth.username, type: "user" } : { id: req.auth.guestId, type: "guest" }); });
+router.post("/login", limitWrites, async (req, res) => {
+  if (!req.auth.guestId) return res.status(400).json({ message: "璇峰厛閫€鍑哄綋鍓嶈处鍙? });
+  const result = await authService.login(req.body || {});
+  const token = newSecret();
+  await withRoomOperation("office", () => migrateGuestIdentity(req.auth.guestId, result.user, digest(token)));
+  res.set("Cache-Control", "no-store");
+  res.json({ user: { id: result.user.id, username: result.user.username }, token });
+});
+router.post("/logout", limitWrites, async (req, res) => {
+  if (!req.auth.sessionHash) return res.status(400).json({ message: "褰撳墠鏈櫥褰? });
+  const guest = await withRoomOperation("office", () => logoutSession(req.auth.sessionHash));
+  res.set("Cache-Control", "no-store");
+  res.json(guest);
+});
+router.get("/snapshot", officeController.snapshot);
+router.post("/cell", limitWrites, officeController.updateCell);
+router.post("/lock", limitWrites, officeController.updateLock);
+
+module.exports = router;
