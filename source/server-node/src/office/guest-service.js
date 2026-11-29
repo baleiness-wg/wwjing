@@ -35,6 +35,12 @@ async function verifySession(token) {
   return user ? { sub: `user:${user.id}`, username: user.username, userId: user.id, identityId: `user:${user.id}`, sessionHash: digest(token) } : null;
 }
 
+async function createSession(userId) {
+  const token = newSecret();
+  await pool.query("INSERT INTO office_sessions (credential_hash,user_id) VALUES ($1,$2)", [digest(token), userId]);
+  return token;
+}
+
 async function verifyIdentity(id, credential, token) {
   if (token) return verifySession(token);
   const guest = await verifyGuest(id, credential);
@@ -55,4 +61,4 @@ async function logoutSession(sessionHash) {
   finally { client.release(); }
 }
 
-module.exports = { createGuest, verifyGuest, verifyIdentity, verifySession, logoutSession, digest, newSecret };
+module.exports = { createGuest, verifyGuest, verifyIdentity, verifySession, createSession, logoutSession, digest, newSecret };

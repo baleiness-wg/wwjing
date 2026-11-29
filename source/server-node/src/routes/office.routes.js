@@ -2,8 +2,10 @@ const express = require("express");
 const officeAuth = require("../middlewares/office-auth");
 const officeController = require("../controllers/office.controller");
 const { createRateLimiter } = require("../office/write-limits");
-const { createGuest, logoutSession, digest, newSecret } = require("../office/guest-service");
+const { createGuest, verifyGuest, verifySession, createSession, logoutSession, digest, newSecret } = require("../office/guest-service");
 const authService = require("../services/auth.service");
+const mainAuth = require("../middlewares/auth");
+const usersModel = require("../models/users.model");
 const { migrateGuestIdentity, withRoomOperation } = require("../office/room-manager");
 
 const router = express.Router();
@@ -17,6 +19,28 @@ function limitWrites(req, res, next) {
 router.post("/guest", limitWrites, async (req, res) => {
   res.set("Cache-Control", "no-store");
   res.status(201).json(await createGuest());
+});
+router.post("/token-login", limitWrites, mainAuth, async (req, res) => {
+  const user = await usersModel.findById(req.auth.sub);
+  if (!user) return res.status(401).json({ message: "账号不存在或登录已失效" });
+  const id = req.headers["x-office-guest-id"];
+  const credential = req.headers["x-office-guest-credential"];
+  const existingSession = req.headers["x-office-session"];
+  let token;
+  if (existingSession) {
+    const session = await verifySession(existingSession);
+    if (!session || String(session.userId) !== String(user.id)) return res.status(401).json({ message: "Office 账号与鲸界账号不一致" });
+    token = existingSession;
+  } else if (id || credential) {
+    const guest = await verifyGuest(id, credential);
+    if (!guest) return res.status(401).json({ message: "游客身份无效，无法迁移" });
+    token = newSecret();
+    await withRoomOperation("office", () => migrateGuestIdentity(guest.guestId, user, digest(token)));
+  } else {
+    token = await createSession(user.id);
+  }
+  res.set("Cache-Control", "no-store");
+  res.json({ user: { id: user.id, username: user.username }, token });
 });
 router.use(...officeAuth);
 router.get("/guest", (req, res) => { res.set("Cache-Control", "no-store"); res.json(req.auth.userId ? { id: req.auth.identityId, username: req.auth.username, type: "user" } : { id: req.auth.guestId, type: "guest" }); });
