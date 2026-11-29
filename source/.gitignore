@@ -5,8 +5,8 @@ source/web/vite.config.js
 source/server-node/.env
 
 node_modules/
+server-node/data/
 *.log
 # .env
 # .env.*
 # !.env.example
-

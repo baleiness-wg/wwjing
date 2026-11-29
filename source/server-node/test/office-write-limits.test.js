@@ -7,13 +7,13 @@ const { attachOfficeWebSocket } = require("../src/office/office-ws");
 const { createNamedRoom, removeRoom } = require("../src/office/room-manager");
 
 test("Office 限制异常坐标及高频写入，正常协作仍可保存", async (t) => {
-  const room = createNamedRoom("限流测试", "test-password", "owner", "owner");
+  const room = await createNamedRoom("限流测试", "test-password", "owner", "owner");
   const server = http.createServer(app);
   attachOfficeWebSocket(server);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   t.after(async () => {
-    removeRoom(room.id);
+    await removeRoom(room.id);
     await new Promise((resolve) => server.close(resolve));
   });
   const headers = { "Content-Type": "application/json", "X-Office-Room": room.id, "X-Office-Password": "test-password" };

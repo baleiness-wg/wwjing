@@ -7,8 +7,8 @@ const { attachOfficeWebSocket } = require("../src/office/office-ws");
 const { createNamedRoom, removeRoom } = require("../src/office/room-manager");
 
 test("房间在线设备隔离、同设备去重并同步改名及离开", async (t) => {
-  const first = createNamedRoom("在线测试一", "pass", "owner", "owner");
-  const second = createNamedRoom("在线测试二", "pass", "owner", "owner");
+  const first = await createNamedRoom("在线测试一", "pass", "owner", "owner");
+  const second = await createNamedRoom("在线测试二", "pass", "owner", "owner");
   const server = http.createServer(app);
   attachOfficeWebSocket(server);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -16,8 +16,8 @@ test("房间在线设备隔离、同设备去重并同步改名及离开", async
   t.after(async () => {
     sockets.forEach((socket) => socket.terminate());
     await new Promise((resolve) => server.close(resolve));
-    removeRoom(first.id);
-    removeRoom(second.id);
+    await removeRoom(first.id);
+    await removeRoom(second.id);
   });
   function connect(room, clientId, name) {
     const socket = new WebSocket(`ws://127.0.0.1:${server.address().port}/api/office/ws?roomId=${room.id}&password=pass&clientId=${clientId}&displayName=${encodeURIComponent(name)}`);

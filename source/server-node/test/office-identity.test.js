@@ -7,14 +7,14 @@ const { attachOfficeWebSocket } = require("../src/office/office-ws");
 const { createNamedRoom, removeRoom } = require("../src/office/room-manager");
 
 test("改名同步本人跨房间的作者，保留同名其他用户", async (t) => {
-  const first = createNamedRoom("房间一", "pass", "owner", "owner");
-  const second = createNamedRoom("房间二", "pass", "owner", "owner");
+  const first = await createNamedRoom("房间一", "pass", "owner", "owner");
+  const second = await createNamedRoom("房间二", "pass", "owner", "owner");
   const server = http.createServer(app);
   attachOfficeWebSocket(server);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
-    removeRoom(first.id);
-    removeRoom(second.id);
+    await removeRoom(first.id);
+    await removeRoom(second.id);
     await new Promise((resolve) => server.close(resolve));
   });
   const base = `http://127.0.0.1:${server.address().port}`;

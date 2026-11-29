@@ -8,14 +8,14 @@ const { createNamedRoom, removeRoom } = require("../src/office/room-manager");
 
 test("房间密码支持中文和特殊字符，并兼容旧版未编码请求", async (t) => {
   const password = "密码 %&+ test";
-  const room = createNamedRoom("密码测试", password, "owner", "owner");
-  const legacyRoom = createNamedRoom("旧密码测试", "abc%20def", "owner", "owner");
+  const room = await createNamedRoom("密码测试", password, "owner", "owner");
+  const legacyRoom = await createNamedRoom("旧密码测试", "abc%20def", "owner", "owner");
   const server = http.createServer(app);
   attachOfficeWebSocket(server);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
-    removeRoom(room.id);
-    removeRoom(legacyRoom.id);
+    await removeRoom(room.id);
+    await removeRoom(legacyRoom.id);
     await new Promise((resolve) => server.close(resolve));
   });
   const base = `http://127.0.0.1:${server.address().port}`;
