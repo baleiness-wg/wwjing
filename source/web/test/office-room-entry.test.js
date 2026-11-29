@@ -9,9 +9,11 @@ const compiled = compileScript(parse(source).descriptor, { id: "office-test" }).
   .replace(/^import .*;\n/gm, "")
   .replace("export default", "return");
 const notices = [];
+const errors = [];
+const warnings = [];
 const component = new Function("computed", "nextTick", "onMounted", "onUnmounted", "reactive", "ref", "watch", "ElMessage", "changePassword", compiled)(
   vue.computed, vue.nextTick, vue.onMounted, vue.onUnmounted, vue.reactive, vue.ref, vue.watch,
-  { error() {}, warning() {}, info(message) { notices.push(message); }, success() {} }, () => {}
+  { error(message) { errors.push(message); }, warning(message) { warnings.push(message); }, info(message) { notices.push(message); }, success() {} }, () => {}
 );
 component.render = () => null;
 
@@ -35,6 +37,8 @@ function setup(t, fetchHandler, initial = {}) {
   const originals = Object.fromEntries(["window", "document", "localStorage", "fetch", "WebSocket", "BroadcastChannel", "Notification"].map((key) => [key, globalThis[key]]));
   const storage = new Map(Object.entries(initial));
   notices.length = 0;
+  errors.length = 0;
+  warnings.length = 0;
   globalThis.localStorage = { getItem: (key) => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) };
   globalThis.window = { location: { protocol: "http:", host: "localhost" }, setTimeout, clearTimeout, setInterval: () => 1, clearInterval() {}, addEventListener() {}, removeEventListener() {} };
   globalThis.document = { title: "test", visibilityState: "visible", hasFocus: () => true, addEventListener() {}, removeEventListener() {}, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ getContext: () => ({ measureText: (value) => ({ width: value.length }) }) }) };
@@ -402,4 +406,83 @@ test("进入房间复用验证快照并阻止并发提交，后续实时快照�
   sockets[0].onmessage({ data: JSON.stringify({ type: "snapshot", ...snapshot("实时快照") }) });
   assert.equal(state.activeTopic.cells[2][0], "本地草稿");
   assert.equal(state.roomActionLoading, false);
+});
+
+test("房间搜索请求服务端并禁用缓存，不使用本地同名入口", async (t) => {
+  const calls = [];
+  const { state } = setup(t, async (url, options) => {
+    calls.push({ url, options });
+    return { ok: true, json: async () => ({ room: { id: "server-room", name: "测试房间", protected: true } }) };
+  });
+  state.rooms = [{ id: "old-room", name: "测试房间", protected: true }];
+  state.roomName = " 测试房间 ";
+  await state.searchRoom();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, `/api/office/rooms?name=${encodeURIComponent("测试房间")}`);
+  assert.equal(calls[0].options.cache, "no-store");
+  assert.equal(state.pendingRoomId, "server-room");
+  assert.equal(state.roomDialogMode, "enter");
+});
+
+test("搜索响应体无响应时超时，释放操作锁且保留本地房间", async (t) => {
+  const { state, storage } = setup(t, async () => ({ ok: true, json: () => new Promise(() => {}) }));
+  const originalSetTimeout = window.setTimeout;
+  window.setTimeout = (callback, delay) => originalSetTimeout(callback, delay === 10000 ? 1 : delay);
+  state.rooms = [{ id: "old-room", name: "测试房间", protected: true }];
+  storage.set("office_joined_rooms", JSON.stringify(state.rooms));
+  state.roomName = "测试房间";
+  await state.searchRoom();
+  assert.equal(state.roomActionLoading, false);
+  assert.match(errors.at(-1), /超时/);
+  assert.equal(JSON.parse(storage.get("office_joined_rooms"))[0].id, "old-room");
+});
+
+test("仅服务端确认房间不存在时清除本地入口，代理 404 不清除", async (t) => {
+  let validResponse = false;
+  const room = { id: "old-room", name: "测试房间", protected: true };
+  const { state, storage } = setup(t, async () => ({
+    ok: false, status: 404,
+    json: async () => validResponse ? { message: "未找到该房间" } : { message: "Not Found" }
+  }));
+  state.rooms = [room];
+  storage.set("office_room_password:old-room", "password");
+  await state.reconcileSavedRooms();
+  assert.equal(state.rooms.length, 1);
+  assert.equal(storage.get("office_room_password:old-room"), "password");
+  validResponse = true;
+  await state.reconcileSavedRooms();
+  assert.equal(state.rooms.length, 0);
+  assert.equal(storage.has("office_room_password:old-room"), false);
+});
+
+test("房间在线详情随实时消息更新，切换房间不保留旧设备", async (t) => {
+  const { state, sockets } = setup(t, async () => ({ ok: true, json: async () => ({ rooms: [] }) }));
+  state.activateRoom("room", "password", snapshot("初始"));
+  sockets[0].onmessage({ data: JSON.stringify({ type: "snapshot", ...snapshot("初始"), online: 2, members: [{ clientId: "one", name: "甲" }, { clientId: "two", name: "乙" }] }) });
+  assert.equal(state.onlineCount, 2);
+  assert.deepEqual(state.onlineMembers.map((member) => member.name), ["甲", "乙"]);
+  sockets[0].onmessage({ data: JSON.stringify({ type: "presence", count: 1, members: [{ clientId: "one", name: "甲" }] }) });
+  assert.equal(state.onlineCount, 1);
+  state.activateRoom("another", "password", snapshot("其他房间"));
+  assert.deepEqual(state.onlineMembers, []);
+  sockets[0].onmessage({ data: JSON.stringify({ type: "presence", count: 2, members: [{ clientId: "old", name: "旧房间" }] }) });
+  assert.deepEqual(state.onlineMembers, []);
+});
+
+test("多行文本编辑在失焦时保存完整内容", async (t) => {
+  const posts = [];
+  const { state } = setup(t, async (url, options) => {
+    if (url.endsWith("/cell")) posts.push(JSON.parse(options.body));
+    return { ok: true, json: async () => ({ rooms: [] }) };
+  });
+  state.activateRoom("room", "password", snapshot("原值"));
+  const row = { parentElement: { children: [] } };
+  row.parentElement.children.push(row);
+  const cell = { cellIndex: 1 };
+  const textarea = { tagName: "TEXTAREA", dataset: {}, closest: (selector) => selector === "td" ? cell : row };
+  state.handleFocusIn({ target: textarea });
+  state.updateCell(0, 0, "较长的第一行\n第二行");
+  state.handleFocusOut({ target: textarea });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(posts[0].value, "较长的第一行\n第二行");
 });
