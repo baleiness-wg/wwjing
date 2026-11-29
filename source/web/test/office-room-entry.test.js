@@ -333,6 +333,51 @@ test("页面可见但窗口未聚焦时每条消息立即使用系统通知", as
   assert.equal(document.title, "test");
 });
 
+test("页面处于前台时也发送桌面通知，并保留页面提示", (t) => {
+  const { state } = setup(t, async () => ({ ok: true, json: async () => ({ rooms: [] }) }));
+  const notifications = [];
+  globalThis.Notification = class {
+    static permission = "granted";
+    constructor(title, options) { notifications.push({ title, options }); }
+    close() {}
+  };
+  window.Notification = globalThis.Notification;
+  state.notifyOffice({ user: "其他人", clientId: "other" }, "已完成编辑");
+  assert.equal(state.officeMessage, "其他人：已完成编辑");
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].options.body, "其他人：已完成编辑");
+});
+
+test("主动开启通知后发送测试通知，拒绝授权时给出说明", async (t) => {
+  const { state } = setup(t, async () => ({ ok: true, json: async () => ({ rooms: [] }) }));
+  const notifications = [];
+  globalThis.Notification = class {
+    static permission = "default";
+    static async requestPermission() { this.permission = "granted"; return "granted"; }
+    constructor(title, options) { notifications.push({ title, options }); }
+    close() {}
+  };
+  window.Notification = globalThis.Notification;
+  await state.configureOfficeNotifications();
+  assert.equal(state.notificationPermission, "granted");
+  assert.equal(notifications[0].options.body, "桌面通知已开启");
+  globalThis.Notification.permission = "denied";
+  await state.configureOfficeNotifications();
+  assert.match(warnings.at(-1), /浏览器已禁止通知/);
+});
+
+test("通知构造失败时给出提示，页面内提醒不受影响", (t) => {
+  const { state } = setup(t, async () => ({ ok: true, json: async () => ({ rooms: [] }) }));
+  globalThis.Notification = class {
+    static permission = "granted";
+    constructor() { throw new Error("不可用"); }
+  };
+  window.Notification = globalThis.Notification;
+  state.notifyOffice({ user: "其他人", clientId: "other" }, "已完成编辑");
+  assert.equal(state.officeMessage, "其他人：已完成编辑");
+  assert.match(errors.at(-1), /系统通知发送失败/);
+});
+
 test("系统通知不可用时可见页面仍显示提示，同名其他设备也触发提醒", (t) => {
   const { state, sockets, storage } = setup(t, async () => ({ ok: true, json: async () => ({ rooms: [] }) }), { office_display_name: "同名" });
   state.activateRoom("room", "password", snapshot("原值"));
