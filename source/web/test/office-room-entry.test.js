@@ -46,7 +46,9 @@ function setup(t, fetchHandler, initial = {}) {
   globalThis.fetch = fetchHandler;
   class FakeWebSocket {
     static OPEN = 1;
-    static CONNECTING = 0;
+  static CONNECTING = 0;
+    static CLOSING = 2;
+    static CLOSED = 3;
     static instances = [];
     constructor(url) { this.url = url; this.readyState = 0; this.messages = []; FakeWebSocket.instances.push(this); }
     close() { this.readyState = 3; }
@@ -112,15 +114,15 @@ test("实时编辑和快照只通知一次，自己的更新及历史编辑不�
   state.activateRoom("room", "password", initial);
   const ws = sockets[0];
   ws.onmessage({ data: JSON.stringify({ type: "cell:updated", topicId: "topic-1", row: 2, column: 0, value: "修改", user: "其他人", clientId: "other", editedAt: 200, revision: 2 }) });
-  assert.equal(notices.length, 1);
+  assert.equal(state.officeMessage, "其他人：已完成编辑");
   const updated = snapshot("修改");
   updated.revision = 2;
   updated.topics[0].cellAuthors = { "2:0": "其他人" };
   updated.topics[0].cellEditedAt = { "2:0": 200 };
   state.applySnapshot(updated);
-  assert.equal(notices.length, 1);
+  assert.equal(state.officeMessage, "其他人：已完成编辑");
   ws.onmessage({ data: JSON.stringify({ type: "cell:updated", topicId: "topic-1", row: 2, column: 0, value: "自己", user: "自己", clientId: storage.get("office_client_id"), editedAt: 300, revision: 3 }) });
-  assert.equal(notices.length, 1);
+  assert.equal(state.officeMessage, "其他人：已完成编辑");
 });
 
 test("离线改名在连接后补发并等待确认", async (t) => {
@@ -242,14 +244,14 @@ test("删除内容的重复更新使用版本号去重，后续更新仍显示�
   const receive = (message) => sockets[0].onmessage({ data: JSON.stringify(message) });
   const update = { type: "cell:updated", topicId: "topic-1", row: 2, column: 0, value: "", user: "其他人", clientId: "other", editedAt: null, revision: 2 };
   receive(update);
-  assert.equal(notices.length, 1);
+  assert.equal(state.officeMessage, "其他人：已完成编辑");
   state.clearUnreadCell(2, 0);
   receive(update);
-  assert.equal(notices.length, 1);
+  assert.equal(state.officeMessage, "其他人：已完成编辑");
   assert.equal(state.unreadCells["topic-1:2:0"], undefined);
   receive({ ...update, revision: 3 });
   assert.equal(state.unreadCells["topic-1:2:0"], true);
-  assert.equal(notices.length, 2);
+  assert.equal(state.officeMessage, "其他人：已完成编辑");
 });
 
 test("切换单元格时立即提交草稿，旧请求完成不影响新编辑", async (t) => {
@@ -322,12 +324,56 @@ test("页面可见但窗口未聚焦时每条消息立即使用系统通知", as
   state.notifyOffice({ user: "其他人" }, "已完成编辑");
   state.notifyOffice({ user: "其他人" }, "已完成编辑");
   assert.equal(notifications.length, 2);
-  assert.equal(notifications[0].options.tag, undefined);
+  assert.equal(notifications[0].options.tag, "office-update");
+  assert.equal(state.officeMessage, "其他人：已完成编辑");
   assert.equal(notices.length, 0);
   assert.equal(notifications[0].title, "Office 协作");
   document.hasFocus = () => true;
   state.clearOfficeTitleNotice();
   assert.equal(document.title, "test");
+});
+
+test("系统通知不可用时可见页面仍显示提示，同名其他设备也触发提醒", (t) => {
+  const { state, sockets, storage } = setup(t, async () => ({ ok: true, json: async () => ({ rooms: [] }) }), { office_display_name: "同名" });
+  state.activateRoom("room", "password", snapshot("原值"));
+  document.hasFocus = () => false;
+  sockets[0].onmessage({ data: JSON.stringify({ type: "cell:updated", topicId: "topic-1", row: 2, column: 0, value: "其他设备", user: "同名", clientId: "other-device", editedAt: 200, revision: 2 }) });
+  assert.equal(state.officeMessage, "同名：已完成编辑");
+  assert.equal(state.unreadCells["topic-1:2:0"], true);
+  state.officeMessage = "";
+  sockets[0].onmessage({ data: JSON.stringify({ type: "cell:updated", topicId: "topic-1", row: 2, column: 0, value: "自己", user: "同名", clientId: storage.get("office_client_id"), editedAt: 201, revision: 3 }) });
+  assert.equal(state.officeMessage, "");
+});
+
+test("后台编辑未获系统通知时回到页面显示提醒并立即请求快照", async (t) => {
+  let fetches = 0;
+  const { state, sockets } = setup(t, async () => { fetches += 1; return { ok: true, json: async () => snapshot("初始") }; });
+  state.activateRoom("room", "password", snapshot("初始"));
+  document.visibilityState = "hidden";
+  document.hasFocus = () => false;
+  state.notifyOffice({ user: "其他人", clientId: "other" }, "已完成编辑");
+  assert.equal(state.officeMessage, "");
+  document.visibilityState = "visible";
+  document.hasFocus = () => true;
+  state.resumeOffice();
+  assert.match(state.officeMessage, /后台有新的编辑/);
+  assert.equal(fetches, 1);
+  sockets[0].readyState = 3;
+  await new Promise((resolve) => setImmediate(resolve));
+  state.resumeOffice();
+  assert.equal(sockets.length, 2);
+});
+
+test("快照恢复时同名其他设备的编辑仍显示提醒", (t) => {
+  const { state } = setup(t, async () => ({ ok: true, json: async () => ({ rooms: [] }) }), { office_display_name: "同名" });
+  state.activateRoom("room", "password", snapshot("初始"));
+  const update = snapshot("新内容");
+  update.revision = 2;
+  update.topics[0].cellAuthors = { "2:0": "同名" };
+  update.topics[0].cellAuthorIds = { "2:0": "other-device" };
+  update.topics[0].cellEditedAt = { "2:0": 123 };
+  state.applySnapshot(update);
+  assert.equal(state.officeMessage, "同名：已完成编辑");
 });
 
 test("保存失败保留本地内容，重新聚焦并失焦可重试", async (t) => {

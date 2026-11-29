@@ -1,7 +1,8 @@
-const { verifyRoom, broadcast, countOnlineUsers } = require("../office/room-manager");
+const { verifyRoom, broadcast, countOnlineUsers, commitRoom, withRoomOperation } = require("../office/room-manager");
 const { validCell } = require("../office/write-limits");
 
-function snapshot(req, res) {
+async function snapshot(req, res) {
+  return withRoomOperation("office", () => {
   res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
   res.set("Pragma", "no-cache");
   res.set("Expires", "0");
@@ -16,11 +17,13 @@ function snapshot(req, res) {
     columnWidths: room.columnWidths,
     revision: room.revision
   });
+  });
 }
 
 module.exports = { snapshot };
 
-function updateCell(req, res) {
+async function updateCell(req, res) {
+  return withRoomOperation("office", async () => {
   const { topicId, row, column, value } = req.body || {};
   const roomId = req.headers["x-office-room"];
   const room = roomId ? verifyRoom(roomId, roomPassword(req)) : null;
@@ -29,29 +32,32 @@ function updateCell(req, res) {
   if (!topic || !validCell(row, column)) {
     return res.status(400).json({ message: "无效的单元格" });
   }
-  topic.cells[row] ||= [];
   const nextValue = String(value || "").slice(0, 2000);
-  const previousValue = String(topic.cells[row][column] || "");
+  const previousValue = String(topic.cells[row]?.[column] || "");
   if (nextValue === previousValue) return res.json({ ok: true, changed: false });
-  topic.cells[row][column] = nextValue;
-  room.revision = (room.revision || 0) + 1;
-  topic.cellAuthors ||= {};
   const displayName = decodeOfficeHeader(req.headers["x-office-display-name"], req.auth.username || "用户");
   const authorKey = `${row}:${column}`;
-  topic.cellEditedAt ||= {};
-  if (nextValue.trim()) {
-    topic.cellAuthors[authorKey] = displayName;
-    const clientId = String(req.headers["x-office-client-id"] || "").slice(0, 100);
-    if (clientId) (topic.cellAuthorIds ||= {})[authorKey] = clientId;
-    else if (topic.cellAuthorIds) delete topic.cellAuthorIds[authorKey];
-    topic.cellEditedAt[authorKey] = Date.now();
-  } else {
-    delete topic.cellAuthors[authorKey];
-    if (topic.cellAuthorIds) delete topic.cellAuthorIds[authorKey];
-    delete topic.cellEditedAt[authorKey];
-  }
+  await commitRoom(room, () => {
+    topic.cells[row] ||= [];
+    topic.cells[row][column] = nextValue;
+    room.revision = (room.revision || 0) + 1;
+    topic.cellAuthors ||= {};
+    topic.cellEditedAt ||= {};
+    if (nextValue.trim()) {
+      topic.cellAuthors[authorKey] = displayName;
+      const clientId = String(req.headers["x-office-client-id"] || "").slice(0, 100);
+      if (clientId) (topic.cellAuthorIds ||= {})[authorKey] = clientId;
+      else if (topic.cellAuthorIds) delete topic.cellAuthorIds[authorKey];
+      topic.cellEditedAt[authorKey] = Date.now();
+    } else {
+      delete topic.cellAuthors[authorKey];
+      if (topic.cellAuthorIds) delete topic.cellAuthorIds[authorKey];
+      delete topic.cellEditedAt[authorKey];
+    }
+  });
   broadcast(room, { type: "cell:updated", topicId, row, column, value: topic.cells[row][column], user: displayName, clientId: String(req.headers["x-office-client-id"] || "").slice(0, 100), editedAt: topic.cellEditedAt[authorKey] || null, revision: room.revision });
   return res.json({ ok: true, revision: room.revision });
+  });
 }
 
 module.exports.updateCell = updateCell;

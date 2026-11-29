@@ -312,6 +312,10 @@ function isOwnAuthor(author) {
   return author === currentDisplayName.value;
 }
 
+function isOwnEdit(clientId, author) {
+  return clientId ? clientId === officeClientId : isOwnAuthor(author);
+}
+
 function roomHeaders(roomId, password) {
   return {
     Authorization: "",
@@ -330,28 +334,34 @@ function officeIsBackground() {
 const officeMessage = ref("");
 let officeMessageTimer;
 let desktopOfficeMessage;
+let desktopOfficeMessageTimer;
 function notifyOffice(message, body) {
-  if (isOwnAuthor(message.user)) return;
+  if (isOwnEdit(message.clientId, message.user)) return;
   window.clearTimeout(officeMessageTimer);
+  window.clearTimeout(desktopOfficeMessageTimer);
   officeMessage.value = "";
   desktopOfficeMessage?.close?.();
   desktopOfficeMessage = null;
-  if (!officeIsBackground()) {
-    officeMessage.value = `${message.user}：${body}`;
-    officeMessageTimer = window.setTimeout(() => { officeMessage.value = ""; }, 3000);
-    return;
+  if (document.visibilityState === "visible") {
+    showOfficeMessage(message.user, body);
   }
+  if (!officeIsBackground()) return;
   flashDocumentTitle(message.user, body);
   if ("Notification" in window && Notification.permission === "granted") {
     try { desktopOfficeMessage = new Notification("Office 协作", { body: `${message.user}：${body}`, tag: "office-update" }); } catch { /* 浏览器或系统可能禁用通知。 */ }
     if (desktopOfficeMessage) {
       const currentNotice = desktopOfficeMessage;
-      officeMessageTimer = window.setTimeout(() => {
+      desktopOfficeMessageTimer = window.setTimeout(() => {
         currentNotice.close();
         if (desktopOfficeMessage === currentNotice) desktopOfficeMessage = null;
       }, 5000);
     }
   }
+}
+
+function showOfficeMessage(author, body) {
+  officeMessage.value = `${author}：${body}`;
+  officeMessageTimer = window.setTimeout(() => { officeMessage.value = ""; }, 3000);
 }
 
 function flashDocumentTitle(author, body) {
@@ -372,6 +382,21 @@ function clearOfficeTitleNotice() {
   document.title = defaultDocumentTitle;
 }
 
+function resumeOffice() {
+  if (document.visibilityState !== "visible") return;
+  if (hasUnreadOfficeNotice && !officeMessage.value) {
+    window.clearTimeout(officeMessageTimer);
+    showOfficeMessage("房间成员", "后台有新的编辑，请查看表格");
+  }
+  clearOfficeTitleNotice();
+  if (!activeRoomId.value) return;
+  loadSnapshotForCurrentRoom();
+  if (!socket.value || socket.value.readyState === WebSocket.CLOSED || socket.value.readyState === WebSocket.CLOSING) {
+    window.clearTimeout(reconnectTimer);
+    connect();
+  }
+}
+
 const notifiedEdits = new Map();
 function rememberEdit(topicId, key, editedAt) {
   if (editedAt) notifiedEdits.set(`${topicId}:${key}`, editedAt);
@@ -387,12 +412,13 @@ function notifySnapshotUpdate(snapshot, suppress = false) {
       const eventKey = `${topic.id}:${key}`;
       const previous = notifiedEdits.get(eventKey);
       const author = topic.cellAuthors?.[key];
-      if (!baseline && previous !== editedAt && topic.cellAuthorIds?.[key] !== officeClientId && !isOwnAuthor(author) && (!latest || Number(editedAt) > Number(latest.editedAt))) latest = { author, editedAt };
+      const clientId = topic.cellAuthorIds?.[key];
+      if (!baseline && previous !== editedAt && !isOwnEdit(clientId, author) && (!latest || Number(editedAt) > Number(latest.editedAt))) latest = { author, clientId, editedAt };
       rememberEdit(topic.id, key, editedAt);
     }
   }
   lastSnapshotRevision = snapshot.revision ?? 0;
-  if (latest) notifyOffice({ user: latest.author }, "已完成编辑");
+  if (latest) notifyOffice({ user: latest.author, clientId: latest.clientId }, "已完成编辑");
 }
 
 let notificationPermissionRequested = false;
@@ -607,6 +633,11 @@ function connect() {
     } else if (message.type === "write:rate-limited") {
       saveState.value = "操作过于频繁";
       ElMessage.warning(message.message || "操作过于频繁，请稍后重试");
+    } else if (message.type === "office:save-error") {
+      saveState.value = "保存失败";
+      renameInFlight = false;
+      if (message.requestId) delete pendingUpdates[message.requestId];
+      ElMessage.error(message.message || "房间保存失败，请稍后重试");
       } else if (message.type === "topic:created") {
         topics.value.push(message.topic);
         selectTopic(message.topic);
@@ -659,12 +690,12 @@ function connect() {
       if (Number.isFinite(message.revision)) lastCellUpdateRevisions.set(updateKey, message.revision);
       if (message.editedAt) rememberEdit(message.topicId, eventKey, message.editedAt);
       else notifiedEdits.delete(`${message.topicId}:${eventKey}`);
-      if (!message.suppressUnread && !wasNotified && !duplicateUpdate && message.clientId !== officeClientId) notifyOffice(message, "已完成编辑");
+      if (!message.suppressUnread && !wasNotified && !duplicateUpdate && !isOwnEdit(message.clientId, message.user)) notifyOffice(message, "已完成编辑");
       const topic = topics.value.find((item) => item.id === message.topicId);
       if (!topic) return;
       topic.cells[message.row] ||= [];
       topic.cells[message.row][message.column] = message.value;
-      if (!message.suppressUnread && !duplicateUpdate && message.clientId !== officeClientId && message.user !== currentDisplayName.value) unreadCells.value[updateKey] = true;
+      if (!message.suppressUnread && !duplicateUpdate && !isOwnEdit(message.clientId, message.user)) unreadCells.value[updateKey] = true;
       fitColumnWidth(message.column, false);
       topic.cellAuthors ||= {};
       topic.cellAuthorIds ||= {};
@@ -1449,9 +1480,9 @@ onMounted(() => {
   }
   loadRooms();
 });
-onMounted(() => document.addEventListener("visibilitychange", clearOfficeTitleNotice));
+onMounted(() => document.addEventListener("visibilitychange", resumeOffice));
 onMounted(() => {
-  window.addEventListener("focus", clearOfficeTitleNotice);
+  window.addEventListener("focus", resumeOffice);
   window.addEventListener("blur", handleOfficeWindowBlur);
 });
 watch(roomDialogVisible, (visible) => {
@@ -1474,6 +1505,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
   window.clearTimeout(officeMessageTimer);
+  window.clearTimeout(desktopOfficeMessageTimer);
   desktopOfficeMessage?.close?.();
   flushEditingCell();
   flushFixedCellWrites();
@@ -1487,8 +1519,8 @@ onUnmounted(() => {
   document.removeEventListener("scroll", handleOfficeScroll, true);
   window.clearInterval(titleFlashTimer);
   document.title = defaultDocumentTitle;
-  document.removeEventListener("visibilitychange", clearOfficeTitleNotice);
-  window.removeEventListener("focus", clearOfficeTitleNotice);
+  document.removeEventListener("visibilitychange", resumeOffice);
+  window.removeEventListener("focus", resumeOffice);
   window.removeEventListener("blur", handleOfficeWindowBlur);
   socket.value?.close();
   window.clearTimeout(reconnectTimer);

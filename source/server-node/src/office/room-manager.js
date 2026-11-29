@@ -1,5 +1,51 @@
+const crypto = require("node:crypto");
+
 const rooms = new Map();
 const ROOM_VERSION = 7;
+let repository = null;
+const operationQueues = new Map();
+
+function roomData(room) {
+  return { version: room.version, id: room.id, name: room.name, password: room.password, ownerId: room.ownerId, ownerName: room.ownerName, columnWidths: room.columnWidths, revision: room.revision, topics: room.topics };
+}
+
+async function initializeRoomStorage(store, directory) {
+  await store.importLegacy(directory);
+  const saved = await store.load();
+  const loaded = new Map();
+  for (const data of saved) {
+    if (!data || typeof data.id !== "string" || !data.id || typeof data.name !== "string" || typeof data.password !== "string" || !Array.isArray(data.topics) || !Array.isArray(data.columnWidths) || loaded.has(data.id) || [...loaded.values()].some((room) => room.name === data.name)) {
+      throw new Error("数据库中的房间数据无效");
+    }
+    loaded.set(data.id, { ...data, locks: {}, lockClients: new Map(), clients: new Set() });
+  }
+  rooms.clear();
+  for (const [id, room] of loaded) rooms.set(id, room);
+  repository = store;
+}
+
+function withRoomOperation(_key, operation) {
+  // 所有持久化操作串行，跨房间改名不会造成锁顺序死锁。
+  const key = "office";
+  const previous = operationQueues.get(key) || Promise.resolve();
+  const current = previous.catch(() => {}).then(operation);
+  operationQueues.set(key, current);
+  return current.finally(() => { if (operationQueues.get(key) === current) operationQueues.delete(key); });
+}
+
+async function commitRoom(room, change) {
+  const previous = JSON.parse(JSON.stringify(roomData(room)));
+  const previousLocks = { ...room.locks };
+  const previousLockClients = new Map(room.lockClients);
+  try {
+    const result = change();
+    if (repository && room.id !== "main") await repository.save(roomData(room));
+    return result;
+  } catch (error) {
+    Object.assign(room, previous, { locks: previousLocks, lockClients: previousLockClients });
+    throw error;
+  }
+}
 
 const defaultColumnWidths = [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
 
@@ -111,10 +157,11 @@ function listRooms() {
   return [...rooms.values()].map((room) => ({ id: room.id, name: room.name, online: countOnlineUsers(room), protected: Boolean(room.password) }));
 }
 
-function createNamedRoom(name, password, ownerId, ownerName) {
+async function createNamedRoom(name, password, ownerId, ownerName) {
   if (findRoomByName(name)) return null;
-  const id = `room-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const id = `room-${crypto.randomUUID()}`;
   const room = createRoom(id, name, password, ownerId, ownerName);
+  if (repository) await repository.create(roomData(room));
   rooms.set(id, room);
   return room;
 }
@@ -128,31 +175,39 @@ function verifyRoom(roomId, password) {
   return room && room.password === password ? room : null;
 }
 
-function renameClientAuthors(clientId, previousName, nextName, currentRoom) {
+async function renameClientAuthors(clientId, previousName, nextName, currentRoom) {
   const updatedRooms = [];
   for (const room of rooms.values()) {
-    let changed = false;
+    const matches = [];
     for (const topic of room.topics) {
       for (const [key, author] of Object.entries(topic.cellAuthors || {})) {
         const owner = topic.cellAuthorIds?.[key];
-        if ((clientId && owner === clientId) || (room === currentRoom && !owner && author === previousName)) {
-          topic.cellAuthors[key] = nextName;
-          if (clientId) (topic.cellAuthorIds ||= {})[key] = clientId;
-          changed = true;
-        }
+        if ((clientId && owner === clientId) || (room === currentRoom && !owner && author === previousName)) matches.push([topic, key]);
       }
     }
-    if (changed) {
-      room.revision = (room.revision || 0) + 1;
+    if (matches.length) {
+      await commitRoom(room, () => {
+        for (const [topic, key] of matches) {
+          topic.cellAuthors[key] = nextName;
+          if (clientId) (topic.cellAuthorIds ||= {})[key] = clientId;
+        }
+        room.revision = (room.revision || 0) + 1;
+      });
       updatedRooms.push(room);
     }
   }
   return updatedRooms;
 }
 
-function removeRoom(roomId) {
+async function removeRoom(roomId) {
   if (roomId === "main") return false;
-  return rooms.delete(roomId);
+  if (repository && rooms.has(roomId)) await repository.remove(roomId);
+  const room = rooms.get(roomId);
+  const removed = rooms.delete(roomId);
+  if (room) {
+    for (const client of room.clients) client.close(4003, "房间已删除");
+  }
+  return removed;
 }
 
 function broadcast(room, message, except) {
@@ -175,7 +230,7 @@ function removeClient(roomId, client) {
       broadcast(room, { type: "cell:unlock", key, user: client.officeUser?.name || "用户", reason: "disconnect" });
     }
   }
-  // 房间只在 Node 进程重启时重置，短暂断线和自动重连不能丢失内容。
+  // 连接和编辑锁是临时状态，断线时释放，不写入数据库。
 }
 
-module.exports = { getRoom, listRooms, findRoomByName, createNamedRoom, verifyRoom, removeRoom, countOnlineUsers, listOnlineUsers, broadcast, removeClient, initializeTopic, defaultColumnWidths, renameClientAuthors };
+module.exports = { getRoom, listRooms, findRoomByName, createNamedRoom, verifyRoom, removeRoom, countOnlineUsers, listOnlineUsers, broadcast, removeClient, initializeTopic, defaultColumnWidths, renameClientAuthors, initializeRoomStorage, commitRoom, withRoomOperation };

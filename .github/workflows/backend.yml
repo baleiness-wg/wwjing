@@ -23,6 +23,20 @@ jobs:
   ci:
     name: Test and build server-node
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: office_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d office_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     defaults:
       run:
@@ -44,6 +58,17 @@ jobs:
 
       - name: Run tests
         run: npm test
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_NAME: office_test
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+
+      - name: Run Office database integration tests
+        run: node --test test/office-persistence.test.js
+        env:
+          OFFICE_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/office_test
 
       - name: Build Docker image
         run: docker build --tag wwjing-server-node:ci .
@@ -73,7 +98,6 @@ jobs:
             test -f .env
 
             docker compose build --pull server-node
-            docker compose up -d server-node
             docker compose run --rm server-node npm run db:migrate
-            docker compose restart server-node
+            docker compose up -d server-node
             docker compose ps
