@@ -35,7 +35,6 @@ let officeDisposed = false;
 const officeCredentialKey = "office_guest_identity_v1";
 const officeSessionKey = "office_account_session_v1";
 const officeResetKey = "office_guest_identity_reset_v1";
-const officeAccountOptOutKey = "office_account_opt_out_token_v1";
 
 function officeIdentityHeaders(identity = officeGuestIdentity) {
   if (officeSessionToken && identity === officeGuestIdentity) return { "X-Office-Session": officeSessionToken };
@@ -58,7 +57,7 @@ async function initializeOfficeIdentity() {
         const user = await response.json();
         if (user.type !== "user" || !user.username || !user.id) throw new Error("Office 登录状态无效");
         const mainToken = localStorage.getItem("wwjing_token");
-        if (mainToken && localStorage.getItem(officeAccountOptOutKey) !== mainToken) {
+        if (mainToken) {
           const response = await fetch("/api/office/token-login", { method: "POST", cache: "no-store", headers: { Authorization: mainToken, "X-Office-Session": session.token } });
           if (!response.ok) throw new Error("无法验证鲸界登录状态");
           const refreshed = await response.json();
@@ -73,7 +72,7 @@ async function initializeOfficeIdentity() {
         return { account: user, token: session.token };
       }
       const mainToken = localStorage.getItem("wwjing_token");
-      if (mainToken && localStorage.getItem(officeAccountOptOutKey) !== mainToken) {
+      if (mainToken) {
         const savedGuest = localStorage.getItem(officeCredentialKey);
         let guest;
         if (savedGuest) {
@@ -1795,7 +1794,6 @@ async function submitOfficeLogin() {
     if (!response.ok) return ElMessage.error(result.message || "登录失败");
     if (!result.user?.id || !result.user?.username || !/^[A-Za-z0-9_-]{43}$/.test(result.token || "")) return ElMessage.error("登录响应无效");
     localStorage.setItem(officeSessionKey, JSON.stringify({ token: result.token }));
-    localStorage.removeItem(officeAccountOptOutKey);
     localStorage.removeItem(officeCredentialKey);
     localStorage.removeItem("office_pending_renames");
     localStorage.removeItem("office_display_name");
@@ -1827,8 +1825,6 @@ async function logoutOfficeAccount() {
     const identity = await response.json().catch(() => ({}));
     if (!response.ok || !identity.id || !identity.credential) return ElMessage.error(identity.message || "退出失败");
     localStorage.setItem(officeCredentialKey, JSON.stringify(identity));
-    const mainToken = localStorage.getItem("wwjing_token");
-    if (mainToken) localStorage.setItem(officeAccountOptOutKey, mainToken);
     localStorage.removeItem(officeSessionKey);
     officeSessionToken = "";
     officeAccount.value = null;
