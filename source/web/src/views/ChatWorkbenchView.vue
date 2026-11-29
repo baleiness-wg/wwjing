@@ -55,6 +55,9 @@ async function initializeOfficeIdentity() {
         if (!response.ok) throw new Error("无法验证 Office 登录状态，请检查服务连接");
         const user = await response.json();
         if (user.type !== "user" || !user.username || !user.id) throw new Error("Office 登录状态无效");
+        localStorage.removeItem(officeCredentialKey);
+        localStorage.removeItem("office_pending_renames");
+        localStorage.setItem("office_room_list_owner_v1", user.id);
         return { account: user, token: session.token };
       }
       let identity;
@@ -1711,6 +1714,7 @@ async function logoutOfficeAccount() {
 }
 
 function syncPendingRename() {
+  if (officeAccount.value) return;
   if (socket.value?.readyState !== WebSocket.OPEN || renameInFlight) return;
   const pending = JSON.parse(localStorage.getItem("office_pending_renames") || "[]");
   if (pending.length) {

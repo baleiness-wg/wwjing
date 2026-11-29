@@ -24,6 +24,7 @@ module.exports = { snapshot };
 
 async function updateCell(req, res) {
   return withRoomOperation("office", async () => {
+  if (!await req.verifyOfficeIdentity()) return res.status(401).json({ message: "身份已失效" });
   const { topicId, row, column, value } = req.body || {};
   const roomId = req.headers["x-office-room"];
   const room = roomId ? verifyRoom(roomId, roomPassword(req)) : null;
@@ -65,7 +66,8 @@ async function updateCell(req, res) {
 module.exports.updateCell = updateCell;
 
 async function updateLock(req, res) {
-  return withRoomOperation("office", () => {
+  return withRoomOperation("office", async () => {
+  if (!await req.verifyOfficeIdentity()) return res.status(401).json({ message: "身份已失效" });
   const { topicId, row, column, locked } = req.body || {};
   const roomId = req.headers["x-office-room"] || "main";
   const room = roomId ? verifyRoom(roomId, roomPassword(req)) : null;

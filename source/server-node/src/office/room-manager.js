@@ -230,7 +230,11 @@ async function migrateGuestIdentity(guestId, user, tokenHash) {
   }
   // 撤销游客凭证后，旧连接不得继续使用该身份。
   for (const room of rooms.values()) {
-    for (const client of room.clients) if (client.officeClientId === guestId) client.close(4001, "游客身份已转换");
+    for (const client of room.clients) {
+      if (client.officeClientId !== guestId) continue;
+      removeClient(room.id, client);
+      client.close(4001, "游客身份已转换");
+    }
   }
 }
 
