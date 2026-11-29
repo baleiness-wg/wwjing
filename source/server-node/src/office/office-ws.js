@@ -1,7 +1,7 @@
 const jwt = require("jsonwebtoken");
 const { WebSocketServer } = require("ws");
 const config = require("../config");
-const { verifyRoom, broadcast, removeClient, countOnlineUsers, initializeTopic, defaultColumnWidths, renameClientAuthors } = require("./room-manager");
+const { verifyRoom, broadcast, removeClient, listOnlineUsers, initializeTopic, defaultColumnWidths, renameClientAuthors } = require("./room-manager");
 const { validCell, createRateLimiter } = require("./write-limits");
 
 function attachOfficeWebSocket(server) {
@@ -52,8 +52,9 @@ function attachOfficeWebSocket(server) {
      const user = { id: String(request.user.sub), name: displayName || "用户" };
      client.officeUser = user;
      client.officeClientId = String(url.searchParams.get("clientId") || "").slice(0, 100);
-      client.send(JSON.stringify({ type: "snapshot", user, topics: room.topics, locks: room.locks, columnWidths: room.columnWidths, revision: room.revision, online: countOnlineUsers(room) }));
-    broadcast(room, { type: "presence", name: user.name, count: countOnlineUsers(room) }, client);
+      const members = listOnlineUsers(room);
+      client.send(JSON.stringify({ type: "snapshot", user, topics: room.topics, locks: room.locks, columnWidths: room.columnWidths, revision: room.revision, online: members.length, members }));
+     broadcast(room, { type: "presence", count: members.length, members }, client);
     client.on("message", (raw) => {
       let message;
       try { message = JSON.parse(raw.toString()); } catch { return; }
@@ -67,13 +68,20 @@ function attachOfficeWebSocket(server) {
          const nextName = String(message.name || "").trim().slice(0, 40);
          if (!nextName) return;
          const previousName = String(message.oldName || client.officeUser?.name || "用户").trim().slice(0, 40);
-         client.officeUser.name = nextName;
+          client.officeUser.name = nextName;
+          if (client.officeClientId) {
+            for (const peer of room.clients) {
+              if (peer.officeClientId === client.officeClientId && peer.officeUser) peer.officeUser.name = nextName;
+            }
+          }
+          const members = listOnlineUsers(room);
+          broadcast(room, { type: "presence", count: members.length, members });
          const updatedRooms = renameClientAuthors(client.officeClientId, previousName, nextName, room);
          for (const updatedRoom of updatedRooms) {
            broadcast(updatedRoom, { type: "user:renamed", oldName: previousName, name: nextName, clientId: client.officeClientId, revision: updatedRoom.revision });
          }
          client.send(JSON.stringify({ type: "user:rename:ack", oldName: previousName, name: nextName }));
-         client.send(JSON.stringify({ type: "snapshot", user: client.officeUser, topics: room.topics, locks: room.locks, columnWidths: room.columnWidths, revision: room.revision, online: countOnlineUsers(room) }));
+          client.send(JSON.stringify({ type: "snapshot", user: client.officeUser, topics: room.topics, locks: room.locks, columnWidths: room.columnWidths, revision: room.revision, online: members.length, members }));
          return;
        }
        if (message.type === "column:resize") {
@@ -196,7 +204,8 @@ function attachOfficeWebSocket(server) {
     });
     client.on("close", () => {
       removeClient(roomId, client);
-      if (room.clients.size) broadcast(room, { type: "presence", name: user.name, count: countOnlineUsers(room) });
+      const members = listOnlineUsers(room);
+      if (room.clients.size) broadcast(room, { type: "presence", count: members.length, members });
     });
   });
 }

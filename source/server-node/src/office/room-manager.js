@@ -94,10 +94,17 @@ function getRoom(roomId = "main") {
   return room;
 }
 
+function listOnlineUsers(room) {
+  const identities = new Map();
+  for (const client of room.clients) {
+    const identity = client.officeClientId || client;
+    if (!identities.has(identity)) identities.set(identity, { clientId: client.officeClientId || "", name: client.officeUser?.name || "用户" });
+  }
+  return [...identities.values()];
+}
+
 function countOnlineUsers(room) {
-  const identities = new Set();
-  for (const client of room.clients) identities.add(client.officeClientId || client);
-  return identities.size;
+  return listOnlineUsers(room).length;
 }
 
 function listRooms() {
@@ -171,4 +178,4 @@ function removeClient(roomId, client) {
   // 房间只在 Node 进程重启时重置，短暂断线和自动重连不能丢失内容。
 }
 
-module.exports = { getRoom, listRooms, findRoomByName, createNamedRoom, verifyRoom, removeRoom, countOnlineUsers, broadcast, removeClient, initializeTopic, defaultColumnWidths, renameClientAuthors };
+module.exports = { getRoom, listRooms, findRoomByName, createNamedRoom, verifyRoom, removeRoom, countOnlineUsers, listOnlineUsers, broadcast, removeClient, initializeTopic, defaultColumnWidths, renameClientAuthors };
