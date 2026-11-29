@@ -1,15 +1,11 @@
-const { expressjwt } = require("express-jwt");
-const config = require("../config");
+const { verifyIdentity } = require("../office/guest-service");
 
 module.exports = [
-  expressjwt({ secret: config.jwtSecretKey, algorithms: ["HS256"], credentialsRequired: false }),
-  (req, res, next) => {
-    if (!req.auth) {
-      let rawName = String(req.headers["x-office-guest"] || "游客");
-      try { rawName = decodeURIComponent(rawName); } catch {}
-      const name = rawName.trim().slice(0, 40);
-      req.auth = { sub: `guest:${name}`, username: name || "游客" };
-    }
-    next();
+  async (req, res, next) => {
+    try {
+      req.auth = await verifyIdentity(req.headers["x-office-guest-id"], req.headers["x-office-guest-credential"], req.headers["x-office-session"]);
+      if (!req.auth) return res.status(401).json({ message: "游客身份无效，请恢复原有凭证" });
+      next();
+    } catch (error) { next(error); }
   }
 ];

@@ -9,7 +9,6 @@ const { attachOfficeWebSocket } = require("./src/office/office-ws");
 const config = require("./src/config");
 const logger = require("./src/logger");
 const { scheduleCoverRefresh } = require("./src/services/cover-refresh.service");
-const path = require("node:path");
 const { initializeRoomStorage } = require("./src/office/room-manager");
 const { createRoomRepository } = require("./src/office/room-repository");
 const pool = require("./src/db");
@@ -17,7 +16,7 @@ const pool = require("./src/db");
 const server = http.createServer(app);
 attachOfficeWebSocket(server);
 async function start() {
-  await initializeRoomStorage(createRoomRepository(pool), process.env.OFFICE_DATA_DIR || path.join(__dirname, "data", "office"));
+  await initializeRoomStorage(createRoomRepository(pool));
   server.listen(config.port, config.host, () => {
     logger.info({ host: config.host, port: config.port, address: `http://${config.host}:${config.port}` }, "server started");
     scheduleCoverRefresh();

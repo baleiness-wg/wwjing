@@ -22,13 +22,7 @@ async function create(req, res) {
 async function updatePassword(req, res) {
   return withRoomOperation("office", async () => {
   const room = getRoom(req.params.id);
-  const guestName = decodeOfficeGuest(req.headers["x-office-guest"]);
-  const ownerMatches = room && (
-    room.ownerId === String(req.auth.sub) ||
-    room.ownerName === req.auth.username ||
-    room.ownerId === `guest:${guestName}` ||
-    room.ownerName === guestName
-  );
+  const ownerMatches = room && room.ownerId === String(req.auth.sub);
   if (!ownerMatches) return res.status(403).json({ message: "无权修改此房间" });
   const password = String(req.body?.password || "");
   if (password.length < 4) return res.status(400).json({ message: "密码至少 4 位" });
@@ -37,14 +31,10 @@ async function updatePassword(req, res) {
   });
 }
 
-function decodeOfficeGuest(value) {
-  try { return decodeURIComponent(String(value || "")).trim().slice(0, 40); } catch { return ""; }
-}
-
 async function remove(req, res) {
   return withRoomOperation("office", async () => {
   const room = getRoom(req.params.id);
-  if (!room || (room.ownerId !== String(req.auth.sub) && room.ownerName !== req.auth.username)) return res.status(403).json({ message: "无权删除此房间" });
+  if (!room || room.ownerId !== String(req.auth.sub)) return res.status(403).json({ message: "无权删除此房间" });
   await removeRoom(req.params.id);
   res.status(204).end();
   });
