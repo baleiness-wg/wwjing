@@ -418,7 +418,7 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
 .folder-share-row { display: flex; align-items: center; justify-content: space-between; min-height: 36px; border-bottom: 1px solid #edf0ed; }
 .workbench-page { width: 100%; max-width: 1280px; margin: 0 auto; }
 .office-page { display: flex; width: 100vw; height: 100vh; flex-direction: column; overflow: hidden; background: #f3f3f3; color: #404040; }
-.office-notice { position: fixed; z-index: 3000; top: 16px; left: 50%; max-width: min(90vw, 600px); transform: translateX(-50%); border: 1px solid #d3e6dc; border-radius: 6px; background: #f1f8f4; color: #356a50; padding: 10px 16px; box-shadow: 0 2px 8px rgb(0 0 0 / 12%); overflow-wrap: anywhere; pointer-events: none; }
+.office-notice { position: fixed; z-index: 3000; top: 16px; left: 50%; max-width: min(90vw, 600px); transform: translateX(-50%); color: #52635b; font-size: 13px; overflow-wrap: anywhere; pointer-events: none; }
 .office-titlebar { display: flex; height: 38px; flex: 0 0 auto; align-items: center; gap: 8px; border-bottom: 1px solid #d0d0d0; background: #fff; padding: 0 10px; font-size: 12px; }
 .office-app-icon { display: grid; width: 21px; height: 21px; place-items: center; border-radius: 3px; background: #217346; color: #fff; font-size: 12px; font-weight: 800; }
 .office-save { color: #858585; font-size: 11px; }
