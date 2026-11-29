@@ -537,20 +537,39 @@ async function loadSnapshotForCurrentRoom() {
 }
 
 function applySnapshot(snapshot) {
+  if (Number.isFinite(snapshot.revision) && lastSnapshotRevision !== null && snapshot.revision < lastSnapshotRevision) return;
   if (snapshot.room?.id === activeRoomId.value) rememberRoom(snapshot.room);
   notifySnapshotUpdate(snapshot);
-   snapshot.topics?.forEach((topic) => {
-     topic.cells?.forEach((row, rowIndex) => row?.forEach((value, columnIndex) => {
-       const localKey = `${topic.id}:${rowIndex}:${columnIndex}`;
-       const localValue = Object.prototype.hasOwnProperty.call(drafts, localKey)
-         ? drafts[localKey]
-         : pendingLocalValues[localKey];
-       if (localValue !== undefined) {
-         if (String(value ?? "") === String(localValue) && !Object.prototype.hasOwnProperty.call(drafts, localKey)) delete pendingLocalValues[localKey];
-         else topic.cells[rowIndex][columnIndex] = localValue;
-       }
-     }));
-   });
+  for (const localKey of new Set([...Object.keys(pendingLocalValues), ...Object.keys(drafts)])) {
+    const parts = localKey.split(":");
+    const column = Number(parts.pop());
+    const row = Number(parts.pop());
+    const topicId = parts.join(":");
+    const topic = snapshot.topics?.find((item) => item.id === topicId);
+    if (!topic || !Array.isArray(topic.cells)) continue;
+    const hasDraft = Object.prototype.hasOwnProperty.call(drafts, localKey);
+    const value = hasDraft ? drafts[localKey] : pendingLocalValues[localKey];
+    const key = `${row}:${column}`;
+    const isPending = Object.prototype.hasOwnProperty.call(pendingLocalValues, localKey);
+    const serverValue = topic.cells[row]?.[column];
+    const serverConfirms = !hasDraft && String(serverValue ?? "") === String(value ?? "") &&
+      (!String(value ?? "").trim() || (topic.cellAuthors?.[key] && topic.cellAuthorIds?.[key] === officeClientId));
+    if (serverConfirms) {
+      if (!failedCellSaves.has(localKey)) delete pendingLocalValues[localKey];
+      continue;
+    }
+    topic.cells[row] ||= [];
+    topic.cells[row][column] = value;
+    // 待确认的内容和作者是一组数据，不能被旧快照拆开覆盖。
+    if (isPending && !serverConfirms) {
+      const localTopic = topics.value.find((item) => item.id === topicId);
+      for (const field of ["cellAuthors", "cellAuthorIds", "cellEditedAt"]) {
+        const localValue = localTopic?.[field]?.[key];
+        if (localValue !== undefined) (topic[field] ||= {})[key] = localValue;
+        else if (topic[field]) delete topic[field][key];
+      }
+    }
+  }
   if (!snapshot.topics?.[0]?.cells?.length) {
     ElMessage.error("房间没有可用表格数据");
     return;
@@ -718,6 +737,8 @@ function connect() {
       if (!message.suppressUnread && !wasNotified && !duplicateUpdate && !isOwnEdit(message.clientId, message.user)) notifyOffice(message, "已完成编辑");
       const topic = topics.value.find((item) => item.id === message.topicId);
       if (!topic) return;
+      const localKey = `${message.topicId}:${message.row}:${message.column}`;
+      if (message.clientId === officeClientId && Object.prototype.hasOwnProperty.call(pendingLocalValues, localKey) && (Object.prototype.hasOwnProperty.call(drafts, localKey) || pendingLocalValues[localKey] !== message.value)) return;
       topic.cells[message.row] ||= [];
       topic.cells[message.row][message.column] = message.value;
       if (!message.suppressUnread && !duplicateUpdate && !isOwnEdit(message.clientId, message.user)) unreadCells.value[updateKey] = true;
@@ -731,8 +752,7 @@ function connect() {
       topic.cellEditedAt ||= {};
       if (message.editedAt) topic.cellEditedAt[`${message.row}:${message.column}`] = message.editedAt;
       else delete topic.cellEditedAt[`${message.row}:${message.column}`];
-      const localKey = `${message.topicId}:${message.row}:${message.column}`;
-      if (message.clientId === officeClientId && !Object.prototype.hasOwnProperty.call(drafts, localKey) && pendingLocalValues[localKey] === message.value) delete pendingLocalValues[localKey];
+      if (message.clientId === officeClientId && !Object.prototype.hasOwnProperty.call(drafts, localKey) && pendingLocalValues[localKey] === message.value && (!String(message.value ?? "").trim() || (message.user && message.editedAt))) delete pendingLocalValues[localKey];
       if (Number.isFinite(message.revision) && lastSnapshotRevision !== null && message.revision > lastSnapshotRevision + 1) loadSnapshotForCurrentRoom();
       else if (Number.isFinite(message.revision)) lastSnapshotRevision = Math.max(lastSnapshotRevision ?? 0, message.revision);
       if (topic.id === activeTopicId.value && editingCell.value !== `${message.topicId}:${message.row}:${message.column}`) selectTopic(topic);
