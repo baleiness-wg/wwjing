@@ -425,6 +425,9 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
 .office-online { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: #777; font-size: 11px; }
 .office-online-count { border: 0; border-radius: 4px; background: #edf5f0; color: #526b60; cursor: pointer; font: inherit; font-size: 12px; padding: 5px 8px; white-space: nowrap; }
 .office-notification-button { border: 1px solid #d5e4d9; border-radius: 4px; background: #fff; color: #526b60; cursor: pointer; font: inherit; font-size: 12px; padding: 5px 8px; white-space: nowrap; }
+.office-image-toggle { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; color: #526b60; cursor: pointer; }
+.office-image-toggle:hover { background: #edf5f0; }
+.office-image-toggle svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .office-presence-list strong { color: #304c3e; }
 .office-presence-list p { color: #788780; font-size: 12px; }
 .office-presence-list ul { max-height: 240px; overflow-y: auto; margin: 8px 0 0; padding: 0; list-style: none; }
@@ -517,6 +520,10 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
 .cell-content::after, .cell-content textarea { grid-area: 1 / 1; box-sizing: border-box; width: 100%; min-width: 0; min-height: 20px; margin: 0; padding: 2px 0; border: 0; font: inherit; line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cell-content::after { content: attr(data-value) ' '; visibility: hidden; }
 .cell-content textarea { resize: none; overflow: hidden; outline: 0; background: transparent; color: #111; }
+.cell-images { display: flex; clear: both; flex-wrap: wrap; gap: 4px; padding: 2px 0 5px; }
+.cell-image-button { flex: 0 0 auto; width: 28px; height: 28px; border: 1px solid #d5ddd7; border-radius: 3px; padding: 0; background: #f7f9f7; cursor: zoom-in; }
+.cell-image-button img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.office-image-preview { display: block; max-width: 100%; max-height: 75vh; margin: auto; object-fit: contain; }
 .workbench-sheet .cell-author.is-other-author { color: #7993a3; }
 .workbench-sheet td input { color: #111; }
 .cell-author small { color: #aaa; font-size: 10px; font-weight: 400; }
