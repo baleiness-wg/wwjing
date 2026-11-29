@@ -106,7 +106,8 @@ function createRoom(roomId = "main", name = "默认房间", password = "", owner
       cellAuthors: {},
       cellAuthorIds: {},
       cellEditedAt: {},
-      messages: []
+      messages: [],
+      images: []
     }],
     clients: new Set()
   };
@@ -122,6 +123,7 @@ function initializeTopic(topic) {
   topic.cellAuthorIds = {};
   topic.cellEditedAt = {};
   topic.messages = [];
+  topic.images = [];
 }
 
 function getRoom(roomId = "main") {
@@ -135,7 +137,7 @@ function getRoom(roomId = "main") {
   room.revision ||= 0;
   room.columnWidths ||= [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
   room.columnWidths ||= [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
-  room.topics.forEach((topic) => { topic.cellAuthors ||= {}; topic.cellEditedAt ||= {}; });
+  room.topics.forEach((topic) => { topic.cellAuthors ||= {}; topic.cellEditedAt ||= {}; topic.images ||= []; });
   return room;
 }
 
@@ -154,6 +156,13 @@ function countOnlineUsers(room) {
 
 function listRooms() {
   return [...rooms.values()].map((room) => ({ id: room.id, name: room.name, online: countOnlineUsers(room), protected: Boolean(room.password) }));
+}
+
+function listRoomsByOwner(ownerId) {
+  if (!ownerId) return [];
+  return [...rooms.values()]
+    .filter((room) => room.ownerId === ownerId)
+    .map((room) => ({ id: room.id, name: room.name, online: countOnlineUsers(room), protected: Boolean(room.password) }));
 }
 
 async function createNamedRoom(name, password, ownerId, ownerName) {
@@ -178,18 +187,24 @@ async function renameClientAuthors(clientId, previousName, nextName, currentRoom
   const updatedRooms = [];
   for (const room of rooms.values()) {
     const matches = [];
+    const images = [];
     for (const topic of room.topics) {
       for (const [key, author] of Object.entries(topic.cellAuthors || {})) {
         const owner = topic.cellAuthorIds?.[key];
         if ((clientId && owner === clientId) || (room === currentRoom && !owner && author === previousName)) matches.push([topic, key]);
       }
+      for (const image of topic.images || []) {
+        if (clientId && image.author === clientId) images.push(image);
+        else if (!clientId && room === currentRoom && image.authorName === previousName) images.push(image);
+      }
     }
-    if (matches.length) {
+    if (matches.length || images.length) {
       await commitRoom(room, () => {
         for (const [topic, key] of matches) {
           topic.cellAuthors[key] = nextName;
           if (clientId) (topic.cellAuthorIds ||= {})[key] = clientId;
         }
+        for (const image of images) image.authorName = nextName;
         room.revision = (room.revision || 0) + 1;
       });
       updatedRooms.push(room);
@@ -215,6 +230,12 @@ async function migrateGuestIdentity(guestId, user, tokenHash) {
         if (owner !== guestId) continue;
         topic.cellAuthorIds[key] = accountId;
         (topic.cellAuthors ||= {})[key] = user.username;
+        changed = true;
+      }
+      for (const image of topic.images || []) {
+        if (image.author !== guestId) continue;
+        image.author = accountId;
+        image.authorName = user.username;
         changed = true;
       }
     }
@@ -272,4 +293,4 @@ function removeClient(roomId, client) {
   // 连接和编辑锁是临时状态，断线时释放，不写入数据库。
 }
 
-module.exports = { getRoom, listRooms, findRoomByName, createNamedRoom, verifyRoom, removeRoom, countOnlineUsers, listOnlineUsers, broadcast, removeClient, initializeTopic, defaultColumnWidths, renameClientAuthors, migrateGuestIdentity, initializeRoomStorage, commitRoom, withRoomOperation };
+module.exports = { getRoom, listRooms, listRoomsByOwner, findRoomByName, createNamedRoom, verifyRoom, removeRoom, countOnlineUsers, listOnlineUsers, broadcast, removeClient, initializeTopic, defaultColumnWidths, renameClientAuthors, migrateGuestIdentity, initializeRoomStorage, commitRoom, withRoomOperation };

@@ -2,7 +2,6 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { changePassword } from "../api/auth";
-import { getRoomImages, saveImages, deleteImage, deleteTopicImages } from "../utils/office-image-store";
 
 const columns = ref([]);
 const topics = ref([]);
@@ -206,116 +205,212 @@ const resizingRow = ref(null);
 const resizeStartY = ref(0);
 const resizeStartHeight = ref(28);
 const activeTopic = computed(() => topics.value.find((topic) => topic.id === activeTopicId.value));
-const temporaryImages = reactive({});
-const shownImageCells = reactive({});
-const imagePreviewUrl = ref("");
-let imageLoadSequence = 0;
-let imageMutations = Promise.resolve();
-let roomImageLoad = Promise.resolve();
-
-function enqueueImageMutation(operation) {
-  const pending = imageMutations.then(operation);
-  imageMutations = pending.catch(() => {});
-  return pending;
-}
-
-function clearTemporaryImages(topicId = null) {
-  imageLoadSequence += 1;
-  for (const [key, images] of Object.entries(temporaryImages)) {
-    if (topicId && !key.startsWith(`${topicId}:`)) continue;
-    for (const image of images) URL.revokeObjectURL(image.url);
-    delete temporaryImages[key];
-    delete shownImageCells[key];
+const imagesByCell = computed(() => {
+  const map = {};
+  for (const topic of topics.value) {
+    for (const image of topic.images || []) {
+      const key = `${topic.id}:${image.row}:${image.column}`;
+      (map[key] ||= []).push(image);
+    }
   }
+  return map;
+});
+const imagePreviewUrl = ref("");
+
+function resetImageState() {
   imagePreviewUrl.value = "";
 }
 
-async function loadRoomImages(roomId) {
-  const sequence = ++imageLoadSequence;
-  try {
-    await imageMutations;
-    const records = await getRoomImages(roomId);
-    if (sequence !== imageLoadSequence || activeRoomId.value !== roomId || officeDisposed) return;
-    for (const record of records) {
-      const key = `${record.topicId}:${record.row}:${record.column}`;
-      (temporaryImages[key] ||= []).push({ ...record, url: URL.createObjectURL(record.blob) });
-    }
-  } catch { if (sequence === imageLoadSequence) ElMessage.error("无法读取本机图片"); }
-}
-
-async function clearStoredTopicImages(topicId) {
-  const roomId = activeRoomId.value;
-  clearTemporaryImages();
-  try {
-    await enqueueImageMutation(() => deleteTopicImages(roomId, topicId));
-    if (roomId === activeRoomId.value && !officeDisposed) roomImageLoad = loadRoomImages(roomId);
-  }
-  catch { ElMessage.error("清除本机图片失败"); }
-}
-
-async function pasteCellImages(event, row, column) {
+function readClipboardImageFiles(event) {
   const files = Array.from(event.clipboardData?.items || [])
     .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
     .map((item) => item.getAsFile()).filter(Boolean);
   if (!files.length) files.push(...Array.from(event.clipboardData?.files || []).filter((file) => file.type.startsWith("image/")));
+  return files;
+}
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error || new Error("读取图片失败"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function buildInlineImageNode(image) {
+  const wrap = document.createElement("span");
+  wrap.className = "cell-inline-image";
+  wrap.contentEditable = "false";
+  wrap.dataset.imageId = image.id;
+  if (image.authorName) {
+    const label = document.createElement("span");
+    label.className = "cell-image-author";
+    if (image.author && image.author !== officeClientId) label.classList.add("is-other-author");
+    label.textContent = image.authorName;
+    wrap.appendChild(label);
+  }
+  const img = document.createElement("img");
+  img.src = image.data;
+  img.alt = "图片";
+  img.draggable = false;
+  wrap.appendChild(img);
+  return wrap;
+}
+
+function placeCaretAtEnd(el) {
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+function insertPlainText(el, text) {
+  const selection = window.getSelection();
+  if (!selection || !selection.rangeCount || !el.contains(selection.anchorNode)) {
+    el.appendChild(document.createTextNode(text));
+    placeCaretAtEnd(el);
+    return;
+  }
+  const range = selection.getRangeAt(0);
+  range.deleteContents();
+  const node = document.createTextNode(text);
+  range.insertNode(node);
+  range.setStartAfter(node);
+  range.collapse(true);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+// 提取单元格文本，忽略内联图片节点。
+function editorText(el) {
+  let text = "";
+  const walk = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) { text += node.nodeValue; return; }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    if (node.classList?.contains("cell-inline-image")) return;
+    if (node.nodeName === "BR") { text += "\n"; return; }
+    const block = node.nodeName === "DIV" || node.nodeName === "P";
+    if (block && text && !text.endsWith("\n")) text += "\n";
+    node.childNodes.forEach(walk);
+    if (block && !text.endsWith("\n")) text += "\n";
+  };
+  el.childNodes.forEach(walk);
+  return text;
+}
+
+function editorSignature(value, images) {
+  return `${value}||${(images || []).map((image) => image.id).join(",")}`;
+}
+
+function renderCellEditor(el, { row, column, value, images }) {
+  el.dataset.cellKey = cellKey(row, column);
+  el.textContent = "";
+  if (value) el.appendChild(document.createTextNode(value));
+  (images || []).forEach((image) => el.appendChild(buildInlineImageNode(image)));
+  el.__editorSig = editorSignature(value, images);
+}
+
+// 单元格富文本编辑：文本与图片在同一行内，光标可移动，退格/删除由浏览器原生处理。
+const vCellEditor = {
+  mounted(el, binding) { renderCellEditor(el, binding.value); },
+  updated(el, binding) {
+    if (document.activeElement === el) return;
+    if (el.__editorSig === editorSignature(binding.value.value, binding.value.images)) return;
+    renderCellEditor(el, binding.value);
+  }
+};
+
+function currentTopicImages() {
+  const topic = activeTopic.value;
+  if (!topic) return null;
+  topic.images ||= [];
+  return topic.images;
+}
+
+async function pasteCellImages(event, row, column) {
+  const files = readClipboardImageFiles(event);
   if (!files.length || !activeRoomId.value || !activeTopicId.value) return;
   event.preventDefault();
+  if (socket.value?.readyState !== WebSocket.OPEN) {
+    ElMessage.error("实时连接已断开，暂时无法发送图片");
+    return;
+  }
   if (cellLocks.value[cellKey(row, column)] && cellLocks.value[cellKey(row, column)] !== currentDisplayName.value) {
     ElMessage.warning("该单元格正在被其他用户编辑");
     return;
   }
-  const key = cellKey(row, column);
-  const roomId = activeRoomId.value;
-  const topicId = activeTopicId.value;
-  const sequence = imageLoadSequence;
-  const pendingLoad = roomImageLoad;
-  const records = files.map((blob) => ({ id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`, roomId, topicId, row, column, blob, author: officeClientId, authorName: currentDisplayName.value }));
+  const images = currentTopicImages();
+  if (!images) return;
   try {
-    await enqueueImageMutation(async () => { await pendingLoad; await saveImages(records); });
-    if (sequence !== imageLoadSequence || roomId !== activeRoomId.value) return;
-    (temporaryImages[key] ||= []).push(...records.map((record) => ({ ...record, url: URL.createObjectURL(record.blob) })));
-    shownImageCells[key] = true;
-    fitColumnWidth(column, false);
-  } catch { ElMessage.error("图片保存失败，请检查浏览器存储空间"); }
-}
-
-async function removeCellImage(key, image) {
-  try {
-    await enqueueImageMutation(() => deleteImage(image.id));
-    URL.revokeObjectURL(image.url);
-    const images = temporaryImages[key];
-    if (images) {
-      temporaryImages[key] = images.filter((item) => item.id !== image.id);
-      if (!temporaryImages[key].length) { delete temporaryImages[key]; delete shownImageCells[key]; }
+    for (const file of files) {
+      if (file.size > 3 * 1024 * 1024) { ElMessage.warning("图片过大，请压缩后再粘贴"); continue; }
+      const data = await fileToDataUrl(file);
+      if (!data || !/^data:image\//i.test(data)) continue;
+      const image = { id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`, row, column, mime: file.type || "", data, author: officeClientId || "", authorName: currentDisplayName.value, at: Date.now() };
+      images.push(image);
+      send({ type: "image:add", topicId: activeTopicId.value, id: image.id, row, column, mime: image.mime, data });
+      const editor = document.querySelector(`.cell-editor[data-cell-key="${cellKey(row, column)}"]`);
+      if (editor && document.activeElement === editor) {
+        const node = buildInlineImageNode(image);
+        editor.appendChild(node);
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.setStartAfter(node);
+        range.collapse(true);
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
     }
-    if (imagePreviewUrl.value === image.url) imagePreviewUrl.value = "";
-    const [, , column] = key.split(":");
-    fitColumnWidth(Number(column), false);
-  } catch { ElMessage.error("图片删除失败，请重试"); }
+    fitColumnWidth(column, false);
+  } catch { ElMessage.error("图片粘贴失败，请重试"); }
 }
 
-function toggleCellImages(row, column) {
-  const key = cellKey(row, column);
-  shownImageCells[key] = !shownImageCells[key];
-  fitColumnWidth(column, false);
+function removeCellImage(topicId, id) {
+  const topic = topics.value.find((item) => item.id === topicId);
+  const index = topic?.images?.findIndex((image) => image.id === id) ?? -1;
+  if (!topic || index < 0) return;
+  topic.images.splice(index, 1);
+  send({ type: "image:remove", topicId, id });
 }
 
-// 把图片当作单元格文本的一部分：删除键到达图片位置时直接删除，无需单独的删除按钮
-function handleCellImageKeydown(event, row, column) {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  const key = cellKey(row, column);
-  const images = temporaryImages[key];
-  if (!images?.length) return;
-  const input = event.target;
-  if (input.selectionStart !== input.selectionEnd) return;
-  const value = input.value || "";
-  if (event.key === "Backspace" && !value && input.selectionStart === 0) {
+function handleCellEditorKeydown(event, row, column) {
+  if (event.isComposing) return;
+  if (event.key === "Enter") {
     event.preventDefault();
-    removeCellImage(key, images[images.length - 1]);
-  } else if (event.key === "Delete" && input.selectionStart === value.length) {
-    event.preventDefault();
-    removeCellImage(key, images[0]);
+    insertPlainText(event.target, "\n");
+    handleCellEditorInput({ target: event.target }, row, column);
   }
+}
+
+async function handleCellEditorPaste(event, row, column) {
+  if (readClipboardImageFiles(event).length) { await pasteCellImages(event, row, column); return; }
+  const text = event.clipboardData?.getData("text/plain");
+  if (text == null) return;
+  event.preventDefault();
+  insertPlainText(event.target, text);
+  handleCellEditorInput({ target: event.target }, row, column);
+}
+
+function handleCellEditorInput(event, row, column) {
+  const editor = event.target;
+  const key = cellKey(row, column);
+  const present = new Set(Array.from(editor.querySelectorAll(".cell-inline-image")).map((node) => node.dataset.imageId));
+  const topicId = activeTopicId.value;
+  for (const image of imagesByCell.value[key] || []) {
+    if (!present.has(image.id)) removeCellImage(topicId, image.id);
+  }
+  updateCell(row - 2, column, editorText(editor));
+}
+
+function handleCellEditorDblClick(event) {
+  const wrap = event.target.closest?.(".cell-inline-image");
+  if (!wrap?.dataset.imageId) return;
+  const image = (activeTopic.value?.images || []).find((item) => item.id === wrap.dataset.imageId);
+  if (image) imagePreviewUrl.value = image.data;
 }
 
 const importedSheet = computed(() => Boolean(activeTopic.value?.imported));
@@ -385,20 +480,20 @@ function fitColumnWidth(index, broadcast = true) {
 // 图片横向排列不换行，按图片与作者标签的实际宽度计算所需列宽。
 function imageWidthForColumn(index, context) {
   let total = 0;
-  for (const [key, images] of Object.entries(temporaryImages)) {
-    if (!shownImageCells[key] || !images?.length) continue;
+  for (const [key, images] of Object.entries(imagesByCell.value)) {
+    if (!images?.length) continue;
     if (Number(key.split(":")[2]) !== index) continue;
     total = Math.max(total, images.reduce((sum, image) => {
       const label = image.authorName ? Math.ceil(context.measureText(image.authorName).width) + 3 : 0;
       return sum + label + 28 + 4;
     }, 0));
   }
-  return total ? Math.ceil(total + 28) : 0;
+  return total ? Math.min(800, Math.ceil(total + 28)) : 0;
 }
 
-// 快照或他人列宽同步后，重新按本机已显示图片撑开列宽，避免图片被挤到第二行。
+// 快照或他人列宽同步后，重新按图片撑开列宽，避免图片被挤到第二行。
 function applyLocalImageWidths() {
-  if (!Object.values(shownImageCells).some(Boolean)) return;
+  if (!Object.keys(imagesByCell.value).length) return;
   const context = document.createElement("canvas").getContext("2d");
   context.font = "12px Arial, Microsoft YaHei, sans-serif";
   sheetColumns.value.forEach((_, index) => {
@@ -604,7 +699,7 @@ function send(message) {
 }
 
 function resetRoomState() {
-  clearTemporaryImages();
+  resetImageState();
   onlineCount.value = null;
   onlineMembers.value = [];
   Object.keys(drafts).forEach((key) => delete drafts[key]);
@@ -967,7 +1062,7 @@ function connect() {
       else if (message.type === "snapshot" && onlineCount.value === null) onlineCount.value = 1;
       onlineMembers.value = Array.isArray(message.members) ? message.members.filter((member) => typeof member?.name === "string" && typeof member?.clientId === "string") : [];
     }
-    if (["cell:updated", "cell:draft", "sheet:initialized", "sheet:replaced", "topic:created", "user:renamed"].includes(message.type)) snapshotSequence += 1;
+    if (["cell:updated", "cell:draft", "sheet:initialized", "sheet:replaced", "topic:created", "user:renamed", "image:added", "image:removed"].includes(message.type)) snapshotSequence += 1;
       if (message.type === "snapshot") {
         window.clearTimeout(snapshotFallbackTimer);
         if (renameInFlight) return;
@@ -1015,8 +1110,22 @@ function connect() {
       if (!topic || editingCell.value === `${message.topicId}:${message.row}:${message.column}`) return;
       topic.cells[message.row] ||= [];
       topic.cells[message.row][message.column] = message.value;
+      } else if (message.type === "image:added") {
+        const topic = topics.value.find((item) => item.id === message.topicId);
+        if (!topic || !message.image) return;
+        topic.images ||= [];
+        if (!topic.images.some((image) => image.id === message.image.id)) topic.images.push(message.image);
+        applyLocalImageWidths();
+      } else if (message.type === "image:removed") {
+        const topic = topics.value.find((item) => item.id === message.topicId);
+        const index = topic?.images?.findIndex((image) => image.id === message.id) ?? -1;
+        if (topic && index >= 0) topic.images.splice(index, 1);
+      } else if (message.type === "image:error") {
+        const topic = topics.value.find((item) => item.id === activeTopicId.value);
+        const index = topic?.images?.findIndex((image) => image.id === message.id) ?? -1;
+        if (topic && index >= 0) topic.images.splice(index, 1);
+        ElMessage.warning(message.message || "图片保存失败");
       } else if (message.type === "sheet:initialized") {
-        clearStoredTopicImages(message.topic.id);
         const topicIndex = topics.value.findIndex((item) => item.id === message.topic.id);
         if (topicIndex >= 0) topics.value[topicIndex] = message.topic;
         if (message.columnWidths) columnWidths.value = message.columnWidths;
@@ -1030,7 +1139,6 @@ function connect() {
         notifySnapshotUpdate({ topics: topics.value, revision: message.revision }, true);
         saveState.value = "已同步";
       } else if (message.type === "sheet:replaced") {
-        clearStoredTopicImages(message.topic.id);
         const topicIndex = topics.value.findIndex((item) => item.id === message.topic.id);
         if (topicIndex >= 0) topics.value[topicIndex] = message.topic;
         if (message.columnWidths) columnWidths.value = message.columnWidths;
@@ -1191,13 +1299,15 @@ function displayCellValue(row, column) {
 }
 
 function handleFocusOut(event) {
-  if (["INPUT", "TEXTAREA"].includes(event.target?.tagName)) {
-    const key = event.target.dataset.officeUnreadKey;
+  const target = event.target;
+  const isEditor = target?.classList?.contains("cell-editor");
+  if (["INPUT", "TEXTAREA"].includes(target?.tagName) || isEditor) {
+    const key = target.dataset.officeUnreadKey;
     if (key && key === editingCell.value) flushEditingCell();
-    if (event.target.closest(".sheet-title-cell, .sheet-header")) flushFixedCellWrites();
+    if (target.closest(".sheet-title-cell, .sheet-header")) flushFixedCellWrites();
     if (key) {
       delete unreadCells.value[key];
-      delete event.target.dataset.officeUnreadKey;
+      delete target.dataset.officeUnreadKey;
       syncCellLockBadges();
     }
   }
@@ -1228,33 +1338,26 @@ function handleCellClick(event) {
 }
 
 function handleOfficePointerDown(event) {
-  if (event.target?.closest?.(".cell-image-button, .cell-image-remove, .cell-image-toggle")) return;
   if (event.isPrimary === false || (event.button !== undefined && event.button !== 0)) return;
   const position = getOfficeCellPosition(event.target);
-  if (position) {
-    markOfficeCellRead(position);
-    const resizeHandle = event.target.closest?.(".row-resize-handle");
-    if (editingCell.value && editingCell.value !== position.key && !resizeHandle) {
-      const previousInput = document.activeElement;
-      if (previousInput?.dataset?.officeUnreadKey === editingCell.value) {
-        // 先触发原输入框的 blur，以便输入法结束组合并更新最终草稿。
-        previousInput.blur?.();
-      }
-      if (editingCell.value && editingCell.value !== position.key) flushEditingCell();
-    }
-    if (!resizeHandle) {
-      const input = position.cell.querySelector("textarea, input");
-      if (event.target !== input) {
-        // 防止浏览器在指针按下的默认行为中再次移走程序设置的输入焦点。
-        event.preventDefault?.();
-        input?.focus();
-      } else if (document.activeElement !== input) {
-        input?.focus();
-      }
-    }
-  } else if (editingCell.value && event.target !== document.activeElement) {
-    flushEditingCell();
+  if (!position) {
+    if (editingCell.value && event.target !== document.activeElement) flushEditingCell();
+    return;
   }
+  markOfficeCellRead(position);
+  const resizeHandle = event.target.closest?.(".row-resize-handle");
+  if (resizeHandle) return;
+  const editor = position.cell.querySelector(".cell-editor");
+  if (!editor) return;
+  // 点击编辑区内部时交给浏览器原生定位光标，图片与文字都可以移动光标。
+  if (editor.contains(event.target)) return;
+  const previousInput = document.activeElement;
+  if (editingCell.value && editingCell.value !== position.key && previousInput?.dataset?.officeUnreadKey === editingCell.value) {
+    // 先触发原编辑区 blur，以便输入法结束组合并更新最终草稿。
+    previousInput.blur?.();
+  }
+  editor.focus();
+  placeCaretAtEnd(editor);
 }
 
 function handleOfficeWindowBlur() {
@@ -1276,7 +1379,8 @@ function beginCreateRoom() {
 
 function handleFocusIn(event) {
   const input = event.target;
-  if (!["INPUT", "TEXTAREA"].includes(input.tagName) || !activeTopic.value) return;
+  const isEditor = input.classList?.contains("cell-editor");
+  if ((!["INPUT", "TEXTAREA"].includes(input.tagName) && !isEditor) || !activeTopic.value) return;
   const row = input.closest("tbody tr");
   const cell = input.closest("td");
   if (!row || !cell) return;
@@ -1487,6 +1591,7 @@ async function loadRooms() {
     rooms.value.push({ id: activeRoomId.value, name: "未命名房间", protected: true, unresolved: true });
   }
   if (rooms.value.length) reconcileSavedRooms();
+  syncAccountRooms();
   const savedRoomId = localStorage.getItem("office_active_room");
   const savedRoom = rooms.value.find((room) => room.id === savedRoomId);
   if (savedRoomId && !localStorage.getItem(`office_room_password:${savedRoomId}`)) {
@@ -1593,6 +1698,24 @@ function rememberRoom(room) {
   saveRooms();
 }
 
+// 登录账号从服务端拉取自己创建的房间，实现跨设备可见；游客仍只保留本机房间。
+async function syncAccountRooms() {
+  if (!officeAccount.value || !officeIdentityReady.value) return;
+  try {
+    const response = await fetch("/api/office/rooms/mine", { cache: "no-store", headers: officeIdentityHeaders() });
+    if (!response.ok) return;
+    const result = await response.json().catch(() => null);
+    if (!Array.isArray(result?.rooms)) return;
+    const merged = [...rooms.value];
+    for (const room of result.rooms) {
+      if (typeof room?.id !== "string" || typeof room?.name !== "string") continue;
+      if (merged.some((item) => item.id === room.id || item.name === room.name)) continue;
+      merged.push({ id: room.id, name: room.name, protected: Boolean(room.protected) });
+    }
+    if (merged.length !== rooms.value.length) { rooms.value = merged; saveRooms(); }
+  } catch { /* 网络异常时仅保留本地房间 */ }
+}
+
 function openRoomSearch() {
   if (!officeIdentityReady.value) return;
   roomEntrySequence += 1;
@@ -1697,7 +1820,6 @@ function activateRoom(roomId, password, snapshot = null) {
   localStorage.setItem(`office_room_password:${roomId}`, password);
   snapshotSequence += 1;
   resetRoomState();
-  roomImageLoad = loadRoomImages(roomId);
   socket.value?.close();
   socket.value = null;
   if (snapshot) applySnapshot(snapshot);
@@ -1862,6 +1984,7 @@ async function submitOfficeLogin() {
     officeLoginVisible.value = false;
     officeLoginForm.password = "";
     if (activeRoomId.value) activateRoom(activeRoomId.value, roomPassword.value);
+    syncAccountRooms();
     showOfficeMessage("", "登录成功");
   } catch { ElMessage.error("登录失败，请检查网络后重试"); }
   finally { officeIdentityTransition = false; officeLoginLoading.value = false; }
@@ -1956,7 +2079,7 @@ onMounted(() => {
   document.addEventListener("pointerdown", handleOfficePointerDown, true);
 });
 onUnmounted(() => {
-  clearTemporaryImages();
+  resetImageState();
   officeDisposed = true;
   window.clearTimeout(officeMessageTimer);
   window.clearTimeout(desktopOfficeMessageTimer);
@@ -2002,7 +2125,7 @@ onUnmounted(() => {
        <div v-if="!officeIdentityReady" class="office-empty-room"><h2>游客身份</h2><p>{{ officeIdentityError || '正在验证游客身份…' }}</p><button v-if="officeIdentityError" type="button" @click="initializeOfficeIdentity">重试</button></div><div v-else-if="!activeRoomId" class="office-empty-room"><h2>加入或创建房间</h2><p>搜索房间名称并输入密码，或创建新房间。</p><div class="office-empty-actions"><button type="button" :disabled="roomActionLoading" @click="openRoomSearch">搜索房间</button><button type="button" :disabled="roomActionLoading" @click="beginCreateRoom">＋ 创建房间</button></div></div><div v-else class="sheet-panel" :class="{ 'is-imported-sheet': importedSheet }">
          <div class="sheet-toolbar"><div class="sheet-tab"><span class="sheet-tab-icon">▦</span> 工作表</div><div class="sheet-actions"><button type="button" class="sheet-clear-button" @click="clearCurrentSheet">初始化</button><button type="button" @click="importFileInput?.click()">导入 Excel</button><input ref="importFileInput" class="office-hidden-file-input" type="file" accept=".xlsx,.xlsm" @change="importExcel"></div><span class="sheet-save-state">{{ saveState }}</span><div class="sheet-toolbar-right"><button type="button" class="office-notification-button" @click="configureOfficeNotifications">{{ notificationButtonText }}</button><el-popover placement="bottom-end" trigger="click" :width="280"><template #reference><button type="button" class="office-online-count" aria-label="查看当前房间在线人员">在线{{ onlineCount === null ? '—' : onlineCount }}人</button></template><div class="office-presence-list"><strong>当前房间在线人员</strong><p v-if="onlineCount === null">连接中，在线状态暂不可用</p><p v-else-if="!displayedOnlineMembers.length">暂无在线人员详情</p><ul v-else><li v-for="(member, index) in displayedOnlineMembers" :key="member.clientId || index"><span>{{ member.label }}</span><small>{{ member.deviceLabel }}</small></li></ul></div></el-popover></div></div>
         <div class="formula-bar"><span class="name-box">{{ selectedCell }}</span><span class="formula-symbol">fx</span><input value="点击单元格编辑内容" readonly aria-label="公式栏提示"></div>
-        <div class="sheet-scroll"><table class="workbench-sheet" :style="{ width: `${sheetWidth}px` }"><colgroup><col class="col-row-number"><col v-for="(_, index) in sheetColumns" :key="index" :style="{ width: `${columnWidths[index]}px` }"></colgroup><thead><tr class="column-letters" :style="{ height: `${rowHeights.letters || 26}px` }"><th class="row-number"></th><th v-for="(_, index) in sheetColumns" :key="index">{{ String.fromCharCode(65 + index) }}<span class="column-resize-handle" @mousedown="beginResize(index, $event)"></span><span class="row-resize-handle" @mousedown="beginRowResize(0, $event)"></span></th></tr><tr class="sheet-title-row" :style="{ height: `${rowHeights.title || 30}px` }"><th class="row-number">1</th><th :colspan="sheetColumns.length" class="sheet-title-cell"><template v-if="fixedCellAuthor(0, 0)"><span class="cell-author">{{ fixedCellAuthor(0, 0) }}</span><span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.['0:0']) }}：</span></template><input :value="title" aria-label="表格标题" @input="updateTitle($event.target.value)"><span class="row-resize-handle" @mousedown="beginRowResize(1, $event)"></span></th></tr><tr class="sheet-header" :style="{ height: `${rowHeights.header || 28}px` }"><th class="row-number">2</th><th v-for="(_, index) in sheetColumns" :key="index"><template v-if="index < 7 && fixedCellAuthor(1, index)"><span class="cell-author">{{ fixedCellAuthor(1, index) }}</span><span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.[`1:${index}`]) }}：</span></template><input v-if="index < 7" :value="columns[index]" :aria-label="`第 ${index + 1} 列标题`" @input="updateHeader(index, $event.target.value)"></th></tr></thead><tbody><tr v-for="(row, rowIndex) in rows" :key="rowIndex" :style="{ height: `${rowHeights[rowIndex + 2] || 28}px` }"><td class="row-number">{{ rowIndex + 3 }}</td><td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`, 'has-cell-images': temporaryImages[cellKey(rowIndex + 2, cellIndex)]?.length }" @click="selectedCell = `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`"><template v-if="cellAuthor(rowIndex, cellIndex)"><span class="cell-author">{{ cellAuthor(rowIndex, cellIndex) }}</span><span class="cell-edited-at">{{ formatEditedAt(cellEditedAt(rowIndex, cellIndex)) }}：</span></template><div class="cell-content" :data-value="displayCellValue(rowIndex + 2, cellIndex)"><textarea rows="1" :value="displayCellValue(rowIndex + 2, cellIndex)" :aria-label="`${sheetColumns[cellIndex]} 第 ${rowIndex + 3} 行`" @paste="pasteCellImages($event, rowIndex + 2, cellIndex)" @keydown="handleCellImageKeydown($event, rowIndex + 2, cellIndex)" @input="updateCell(rowIndex, cellIndex, $event.target.value)"></textarea></div><button v-if="temporaryImages[cellKey(rowIndex + 2, cellIndex)]?.length" type="button" class="cell-image-toggle" :aria-label="shownImageCells[cellKey(rowIndex + 2, cellIndex)] ? '隐藏此单元格图片' : '显示此单元格图片'" :title="shownImageCells[cellKey(rowIndex + 2, cellIndex)] ? '隐藏图片' : '显示图片'" @click.stop="toggleCellImages(rowIndex + 2, cellIndex)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="3"/><path v-if="!shownImageCells[cellKey(rowIndex + 2, cellIndex)]" d="M4 4l16 16"/></svg></button><div v-if="shownImageCells[cellKey(rowIndex + 2, cellIndex)] && temporaryImages[cellKey(rowIndex + 2, cellIndex)]?.length" class="cell-images"><div v-for="image in temporaryImages[cellKey(rowIndex + 2, cellIndex)]" :key="image.id" class="cell-image-item"><span v-if="image.authorName" class="cell-image-author" :class="{ 'is-other-author': !isOwnEdit(image.author, image.authorName) }">{{ image.authorName }}</span><button type="button" class="cell-image-button" aria-label="放大查看图片" @click.stop="imagePreviewUrl = image.url"><img :src="image.url" alt="粘贴的图片"></button><button type="button" class="cell-image-remove" aria-label="删除图片" title="删除图片" @click.stop="removeCellImage(cellKey(rowIndex + 2, cellIndex), image)">×</button></div></div><span class="row-resize-handle" @mousedown="beginRowResize(rowIndex + 2, $event)"></span></td></tr></tbody></table></div>
+        <div class="sheet-scroll"><table class="workbench-sheet" :style="{ width: `${sheetWidth}px` }"><colgroup><col class="col-row-number"><col v-for="(_, index) in sheetColumns" :key="index" :style="{ width: `${columnWidths[index]}px` }"></colgroup><thead><tr class="column-letters" :style="{ height: `${rowHeights.letters || 26}px` }"><th class="row-number"></th><th v-for="(_, index) in sheetColumns" :key="index">{{ String.fromCharCode(65 + index) }}<span class="column-resize-handle" @mousedown="beginResize(index, $event)"></span><span class="row-resize-handle" @mousedown="beginRowResize(0, $event)"></span></th></tr><tr class="sheet-title-row" :style="{ height: `${rowHeights.title || 30}px` }"><th class="row-number">1</th><th :colspan="sheetColumns.length" class="sheet-title-cell"><template v-if="fixedCellAuthor(0, 0)"><span class="cell-author">{{ fixedCellAuthor(0, 0) }}</span><span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.['0:0']) }}：</span></template><input :value="title" aria-label="表格标题" @input="updateTitle($event.target.value)"><span class="row-resize-handle" @mousedown="beginRowResize(1, $event)"></span></th></tr><tr class="sheet-header" :style="{ height: `${rowHeights.header || 28}px` }"><th class="row-number">2</th><th v-for="(_, index) in sheetColumns" :key="index"><template v-if="index < 7 && fixedCellAuthor(1, index)"><span class="cell-author">{{ fixedCellAuthor(1, index) }}</span><span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.[`1:${index}`]) }}：</span></template><input v-if="index < 7" :value="columns[index]" :aria-label="`第 ${index + 1} 列标题`" @input="updateHeader(index, $event.target.value)"></th></tr></thead><tbody><tr v-for="(row, rowIndex) in rows" :key="rowIndex" :style="{ height: `${rowHeights[rowIndex + 2] || 28}px` }"><td class="row-number">{{ rowIndex + 3 }}</td><td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}` }" @click="selectedCell = `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`"><template v-if="cellAuthor(rowIndex, cellIndex)"><span class="cell-author">{{ cellAuthor(rowIndex, cellIndex) }}</span><span class="cell-edited-at">{{ formatEditedAt(cellEditedAt(rowIndex, cellIndex)) }}：</span></template><div class="cell-content"><div class="cell-editor" contenteditable="true" role="textbox" :aria-label="`${sheetColumns[cellIndex]} 第 ${rowIndex + 3} 行`" v-cell-editor="{ row: rowIndex + 2, column: cellIndex, value: displayCellValue(rowIndex + 2, cellIndex), images: imagesByCell[cellKey(rowIndex + 2, cellIndex)] }" @paste="handleCellEditorPaste($event, rowIndex + 2, cellIndex)" @keydown="handleCellEditorKeydown($event, rowIndex + 2, cellIndex)" @input="handleCellEditorInput($event, rowIndex + 2, cellIndex)" @dblclick="handleCellEditorDblClick"></div></div><span class="row-resize-handle" @mousedown="beginRowResize(rowIndex + 2, $event)"></span></td></tr></tbody></table></div>
         <footer class="sheet-status"><span>{{ statusText }}</span><span>◉ {{ user.name }}</span></footer>
         <div class="office-sheet-tabs"><button v-for="topic in topics" :key="topic.id" type="button" :class="{ 'is-active': topic.id === activeTopicId }" @click="selectTopic(topic)">▦ {{ topic.name }}</button><button type="button" class="add-sheet" title="新建话题" @click="addTopic">＋</button></div>
       </div>
