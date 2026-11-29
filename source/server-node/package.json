@@ -5,6 +5,7 @@
     "dev": "node --watch server.js",
     "start": "node server.js",
     "db:migrate": "node src/db/migrate.js",
+    "migrate:office-images": "node scripts/migrate-office-images.js",
     "test": "node --test"
   },
   "dependencies": {

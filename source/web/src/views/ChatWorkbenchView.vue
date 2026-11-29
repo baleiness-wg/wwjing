@@ -215,10 +215,57 @@ const imagesByCell = computed(() => {
   }
   return map;
 });
+const imageUrls = reactive({});
+const imageLoading = new Set();
+const imageQueue = [];
+let activeImageLoads = 0;
+const MAX_IMAGE_LOADS = 4;
 const imagePreviewUrl = ref("");
+const transparentImage = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
 
 function resetImageState() {
   imagePreviewUrl.value = "";
+  imageQueue.length = 0;
+  for (const url of Object.values(imageUrls)) URL.revokeObjectURL(url);
+  Object.keys(imageUrls).forEach((key) => delete imageUrls[key]);
+  imageLoading.clear();
+}
+
+async function loadImageSource({ image, roomId }) {
+  try {
+    const response = await fetch(`/api/office/image/${encodeURIComponent(image.id)}`, {
+      cache: "force-cache",
+      headers: roomHeaders(roomId, roomPassword.value)
+    });
+    if (!response.ok) return;
+    const blob = await response.blob();
+    if (roomId !== activeRoomId.value || imageUrls[image.id]) return;
+    const url = URL.createObjectURL(blob);
+    imageUrls[image.id] = url;
+    document.querySelectorAll(`img[data-image-id="${image.id}"]`).forEach((element) => { element.src = url; });
+  } catch { /* 图片加载失败时保留占位图 */ }
+}
+
+function pumpImageQueue() {
+  while (activeImageLoads < MAX_IMAGE_LOADS && imageQueue.length) {
+    const job = imageQueue.shift();
+    activeImageLoads += 1;
+    loadImageSource(job).finally(() => {
+      activeImageLoads -= 1;
+      imageLoading.delete(job.image.id);
+      pumpImageQueue();
+    });
+  }
+}
+
+// 快照只包含图片元数据，渲染到单元格时按需加载，并限制并发避免拖慢首屏。
+function ensureImageLoaded(image) {
+  if (!image?.id || image.data || imageUrls[image.id] || imageLoading.has(image.id)) return;
+  const roomId = activeRoomId.value;
+  if (!roomId) return;
+  imageLoading.add(image.id);
+  imageQueue.push({ image, roomId });
+  pumpImageQueue();
 }
 
 function readClipboardImageFiles(event) {
@@ -229,13 +276,20 @@ function readClipboardImageFiles(event) {
   return files;
 }
 
-function fileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(reader.error || new Error("读取图片失败"));
-    reader.readAsDataURL(file);
-  });
+// 大图先等比缩小再转 JPEG Blob，降低上传体积。
+async function prepareImageBlob(file) {
+  if (file.size <= 400 * 1024) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const max = 1400;
+    const scale = Math.min(1, max / Math.max(bitmap.width || 1, bitmap.height || 1));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round((bitmap.width || 1) * scale));
+    canvas.height = Math.max(1, Math.round((bitmap.height || 1) * scale));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    return await new Promise((resolve) => canvas.toBlob((blob) => resolve(blob || file), "image/jpeg", 0.82));
+  } catch { return file; }
 }
 
 function buildInlineImageNode(image) {
@@ -251,10 +305,12 @@ function buildInlineImageNode(image) {
     wrap.appendChild(label);
   }
   const img = document.createElement("img");
-  img.src = image.data;
+  img.src = image.data || imageUrls[image.id] || transparentImage;
+  img.dataset.imageId = image.id;
   img.alt = "图片";
   img.draggable = false;
   wrap.appendChild(img);
+  ensureImageLoaded(image);
   return wrap;
 }
 
@@ -331,28 +387,44 @@ function currentTopicImages() {
   return topic.images;
 }
 
+function imageExtension(mime) {
+  return { "image/png": "png", "image/webp": "webp", "image/gif": "gif" }[String(mime || "").toLowerCase()] || "jpg";
+}
+
 async function pasteCellImages(event, row, column) {
   const files = readClipboardImageFiles(event);
   if (!files.length || !activeRoomId.value || !activeTopicId.value) return;
   event.preventDefault();
-  if (socket.value?.readyState !== WebSocket.OPEN) {
-    ElMessage.error("实时连接已断开，暂时无法发送图片");
-    return;
-  }
   if (cellLocks.value[cellKey(row, column)] && cellLocks.value[cellKey(row, column)] !== currentDisplayName.value) {
     ElMessage.warning("该单元格正在被其他用户编辑");
     return;
   }
-  const images = currentTopicImages();
-  if (!images) return;
+  if (!currentTopicImages()) return;
+  const roomId = activeRoomId.value;
+  const topicId = activeTopicId.value;
   try {
     for (const file of files) {
-      if (file.size > 3 * 1024 * 1024) { ElMessage.warning("图片过大，请压缩后再粘贴"); continue; }
-      const data = await fileToDataUrl(file);
-      if (!data || !/^data:image\//i.test(data)) continue;
-      const image = { id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`, row, column, mime: file.type || "", data, author: officeClientId || "", authorName: currentDisplayName.value, at: Date.now() };
-      images.push(image);
-      send({ type: "image:add", topicId: activeTopicId.value, id: image.id, row, column, mime: image.mime, data });
+      const blob = await prepareImageBlob(file);
+      if (!blob || !String(blob.type || "").startsWith("image/")) { ElMessage.warning("仅支持图片文件"); continue; }
+      if (blob.size > 10 * 1024 * 1024) { ElMessage.warning("图片过大，请压缩后再粘贴"); continue; }
+      const form = new FormData();
+      form.append("topicId", topicId);
+      form.append("row", String(row));
+      form.append("column", String(column));
+      form.append("file", blob, `image.${imageExtension(blob.type)}`);
+      const response = await fetch("/api/office/image", {
+        method: "POST",
+        headers: { ...roomHeaders(roomId, roomPassword.value), "X-Office-Display-Name": officeHeaderName() },
+        body: form
+      }).catch(() => null);
+      if (!response) { ElMessage.error("图片上传失败，请检查网络"); continue; }
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.image) { ElMessage.error(result?.message || "图片上传失败"); continue; }
+      if (roomId !== activeRoomId.value) return;
+      const image = result.image;
+      imageUrls[image.id] = URL.createObjectURL(blob);
+      const list = currentTopicImages();
+      if (list && !list.some((item) => item.id === image.id)) list.push(image);
       const editor = document.querySelector(`.cell-editor[data-cell-key="${cellKey(row, column)}"]`);
       if (editor && document.activeElement === editor) {
         const node = buildInlineImageNode(image);
@@ -410,14 +482,17 @@ function handleCellEditorDblClick(event) {
   const wrap = event.target.closest?.(".cell-inline-image");
   if (!wrap?.dataset.imageId) return;
   const image = (activeTopic.value?.images || []).find((item) => item.id === wrap.dataset.imageId);
-  if (image) imagePreviewUrl.value = image.data;
+  if (image) imagePreviewUrl.value = image.data || imageUrls[image.id] || "";
 }
 
 const importedSheet = computed(() => Boolean(activeTopic.value?.imported));
-const activeRoomName = computed(() => rooms.value.find((room) => room.id === activeRoomId.value)?.name || "未进入房间");
+const activeRoomName = computed(() => {
+  const roomId = pendingRoomId.value || activeRoomId.value;
+  return rooms.value.find((room) => room.id === roomId)?.name || "未进入房间";
+});
 const title = computed(() => activeTopic.value?.cells[0]?.[0] || "Book1");
 const dataRows = computed(() => activeTopic.value?.cells?.slice(2) || []);
-const visibleRowCount = ref(25);
+const visibleRowCount = ref(15);
 const rows = computed(() => {
   const data = dataRows.value.slice(0, visibleRowCount.value);
   return [...data, ...Array.from({ length: Math.max(0, visibleRowCount.value - data.length) }, () => [])];
@@ -506,10 +581,22 @@ function fitAllColumnWidths(broadcast = false) {
   sheetColumns.value.forEach((_, index) => fitColumnWidth(index, broadcast));
 }
 
-let fitColumnsTimer;
+let fitColumnsTimer = null;
+function cancelFitColumns() {
+  if (fitColumnsTimer === null) return;
+  if (fitColumnsTimer.idle && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(fitColumnsTimer.handle);
+  else window.clearTimeout(fitColumnsTimer.handle);
+  fitColumnsTimer = null;
+}
 function scheduleFitAllColumnWidths(broadcast = false) {
-  window.clearTimeout(fitColumnsTimer);
-  fitColumnsTimer = window.setTimeout(() => { fitColumnsTimer = null; fitAllColumnWidths(broadcast); }, 100);
+  cancelFitColumns();
+  const run = () => { fitColumnsTimer = null; fitAllColumnWidths(broadcast); };
+  // 空闲时测量列宽，避免首屏同步测量大量单元格。
+  if (typeof window.requestIdleCallback === "function") {
+    fitColumnsTimer = { idle: true, handle: window.requestIdleCallback(run, { timeout: 500 }) };
+  } else {
+    fitColumnsTimer = { idle: false, handle: window.setTimeout(run, 100) };
+  }
 }
 
 function beginRowResize(rowIndex, event) {
@@ -538,14 +625,18 @@ function handleSheetScroll(event) {
   if (element.scrollTop + element.clientHeight >= element.scrollHeight - 240) visibleRowCount.value += 25;
 }
 
-function fillVisibleSheet() {
-  nextTick(() => {
+function fillVisibleSheet(attempt = 0) {
+  if (attempt > 2) return;
+  const run = () => nextTick(() => {
     const element = document.querySelector(".sheet-scroll");
-    if (element && element.clientHeight > 0 && element.scrollHeight <= element.clientHeight + 240) {
-      visibleRowCount.value += 25;
-      fillVisibleSheet();
-    }
+    if (!element || element.clientHeight <= 0 || element.scrollHeight > element.clientHeight + 240) return;
+    visibleRowCount.value += 15;
+    if (attempt < 2) fillVisibleSheet(attempt + 1);
   });
+  // 首屏先渲染 15 行，剩余补齐放到浏览器空闲时，避免阻塞首次绘制。
+  if (attempt === 0) run();
+  else if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 300 });
+  else window.setTimeout(run, 60);
 }
 
 function handleOfficeScroll(event) {
@@ -579,9 +670,10 @@ function cellInlineStyle(row, column) {
 }
 
 function applyImportedCellStyles() {
-  nextTick(() => {
-    const topic = activeTopic.value;
-    if (!topic?.cellStyles) return;
+  const topic = activeTopic.value;
+  if (!topic?.cellStyles) return;
+  const run = () => nextTick(() => {
+    if (activeTopic.value !== topic) return;
     document.querySelectorAll(".workbench-sheet tr").forEach((rowElement, rowIndex) => {
       rowElement.querySelectorAll("th, td").forEach((cellElement, columnIndex) => {
         const style = topic.cellStyles[`${rowIndex - 1}:${columnIndex - 1}`];
@@ -590,6 +682,8 @@ function applyImportedCellStyles() {
       });
     });
   });
+  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 500 });
+  else window.setTimeout(run, 100);
 }
 
 function syncCellLockBadges() {
@@ -684,6 +778,7 @@ watch(visibleRowCount, syncCellLockBadges);
 let snapshotTimer;
 let snapshotSequence = 0;
 let lastSnapshotRevision = null;
+let appliedTopicsRevision = null;
 let reconnectTimer;
 let reconnectDelay = 1000;
 let roomConnectionSequence = 0;
@@ -691,6 +786,8 @@ let roomEntrySequence = 0;
 const cancelledRoomEntries = new Set();
 let snapshotInFlight = null;
 let snapshotFallbackTimer;
+let roomEntryFallbackTimer = null;
+let previousRoomRef = null;
 let roomSnapshotReady = false;
 let renameInFlight = false;
 
@@ -715,7 +812,7 @@ function resetRoomState() {
   topics.value = [];
   activeTopicId.value = "";
   columns.value = [];
-  visibleRowCount.value = 25;
+  visibleRowCount.value = 15;
 }
 
 function isOwnAuthor(author) {
@@ -936,6 +1033,10 @@ async function loadSnapshotForCurrentRoom() {
       cache: "no-store",
       headers: roomHeaders(roomId, roomPassword.value)
     }).catch(() => null);
+    if (response?.status === 403 && !roomSnapshotReady && roomId === activeRoomId.value) {
+      resolveRoomConnectionFailure(roomId, connectionSequence);
+      return;
+    }
     if (!response?.ok || sequence !== snapshotSequence || roomId !== activeRoomId.value || connectionSequence !== roomConnectionSequence) return;
     const snapshot = await response.json().catch(() => null);
     if (!snapshot || sequence !== snapshotSequence || roomId !== activeRoomId.value || connectionSequence !== roomConnectionSequence || (!snapshotWasReady && roomSnapshotReady)) return;
@@ -996,8 +1097,13 @@ function applySnapshot(snapshot) {
   roomSnapshotReady = true;
   user.value = { ...snapshot.user, name: currentDisplayName.value };
   if (snapshot.type === "snapshot" && socket.value?.readyState === WebSocket.OPEN) connectionText.value = "实时";
-  const topicsChanged = JSON.stringify(topics.value) !== JSON.stringify(snapshot.topics);
-  if (topicsChanged) topics.value = snapshot.topics;
+  const revision = Number.isFinite(snapshot.revision) ? snapshot.revision : null;
+  // 用 revision 判断是否需要替换工作表，避免对大体积单元格和图片数据做 JSON 字符串比较。
+  const topicsChanged = initialSnapshot || revision === null || revision !== appliedTopicsRevision;
+  if (topicsChanged) {
+    topics.value = snapshot.topics;
+    appliedTopicsRevision = revision;
+  }
   const locks = snapshot.locks || {};
   if (JSON.stringify(cellLocks.value) !== JSON.stringify(locks)) cellLocks.value = locks;
   if (editingCell.value) cellLocks.value[editingCell.value] = currentDisplayName.value;
@@ -1006,7 +1112,12 @@ function applySnapshot(snapshot) {
   const selectedTopic = topics.value.find((topic) => topic.id === activeTopicId.value) || topics.value[0];
   if (topicsChanged && selectedTopic) selectTopic(selectedTopic);
   if (initialSnapshot && selectedTopic && !selectedTopic.imported) scheduleFitAllColumnWidths(false);
-  if (initialSnapshot) fillVisibleSheet();
+  if (initialSnapshot) {
+    if (roomEntryFallbackTimer) { window.clearTimeout(roomEntryFallbackTimer); roomEntryFallbackTimer = null; }
+    previousRoomRef = null;
+    perfMark("snapshot");
+    fillVisibleSheet();
+  }
 }
 
 function connect() {
@@ -1680,6 +1791,13 @@ async function resolveRoomConnectionFailure(roomId, sequence) {
     return;
   }
   localStorage.removeItem(`office_room_password:${roomId}`);
+  const previous = previousRoomRef;
+  previousRoomRef = null;
+  if (previous?.id && previous.id !== roomId) {
+    ElMessage.error("房间密码错误，已返回原房间");
+    activateRoom(previous.id, previous.password);
+    return;
+  }
   pendingRoomId.value = roomId;
   pendingRoom.value = room;
   roomPasswordInput.value = "";
@@ -1799,6 +1917,10 @@ async function deleteRoom(room) {
   showOfficeMessage("", "房间已删除");
 }
 
+function perfMark(name) {
+  if (typeof performance !== "undefined" && performance.mark) performance.mark(`office:${name}`);
+}
+
 function activateRoom(roomId, password, snapshot = null) {
   flushEditingCell();
   flushFixedCellWrites();
@@ -1807,14 +1929,17 @@ function activateRoom(roomId, password, snapshot = null) {
   renameInFlight = false;
   window.clearTimeout(reconnectTimer);
   window.clearTimeout(snapshotFallbackTimer);
+  if (roomEntryFallbackTimer) { window.clearTimeout(roomEntryFallbackTimer); roomEntryFallbackTimer = null; }
   if (fitColumnsTimer) fitAllColumnWidths(true);
-  window.clearTimeout(fitColumnsTimer);
-  fitColumnsTimer = null;
+  cancelFitColumns();
   lastSnapshotRevision = null;
+  appliedTopicsRevision = null;
   notifiedEdits.clear();
   roomSnapshotReady = false;
   connectionText.value = "连接中";
   activeRoomId.value = roomId;
+  pendingRoomId.value = "";
+  pendingRoom.value = null;
   roomPassword.value = password;
   localStorage.setItem("office_active_room", roomId);
   localStorage.setItem(`office_room_password:${roomId}`, password);
@@ -1822,77 +1947,44 @@ function activateRoom(roomId, password, snapshot = null) {
   resetRoomState();
   socket.value?.close();
   socket.value = null;
-  if (snapshot) applySnapshot(snapshot);
-  connect();
-  if (!snapshot) {
-    // 并行恢复快照和实时连接，先到的数据立即显示。
-    loadSnapshotForCurrentRoom();
+  perfMark("enter");
+  if (snapshot) {
+    applySnapshot(snapshot);
+  } else {
+    // WS 快照优先；2 秒内未收到再用 HTTP 快照兜底。
+    roomEntryFallbackTimer = window.setTimeout(() => {
+      roomEntryFallbackTimer = null;
+      if (!roomSnapshotReady && activeRoomId.value === roomId) loadSnapshotForCurrentRoom();
+    }, 2000);
   }
+  connect();
+}
+
+function startRoomSwitch(roomId, password) {
+  previousRoomRef = activeRoomId.value && activeRoomId.value !== roomId
+    ? { id: activeRoomId.value, password: roomPassword.value }
+    : null;
+  rememberRoom(pendingRoom.value?.id === roomId ? pendingRoom.value : rooms.value.find((room) => room.id === roomId));
+  roomDialogVisible.value = false;
+  activateRoom(roomId, password);
 }
 
 async function enterRoom(room) {
-  if (!room.id || roomActionLoading.value) return;
+  if (!room?.id) return;
+  if (room.id === activeRoomId.value && !pendingRoomId.value) return;
   cancelledRoomEntries.delete(room.id);
-  const sequence = ++roomEntrySequence;
+  roomEntrySequence += 1;
+  // 立即标记为选中/进入中，不等待网络；可随时改点其他房间。
   pendingRoomId.value = room.id;
   pendingRoom.value = room;
   const password = localStorage.getItem(`office_room_password:${room.id}`) || "";
   if (password || !room.protected) {
-    await verifyAndEnterRoom(room.id, password, sequence);
+    startRoomSwitch(room.id, password);
     return;
   }
   roomPasswordInput.value = "";
   roomDialogMode.value = "enter";
   roomDialogVisible.value = true;
-}
-
-async function verifyAndEnterRoom(roomId, password, sequence) {
-  if (roomActionLoading.value) return;
-  roomActionLoading.value = true;
-  try {
-    const response = await fetch("/api/office/snapshot", {
-      cache: "no-store",
-      headers: roomHeaders(roomId, password)
-    });
-    if (sequence !== roomEntrySequence) return;
-    if (!response.ok) {
-      if (response.status === 403) {
-        const room = pendingRoom.value?.id === roomId ? pendingRoom.value : rooms.value.find((item) => item.id === roomId);
-        const status = await lookupRoomStatus(room);
-        if (sequence !== roomEntrySequence) return;
-        if (status === "missing") {
-          removeExpiredRoom(room);
-          ElMessage.warning("房间已失效，已从本地列表移除");
-          return;
-        }
-        if (status === "unknown") {
-          roomDialogMode.value = "enter";
-          roomDialogVisible.value = true;
-          ElMessage.error("无法确认房间状态，请检查网络后重试");
-          return;
-        }
-        localStorage.removeItem(`office_room_password:${roomId}`);
-        roomPasswordInput.value = "";
-        roomDialogMode.value = "enter";
-        roomDialogVisible.value = true;
-        ElMessage.error("房间密码错误，请重新输入");
-      } else ElMessage.error("无法连接房间，请稍后重试");
-      return;
-    }
-    const snapshot = await response.json();
-    if (sequence !== roomEntrySequence) return;
-    if (!snapshot.topics?.[0]?.cells?.length) {
-      ElMessage.error("房间没有可用表格数据");
-      return;
-    }
-    roomDialogVisible.value = false;
-    rememberRoom(pendingRoom.value || rooms.value.find((room) => room.id === roomId));
-    activateRoom(roomId, password, snapshot);
-  } catch {
-    if (sequence === roomEntrySequence) ElMessage.error("无法连接房间，请稍后重试");
-  } finally {
-    roomActionLoading.value = false;
-  }
 }
 
 async function createRoom() {
@@ -1907,11 +1999,10 @@ async function createRoom() {
       return ElMessage.error(payload.message || "创建房间失败");
     }
     const { room } = await response.json();
-    rememberRoom(room);
-    roomDialogVisible.value = false;
     roomEntrySequence += 1;
     pendingRoomId.value = room.id;
-    activateRoom(room.id, password);
+    pendingRoom.value = room;
+    startRoomSwitch(room.id, password);
   } catch {
     ElMessage.error("创建房间失败，请检查网络后重试");
   } finally {
@@ -1920,8 +2011,18 @@ async function createRoom() {
 }
 
 function confirmEnterRoom() {
-  if (!pendingRoomId.value || roomActionLoading.value) return;
-  verifyAndEnterRoom(pendingRoomId.value, roomPasswordInput.value, ++roomEntrySequence);
+  const roomId = pendingRoomId.value;
+  if (!roomId) return;
+  roomDialogVisible.value = false;
+  startRoomSwitch(roomId, roomPasswordInput.value);
+}
+
+// 关闭密码/搜索弹窗但未成功进入时，取消房间列表的“选中/进入中”效果。
+function handleRoomDialogClosed() {
+  if (pendingRoomId.value && pendingRoomId.value !== activeRoomId.value) {
+    pendingRoomId.value = "";
+    pendingRoom.value = null;
+  }
 }
 
 function logout() {
@@ -2093,7 +2194,7 @@ onUnmounted(() => {
   snapshotSequence += 1;
   window.clearTimeout(snapshotFallbackTimer);
   if (fitColumnsTimer) fitAllColumnWidths(true);
-  window.clearTimeout(fitColumnsTimer);
+  cancelFitColumns();
   if (scrollFrame !== null) window.cancelAnimationFrame(scrollFrame);
   document.removeEventListener("scroll", handleOfficeScroll, true);
   window.clearInterval(titleFlashTimer);
@@ -2117,10 +2218,10 @@ onUnmounted(() => {
 <template>
   <div class="office-page">
     <div v-if="officeMessage" class="office-notice" role="status">{{ officeMessage }}</div>
-    <header class="office-titlebar"><span class="office-app-icon">X</span><strong>{{ activeRoomName }}</strong><span class="office-save">{{ title }}</span><span class="office-online"><span class="presence-dot"></span>{{ roomActionLoading ? (roomDialogMode === 'create' ? '创建中…' : '进入中…') : connectionText }}</span><el-dropdown trigger="click"><button type="button" class="office-user" :disabled="!officeIdentityReady || officeLoginLoading">{{ currentDisplayName }}⌄</button><template #dropdown><el-dropdown-menu><el-dropdown-item v-if="!officeAccount" @click="renameGuest">修改游客昵称</el-dropdown-item><el-dropdown-item v-if="!officeAccount" @click="beginOfficeLogin">登录</el-dropdown-item><el-dropdown-item v-else @click="logoutOfficeAccount">退出登录</el-dropdown-item></el-dropdown-menu></template></el-dropdown></header>
+    <header class="office-titlebar"><span class="office-app-icon">X</span><strong>{{ activeRoomName }}</strong><span class="office-save">{{ title }}</span><span class="office-online"><span class="presence-dot"></span>{{ pendingRoomId && pendingRoomId !== activeRoomId ? '进入中…' : roomActionLoading && roomDialogMode === 'create' ? '创建中…' : connectionText }}</span><el-dropdown trigger="click"><button type="button" class="office-user" :disabled="!officeIdentityReady || officeLoginLoading">{{ currentDisplayName }}⌄</button><template #dropdown><el-dropdown-menu><el-dropdown-item v-if="!officeAccount" @click="renameGuest">修改游客昵称</el-dropdown-item><el-dropdown-item v-if="!officeAccount" @click="beginOfficeLogin">登录</el-dropdown-item><el-dropdown-item v-else @click="logoutOfficeAccount">退出登录</el-dropdown-item></el-dropdown-menu></template></el-dropdown></header>
     <nav class="office-ribbon"><button>文件</button><button class="is-active">开始</button><button>插入</button><button>布局</button><button>审阅</button><span class="ribbon-separator"></span><span class="ribbon-tool">剪切</span><span class="ribbon-tool">复制</span><span class="ribbon-tool">粘贴</span><span class="ribbon-separator"></span><span class="ribbon-tool">自动换行</span><span class="ribbon-tool">筛选</span></nav>
     <section class="workbench-shell">
-      <aside v-if="!roomListCollapsed" class="office-room-list"><div class="office-room-head"><strong>我的房间</strong><span><button type="button" title="搜索房间" aria-label="搜索房间" :disabled="roomActionLoading" @click="openRoomSearch">⌕</button><button type="button" title="新建房间" :disabled="roomActionLoading" @click="beginCreateRoom">＋</button><button type="button" class="room-collapse-button" title="收起房间列表" aria-label="收起房间列表" @click="roomListCollapsed = true">‹</button></span></div><div v-for="room in rooms" :key="room.id" class="office-room-row"><button type="button" class="office-room-item" :disabled="roomActionLoading" :class="{ 'is-active': room.id === activeRoomId }" @click="room.id === activeRoomId ? null : enterRoom(room)">{{ room.name }}<small>{{ room.protected ? '🔒' : '' }}</small></button><el-dropdown trigger="click"><button type="button" class="office-room-more">⋯</button><template #dropdown><el-dropdown-menu><el-dropdown-item @click="forgetRoom(room)">从列表移除</el-dropdown-item><el-dropdown-item @click="changeRoomPassword(room)">修改密码</el-dropdown-item><el-dropdown-item divided @click="deleteRoom(room)">删除房间</el-dropdown-item></el-dropdown-menu></template></el-dropdown></div></aside>
+      <aside v-if="!roomListCollapsed" class="office-room-list"><div class="office-room-head"><strong>我的房间</strong><span><button type="button" title="搜索房间" aria-label="搜索房间" :disabled="roomActionLoading" @click="openRoomSearch">⌕</button><button type="button" title="新建房间" :disabled="roomActionLoading" @click="beginCreateRoom">＋</button><button type="button" class="room-collapse-button" title="收起房间列表" aria-label="收起房间列表" @click="roomListCollapsed = true">‹</button></span></div><div v-for="room in rooms" :key="room.id" class="office-room-row"><button type="button" class="office-room-item" :class="{ 'is-active': room.id === activeRoomId || room.id === pendingRoomId }" @click="enterRoom(room)">{{ room.name }}<small>{{ room.protected ? '🔒' : '' }}</small></button><el-dropdown trigger="click"><button type="button" class="office-room-more">⋯</button><template #dropdown><el-dropdown-menu><el-dropdown-item @click="forgetRoom(room)">从列表移除</el-dropdown-item><el-dropdown-item @click="changeRoomPassword(room)">修改密码</el-dropdown-item><el-dropdown-item divided @click="deleteRoom(room)">删除房间</el-dropdown-item></el-dropdown-menu></template></el-dropdown></div></aside>
       <button v-else type="button" class="office-room-expand" title="展开房间列表" aria-label="展开房间列表" @click="roomListCollapsed = false">›</button>
        <div v-if="!officeIdentityReady" class="office-empty-room"><h2>游客身份</h2><p>{{ officeIdentityError || '正在验证游客身份…' }}</p><button v-if="officeIdentityError" type="button" @click="initializeOfficeIdentity">重试</button></div><div v-else-if="!activeRoomId" class="office-empty-room"><h2>加入或创建房间</h2><p>搜索房间名称并输入密码，或创建新房间。</p><div class="office-empty-actions"><button type="button" :disabled="roomActionLoading" @click="openRoomSearch">搜索房间</button><button type="button" :disabled="roomActionLoading" @click="beginCreateRoom">＋ 创建房间</button></div></div><div v-else class="sheet-panel" :class="{ 'is-imported-sheet': importedSheet }">
          <div class="sheet-toolbar"><div class="sheet-tab"><span class="sheet-tab-icon">▦</span> 工作表</div><div class="sheet-actions"><button type="button" class="sheet-clear-button" @click="clearCurrentSheet">初始化</button><button type="button" @click="importFileInput?.click()">导入 Excel</button><input ref="importFileInput" class="office-hidden-file-input" type="file" accept=".xlsx,.xlsm" @change="importExcel"></div><span class="sheet-save-state">{{ saveState }}</span><div class="sheet-toolbar-right"><button type="button" class="office-notification-button" @click="configureOfficeNotifications">{{ notificationButtonText }}</button><el-popover placement="bottom-end" trigger="click" :width="280"><template #reference><button type="button" class="office-online-count" aria-label="查看当前房间在线人员">在线{{ onlineCount === null ? '—' : onlineCount }}人</button></template><div class="office-presence-list"><strong>当前房间在线人员</strong><p v-if="onlineCount === null">连接中，在线状态暂不可用</p><p v-else-if="!displayedOnlineMembers.length">暂无在线人员详情</p><ul v-else><li v-for="(member, index) in displayedOnlineMembers" :key="member.clientId || index"><span>{{ member.label }}</span><small>{{ member.deviceLabel }}</small></li></ul></div></el-popover></div></div>
@@ -2130,7 +2231,7 @@ onUnmounted(() => {
         <div class="office-sheet-tabs"><button v-for="topic in topics" :key="topic.id" type="button" :class="{ 'is-active': topic.id === activeTopicId }" @click="selectTopic(topic)">▦ {{ topic.name }}</button><button type="button" class="add-sheet" title="新建话题" @click="addTopic">＋</button></div>
       </div>
     </section>
-    <el-dialog v-model="roomDialogVisible" :title="roomDialogMode === 'create' ? '新建聊天房间' : roomDialogMode === 'search' ? '搜索房间' : '进入聊天房间'" width="min(92vw, 380px)" :show-close="!roomActionLoading" :close-on-click-modal="!roomActionLoading" :close-on-press-escape="!roomActionLoading"><el-form label-position="top" @submit.prevent><el-form-item v-if="roomDialogMode !== 'enter'" label="房间名称"><el-input v-model="roomName" maxlength="80" :disabled="roomActionLoading" @keyup.enter="roomDialogMode === 'search' ? searchRoom() : createRoom()" /></el-form-item><p v-if="roomDialogMode === 'enter' && pendingRoom">{{ pendingRoom.name }}</p><el-form-item v-if="roomDialogMode !== 'search'" label="房间密码"><el-input v-model="roomPasswordInput" type="password" show-password :disabled="roomActionLoading" @keyup.enter="roomDialogMode === 'create' ? createRoom() : confirmEnterRoom()" /></el-form-item></el-form><template #footer><el-button :disabled="roomActionLoading" @click="roomDialogVisible = false; roomEntrySequence++">取消</el-button><el-button type="primary" :loading="roomActionLoading" @click="roomDialogMode === 'create' ? createRoom() : roomDialogMode === 'search' ? searchRoom() : confirmEnterRoom()">{{ roomDialogMode === 'create' ? '创建' : roomDialogMode === 'search' ? '搜索' : '进入' }}</el-button></template></el-dialog>
+    <el-dialog v-model="roomDialogVisible" @closed="handleRoomDialogClosed" :title="roomDialogMode === 'create' ? '新建聊天房间' : roomDialogMode === 'search' ? '搜索房间' : '进入聊天房间'" width="min(92vw, 380px)" :show-close="!roomActionLoading" :close-on-click-modal="!roomActionLoading" :close-on-press-escape="!roomActionLoading"><el-form label-position="top" @submit.prevent><el-form-item v-if="roomDialogMode !== 'enter'" label="房间名称"><el-input v-model="roomName" maxlength="80" :disabled="roomActionLoading" @keyup.enter="roomDialogMode === 'search' ? searchRoom() : createRoom()" /></el-form-item><p v-if="roomDialogMode === 'enter' && pendingRoom">{{ pendingRoom.name }}</p><el-form-item v-if="roomDialogMode !== 'search'" label="房间密码"><el-input v-model="roomPasswordInput" type="password" show-password :disabled="roomActionLoading" @keyup.enter="roomDialogMode === 'create' ? createRoom() : confirmEnterRoom()" /></el-form-item></el-form><template #footer><el-button :disabled="roomActionLoading" @click="roomDialogVisible = false; roomEntrySequence++">取消</el-button><el-button type="primary" :loading="roomActionLoading" @click="roomDialogMode === 'create' ? createRoom() : roomDialogMode === 'search' ? searchRoom() : confirmEnterRoom()">{{ roomDialogMode === 'create' ? '创建' : roomDialogMode === 'search' ? '搜索' : '进入' }}</el-button></template></el-dialog>
     <el-dialog :model-value="Boolean(imagePreviewUrl)" title="图片预览" width="min(92vw, 900px)" @update:model-value="imagePreviewUrl = ''"><img v-if="imagePreviewUrl" class="office-image-preview" :src="imagePreviewUrl" alt="粘贴图片预览"></el-dialog>
     <el-dialog v-model="officeLoginVisible" title="登录 Office" width="min(92vw, 380px)" :close-on-click-modal="!officeLoginLoading"><el-form label-position="top" @submit.prevent="submitOfficeLogin"><el-form-item label="用户名"><el-input v-model="officeLoginForm.username" autocomplete="username" :disabled="officeLoginLoading" /></el-form-item><el-form-item label="密码"><el-input v-model="officeLoginForm.password" type="password" show-password autocomplete="current-password" :disabled="officeLoginLoading" @keyup.enter="submitOfficeLogin" /></el-form-item></el-form><template #footer><el-button :disabled="officeLoginLoading" @click="officeLoginVisible = false">取消</el-button><el-button type="primary" :loading="officeLoginLoading" @click="submitOfficeLogin">登录</el-button></template></el-dialog>
     <el-dialog v-model="passwordDialogVisible" title="修改密码" width="min(92vw, 420px)"><el-form label-position="top" @submit.prevent="submitPassword"><el-form-item label="当前密码"><el-input v-model="passwordForm.currentPassword" type="password" show-password /></el-form-item><el-form-item label="新密码"><el-input v-model="passwordForm.newPassword" type="password" show-password /></el-form-item><el-form-item label="确认新密码"><el-input v-model="passwordForm.confirmPassword" type="password" show-password @keyup.enter="submitPassword" /></el-form-item></el-form><template #footer><el-button @click="passwordDialogVisible = false">取消</el-button><el-button type="primary" :loading="passwordLoading" @click="submitPassword">确认修改</el-button></template></el-dialog>

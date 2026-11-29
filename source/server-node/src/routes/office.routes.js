@@ -43,6 +43,8 @@ router.post("/token-login", limitWrites, mainAuth, async (req, res) => {
   res.json({ user: { id: user.id, username: user.username }, token });
 });
 router.use(...officeAuth);
+router.get("/image/:id", officeController.image);
+router.post("/image", limitWrites, ...officeController.uploadImage);
 router.get("/guest", (req, res) => { res.set("Cache-Control", "no-store"); res.json(req.auth.userId ? { id: req.auth.identityId, username: req.auth.username, type: "user" } : { id: req.auth.guestId, type: "guest" }); });
 router.post("/login", limitWrites, async (req, res) => {
   if (!req.auth.guestId) return res.status(400).json({ message: "请先退出当前账号" });

@@ -65,6 +65,44 @@ X-Office-Room: {{officeRoomId}}
 X-Office-Password: {{officePasswordEncoded}}
 X-Office-Password-Encoding: uri
 
+### 按需获取房间图片二进制；快照只返回图片元数据，服务端从 OSS 代理返回，需要房间密码
+GET {{baseUrl}}/office/image/replace-with-image-id
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
+X-Office-Room: {{officeRoomId}}
+X-Office-Password: {{officePasswordEncoded}}
+X-Office-Password-Encoding: uri
+
+### 上传图片到当前房间（multipart/form-data，字段：file 图片文件、topicId、row、column）
+### 需要 OSS 已配置；超过 10 MB 或非 JPG/PNG/WEBP/GIF 会被拒绝
+POST {{baseUrl}}/office/image
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
+X-Office-Room: {{officeRoomId}}
+X-Office-Password: {{officePasswordEncoded}}
+X-Office-Password-Encoding: uri
+X-Office-Display-Name: %E6%B8%B8%E5%AE%A2
+Content-Type: multipart/form-data; boundary=----wwjing
+
+------wwjing
+Content-Disposition: form-data; name="topicId"
+
+replace-with-topic-id
+------wwjing
+Content-Disposition: form-data; name="row"
+
+2
+------wwjing
+Content-Disposition: form-data; name="column"
+
+0
+------wwjing
+Content-Disposition: form-data; name="file"; filename="image.jpg"
+Content-Type: image/jpeg
+
+< ./image.jpg
+------wwjing--
+
 ### Office WebSocket 使用验证后的游客 ID 去重；snapshot.members 与 presence.members 包含当前房间在线昵称、设备 ID、browser 和 deviceType
 ### wss://example.com/api/office/ws?roomId={{officeRoomId}}&password=replace-with-password&browser=Edge&deviceType=desktop
 ### Sec-WebSocket-Protocol: office, office-id.{{officeGuestId}}, office-secret.{{officeGuestCredential}}（反向代理需转发此请求头且不要记录该值）

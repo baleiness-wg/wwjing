@@ -1,8 +1,14 @@
-const { verifyRoom, broadcast, countOnlineUsers, commitRoom, withRoomOperation } = require("../office/room-manager");
+const crypto = require("node:crypto");
+const multer = require("multer");
+const { verifyRoom, broadcast, countOnlineUsers, commitRoom, withRoomOperation, snapshotTopics, getRoom } = require("../office/room-manager");
 const { validCell } = require("../office/write-limits");
+const oss = require("../services/oss.service");
+
+const ALLOWED_IMAGE = /^image\/(jpeg|jpg|png|webp|gif)$/i;
+const MAX_IMAGES_PER_TOPIC = 60;
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 async function snapshot(req, res) {
-  return withRoomOperation("office", () => {
   res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
   res.set("Pragma", "no-cache");
   res.set("Expires", "0");
@@ -12,15 +18,104 @@ async function snapshot(req, res) {
   res.json({
     user: { id: String(req.auth.sub), name: req.auth.username || "用户" },
     room: { id: room.id, name: room.name, protected: Boolean(room.password), online: countOnlineUsers(room) },
-    topics: room.topics,
+    topics: snapshotTopics(room),
     locks: room.locks,
     columnWidths: room.columnWidths,
     revision: room.revision
   });
-  });
 }
 
 module.exports = { snapshot };
+
+async function image(req, res) {
+  const roomId = req.headers["x-office-room"];
+  const room = roomId ? verifyRoom(roomId, roomPassword(req)) : null;
+  if (!room) return res.status(403).json({ message: "房间密码错误" });
+  const id = String(req.params.id || "");
+  let target = null;
+  for (const topic of room.topics) {
+    target = (topic.images || []).find((item) => item.id === id);
+    if (target) break;
+  }
+  if (!target) return res.status(404).json({ message: "图片不存在" });
+  // 兼容迁移前的 base64 图片。
+  if (target.data) {
+    const base64 = String(target.data).split(",")[1] || "";
+    if (!base64) return res.status(404).end();
+    res.set("Cache-Control", "private, max-age=3600");
+    res.type(target.mime || "application/octet-stream");
+    return res.send(Buffer.from(base64, "base64"));
+  }
+  if (!target.key) return res.status(404).json({ message: "图片不存在" });
+  try {
+    const object = await oss.getObject(target.key);
+    res.set("Cache-Control", "private, max-age=3600");
+    res.type(object.contentType || target.mime || "application/octet-stream");
+    return res.send(object.content);
+  } catch (error) {
+    (req.log?.error || console.error).call(req.log || console, { err: error, imageId: id }, "office image read failed");
+    return res.status(502).json({ message: "图片读取失败，请稍后重试" });
+  }
+}
+
+module.exports.image = image;
+
+async function saveImage(req, res) {
+  const roomId = req.headers["x-office-room"];
+  const room = roomId ? verifyRoom(roomId, roomPassword(req)) : null;
+  if (!room) return res.status(403).json({ message: "房间密码错误" });
+  const file = req.file;
+  if (!file?.buffer) return res.status(400).json({ message: "请选择图片文件" });
+  if (!ALLOWED_IMAGE.test(String(file.mimetype || ""))) return res.status(400).json({ message: "仅支持 JPG、PNG、WEBP 或 GIF 图片" });
+  if (!oss.isConfigured()) return res.status(503).json({ message: "图片存储未配置，请联系管理员" });
+  const topicId = String(req.body?.topicId || "");
+  const row = Number(req.body?.row);
+  const column = Number(req.body?.column);
+  const topic = room.topics.find((item) => item.id === topicId);
+  if (!topic || !validCell(row, column)) return res.status(400).json({ message: "无效的单元格" });
+  const id = crypto.randomUUID();
+  const extension = String(file.mimetype).toLowerCase() === "image/png" ? "png" : String(file.mimetype).toLowerCase() === "image/webp" ? "webp" : String(file.mimetype).toLowerCase() === "image/gif" ? "gif" : "jpg";
+  const key = `office/${room.id}/${id}.${extension}`;
+  try {
+    await oss.putObject(key, file.buffer, file.mimetype);
+  } catch (error) {
+    (req.log?.error || console.error).call(req.log || console, { err: error, roomId: room.id }, "office image upload failed");
+    return res.status(502).json({ message: "图片上传失败，请稍后重试" });
+  }
+  let meta;
+  try {
+    meta = await withRoomOperation(room.id, async () => {
+      if (getRoom(room.id) !== room) throw Object.assign(new Error("房间已不存在"), { code: "room-gone" });
+      const target = room.topics.find((item) => item.id === topicId);
+      if (!target) throw Object.assign(new Error("话题已不存在"), { code: "topic-gone" });
+      target.images ||= [];
+      if (target.images.length >= MAX_IMAGES_PER_TOPIC) throw Object.assign(new Error("图片数量已达上限"), { code: "limit" });
+      const image = { id, row, column, mime: file.mimetype, key, author: req.auth.identityId || "", authorName: displayName(req), at: Date.now() };
+      await commitRoom(room, () => {
+        target.images.push(image);
+        room.revision = (room.revision || 0) + 1;
+      });
+      return { ...image };
+    });
+  } catch (error) {
+    await oss.removeObject(key).catch(() => {});
+    if (error.code === "room-gone" || error.code === "topic-gone") return res.status(404).json({ message: "房间或话题已失效" });
+    if (error.code === "limit") return res.status(409).json({ message: "当前工作表图片数量已达上限" });
+    (req.log?.error || console.error).call(req.log || console, { err: error, roomId: room.id }, "office image save failed");
+    return res.status(500).json({ message: "图片保存失败，请稍后重试" });
+  }
+  const { key: _key, ...payload } = meta;
+  broadcast(room, { type: "image:added", topicId, image: payload, revision: room.revision });
+  (req.log?.info || console.info).call(req.log || console, { roomId: room.id, imageId: id, size: file.size, mime: file.mimetype }, "office image stored");
+  return res.status(201).json({ image: payload });
+}
+
+module.exports.uploadImage = [upload.single("file"), saveImage];
+
+function displayName(req) {
+  return req.auth.userId ? req.auth.username : decodeOfficeHeader(req.headers["x-office-display-name"], req.auth.username || "用户");
+}
+
 
 async function updateCell(req, res) {
   return withRoomOperation("office", async () => {
