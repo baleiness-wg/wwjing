@@ -427,8 +427,7 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
 .office-presence-list strong { color: #304c3e; }
 .office-presence-list p { color: #788780; font-size: 12px; }
 .office-presence-list ul { max-height: 240px; overflow-y: auto; margin: 8px 0 0; padding: 0; list-style: none; }
-.office-presence-list li { display: flex; flex-direction: column; gap: 3px; border-top: 1px solid #edf1ed; padding: 8px 0; }
-.office-presence-list small { color: #8a9690; overflow-wrap: anywhere; }
+.office-presence-list li { border-top: 1px solid #edf1ed; padding: 8px 0; overflow-wrap: anywhere; }
 .office-user-menu { margin-left: 10px; border-left: 1px solid #d5d5d5; padding-left: 12px; }
 .office-user { border: 0; background: transparent; color: #444; cursor: pointer; font: inherit; font-size: 12px; padding: 3px 6px; }
 .office-user:hover { background: #e7e7e7; }
@@ -481,7 +480,7 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
 .formula-symbol { color: #666; font: italic 700 12px Georgia, serif; }
 .formula-bar input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: #8b9b95; font: inherit; font-size: 12px; }
 .sheet-scroll { position: relative; min-height: 0; flex: 1 1 auto; overflow: auto; background-color: #fff; background-image: linear-gradient(to right, #e5e5e5 1px, transparent 1px), linear-gradient(to bottom, #e5e5e5 1px, transparent 1px); background-size: 58px 28px; }
-.workbench-sheet { width: 1830px; min-width: 1830px; border-collapse: collapse; table-layout: fixed; color: #111; font-size: 12px; }
+.workbench-sheet { border-collapse: collapse; table-layout: fixed; color: #111; font-size: 12px; }
 .workbench-sheet th, .workbench-sheet td { height: 28px; border: 1px solid #111; padding: 0 5px; text-align: left; }
 .workbench-sheet th { position: relative; }
 .column-resize-handle { position: absolute; z-index: 2; top: 0; right: -3px; bottom: 0; width: 7px; cursor: col-resize; }
@@ -510,7 +509,8 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
 .workbench-sheet td .cell-author, .workbench-sheet td .cell-edited-at { max-width: 25%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workbench-sheet td:has(.cell-author) input { width: calc(50% - 10px); vertical-align: middle; }
 .workbench-sheet tbody td:not(.row-number) { vertical-align: top; white-space: normal; }
-.cell-content { display: grid; width: 100%; min-width: 0; }
+.workbench-sheet tbody td .cell-author, .workbench-sheet tbody td .cell-edited-at { float: left; max-width: 25%; line-height: 20px; }
+.cell-content { display: grid; min-width: 0; }
 .cell-content::after, .cell-content textarea { grid-area: 1 / 1; box-sizing: border-box; width: 100%; min-width: 0; min-height: 20px; margin: 0; padding: 2px 0; border: 0; font: inherit; line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cell-content::after { content: attr(data-value) ' '; visibility: hidden; }
 .cell-content textarea { resize: none; overflow: hidden; outline: 0; background: transparent; color: #111; }
