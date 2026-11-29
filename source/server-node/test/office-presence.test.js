@@ -5,6 +5,7 @@ const WebSocket = require("ws");
 const app = require("../src/app");
 const { attachOfficeWebSocket } = require("../src/office/office-ws");
 const { createNamedRoom, removeRoom } = require("../src/office/room-manager");
+const { testGuest } = require("./office-test-guests");
 
 test("房间在线设备隔离、同设备去重并同步改名及离开", async (t) => {
   const first = await createNamedRoom("在线测试一", "pass", "owner", "owner");
@@ -13,6 +14,7 @@ test("房间在线设备隔离、同设备去重并同步改名及离开", async
   attachOfficeWebSocket(server);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const sockets = [];
+  const guests = new Map();
   t.after(async () => {
     sockets.forEach((socket) => socket.terminate());
     await new Promise((resolve) => server.close(resolve));
@@ -20,7 +22,8 @@ test("房间在线设备隔离、同设备去重并同步改名及离开", async
     await removeRoom(second.id);
   });
   function connect(room, clientId, name, device = "") {
-    const socket = new WebSocket(`ws://127.0.0.1:${server.address().port}/api/office/ws?roomId=${room.id}&password=pass&clientId=${clientId}&displayName=${encodeURIComponent(name)}${device}`);
+    if (!guests.has(clientId)) guests.set(clientId, testGuest());
+    const socket = new WebSocket(`ws://127.0.0.1:${server.address().port}/api/office/ws?roomId=${room.id}&password=pass&clientId=${clientId}&displayName=${encodeURIComponent(name)}${device}`, guests.get(clientId).protocols);
     sockets.push(socket);
     const messages = [];
     let notify;
@@ -45,14 +48,14 @@ test("房间在线设备隔离、同设备去重并同步改名及离开", async
     };
   }
   const a = connect(first, "device-a", "甲", "&browser=Edge&deviceType=desktop");
-  assert.deepEqual((await a.next((message) => message.type === "snapshot")).members, [{ clientId: "device-a", name: "甲", browser: "Edge", deviceType: "desktop" }]);
+  assert.deepEqual((await a.next((message) => message.type === "snapshot")).members, [{ clientId: guests.get("device-a").id, name: "甲", browser: "Edge", deviceType: "desktop" }]);
   const otherRoom = connect(second, "device-c", "丙");
   await otherRoom.next((message) => message.type === "snapshot");
   const duplicate = connect(first, "device-a", "甲", "&browser=Edge&deviceType=desktop");
   assert.equal((await duplicate.next((message) => message.type === "snapshot")).online, 1);
   const b = connect(first, "device-b", "乙", "&browser=Safari&deviceType=tablet");
   const snapshot = await b.next((message) => message.type === "snapshot");
-  assert.deepEqual(snapshot.members, [{ clientId: "device-a", name: "甲", browser: "Edge", deviceType: "desktop" }, { clientId: "device-b", name: "乙", browser: "Safari", deviceType: "tablet" }]);
+  assert.deepEqual(snapshot.members, [{ clientId: guests.get("device-a").id, name: "甲", browser: "Edge", deviceType: "desktop" }, { clientId: guests.get("device-b").id, name: "乙", browser: "Safari", deviceType: "tablet" }]);
   assert.equal(snapshot.online, 2);
   a.socket.send(JSON.stringify({ type: "user:rename", oldName: "甲", name: "甲的新名" }));
   const renamed = await b.next((message) => message.type === "presence" && message.members?.some((member) => member.name === "甲的新名"));
@@ -62,8 +65,8 @@ test("房间在线设备隔离、同设备去重并同步改名及离开", async
   assert.equal(afterOneClose.members.length, 2);
   duplicate.socket.close();
   const afterLastClose = await b.next((message) => message.type === "presence" && message.count === 1);
-  assert.deepEqual(afterLastClose.members, [{ clientId: "device-b", name: "乙", browser: "Safari", deviceType: "tablet" }]);
+  assert.deepEqual(afterLastClose.members, [{ clientId: guests.get("device-b").id, name: "乙", browser: "Safari", deviceType: "tablet" }]);
   const legacy = connect(first, "legacy", "旧客户端", "&browser=invalid&deviceType=invalid");
   const legacySnapshot = await legacy.next((message) => message.type === "snapshot");
-  assert.deepEqual(legacySnapshot.members.find((member) => member.clientId === "legacy"), { clientId: "legacy", name: "旧客户端", browser: "未知浏览器", deviceType: "unknown" });
+  assert.deepEqual(legacySnapshot.members.find((member) => member.clientId === guests.get("legacy").id), { clientId: guests.get("legacy").id, name: "旧客户端", browser: "未知浏览器", deviceType: "unknown" });
 });

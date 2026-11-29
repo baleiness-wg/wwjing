@@ -30,7 +30,7 @@ router.post("/login", limitWrites, async (req, res) => {
 });
 router.post("/logout", limitWrites, async (req, res) => {
   if (!req.auth.sessionHash) return res.status(400).json({ message: "当前未登录" });
-  const guest = await logoutSession(req.auth.sessionHash);
+  const guest = await withRoomOperation("office", () => logoutSession(req.auth.sessionHash));
   res.set("Cache-Control", "no-store");
   res.json(guest);
 });

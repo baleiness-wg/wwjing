@@ -5,9 +5,11 @@ const WebSocket = require("ws");
 const app = require("../src/app");
 const { attachOfficeWebSocket } = require("../src/office/office-ws");
 const { createNamedRoom, removeRoom } = require("../src/office/room-manager");
+const { testGuest } = require("./office-test-guests");
 
 test("Office 限制异常坐标及高频写入，正常协作仍可保存", async (t) => {
   const room = await createNamedRoom("限流测试", "test-password", "owner", "owner");
+  const guest = testGuest();
   const server = http.createServer(app);
   attachOfficeWebSocket(server);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -16,7 +18,7 @@ test("Office 限制异常坐标及高频写入，正常协作仍可保存", asyn
     await removeRoom(room.id);
     await new Promise((resolve) => server.close(resolve));
   });
-  const headers = { "Content-Type": "application/json", "X-Office-Room": room.id, "X-Office-Password": "test-password" };
+  const headers = { ...guest.headers, "Content-Type": "application/json", "X-Office-Room": room.id, "X-Office-Password": "test-password" };
   const write = (row, column, value) => fetch(`${base}/api/office/cell`, {
     method: "POST", headers, body: JSON.stringify({ topicId: "topic-1", row, column, value })
   });
@@ -27,7 +29,7 @@ test("Office 限制异常坐标及高频写入，正常协作仍可保存", asyn
   assert.equal((await write(1, 26, "异常")).status, 400);
   assert.ok(room.topics[0].cells.length < 1000);
 
-  const ws = new WebSocket(`${base.replace("http", "ws")}/api/office/ws?roomId=${encodeURIComponent(room.id)}&password=test-password&guest=test`);
+  const ws = new WebSocket(`${base.replace("http", "ws")}/api/office/ws?roomId=${encodeURIComponent(room.id)}&password=test-password`, guest.protocols);
   t.after(() => ws.terminate());
   await new Promise((resolve, reject) => { ws.once("open", resolve); ws.once("error", reject); });
   const messages = [];

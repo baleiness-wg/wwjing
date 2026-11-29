@@ -47,8 +47,10 @@ function attachOfficeWebSocket(server) {
     catch { client.close(1011, "身份服务不可用"); return; }
     if (!request.user) { client.close(4001, "游客身份无效"); return; }
     authenticated = true;
-    withRoomOperation("office", () => {
+    withRoomOperation("office", async () => {
     if (!authenticated || earlyClosed || client.readyState !== 1) return;
+    if (!await verifyIdentity(id, credential, token)) { client.close(4001, "身份已失效"); return; }
+    if (earlyClosed || client.readyState !== 1) return;
     const roomId = url.searchParams.get("roomId");
     const room = roomId ? verifyRoom(roomId, url.searchParams.get("password") || "") : null;
     if (!room) {

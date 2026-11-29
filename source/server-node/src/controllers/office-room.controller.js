@@ -13,14 +13,19 @@ async function create(req, res) {
   const password = String(req.body?.password || "");
   if (!name || name.length > 80 || password.length < 4 || password.length > 120) return res.status(400).json({ message: "房间名称须为 1 至 80 个字符，密码须为 4 至 120 个字符" });
   let room;
-  try { room = await withRoomOperation("office", () => createNamedRoom(name, password, String(req.auth.sub), req.auth.username)); }
+  try { room = await withRoomOperation("office", async () => {
+    if (!await req.verifyOfficeIdentity()) return undefined;
+    return createNamedRoom(name, password, String(req.auth.sub), req.auth.username);
+  }); }
   catch (error) { if (error.code === "23505") return res.status(409).json({ message: "房间名称已存在，请使用其他名称" }); throw error; }
+  if (room === undefined) return res.status(401).json({ message: "身份已失效" });
   if (!room) return res.status(409).json({ message: "房间名称已存在，请使用其他名称" });
   res.status(201).json({ room: { id: room.id, name: room.name, protected: true, online: 0 } });
 }
 
 async function updatePassword(req, res) {
   return withRoomOperation("office", async () => {
+  if (!await req.verifyOfficeIdentity()) return res.status(401).json({ message: "身份已失效" });
   const room = getRoom(req.params.id);
   const ownerMatches = room && room.ownerId === String(req.auth.sub);
   if (!ownerMatches) return res.status(403).json({ message: "无权修改此房间" });
@@ -33,6 +38,7 @@ async function updatePassword(req, res) {
 
 async function remove(req, res) {
   return withRoomOperation("office", async () => {
+  if (!await req.verifyOfficeIdentity()) return res.status(401).json({ message: "身份已失效" });
   const room = getRoom(req.params.id);
   if (!room || room.ownerId !== String(req.auth.sub)) return res.status(403).json({ message: "无权删除此房间" });
   await removeRoom(req.params.id);
