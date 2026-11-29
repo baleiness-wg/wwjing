@@ -45,6 +45,10 @@ GET {{baseUrl}}/office/rooms?name=%E9%A1%B9%E7%9B%AE%E5%8D%8F%E4%BD%9C
 X-Office-Guest-Id: {{officeGuestId}}
 X-Office-Guest-Credential: {{officeGuestCredential}}
 
+### 登录账号获取自己创建的房间，便于跨设备显示；游客返回空列表
+GET {{baseUrl}}/office/rooms/mine
+X-Office-Session: {{officeSession}}
+
 ### 创建房间；同名房间返回 409
 POST {{baseUrl}}/office/rooms
 Content-Type: application/json

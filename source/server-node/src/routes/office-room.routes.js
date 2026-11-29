@@ -3,6 +3,7 @@ const officeAuth = require("../middlewares/office-auth");
 const controller = require("../controllers/office-room.controller");
 const router = express.Router();
 router.use(...officeAuth);
+router.get("/mine", controller.listMine);
 router.get("/", controller.list);
 router.post("/", controller.create);
 router.patch("/:id/password", controller.updatePassword);

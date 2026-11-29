@@ -1,4 +1,10 @@
-const { findRoomByName, createNamedRoom, getRoom, removeRoom, countOnlineUsers, commitRoom, withRoomOperation } = require("../office/room-manager");
+const { findRoomByName, createNamedRoom, getRoom, removeRoom, countOnlineUsers, commitRoom, withRoomOperation, listRoomsByOwner } = require("../office/room-manager");
+
+async function listMine(req, res) {
+  if (!req.auth.userId) return res.json({ rooms: [] });
+  const rooms = await withRoomOperation("office", () => listRoomsByOwner(String(req.auth.sub)));
+  return res.json({ rooms });
+}
 
 async function list(req, res) {
   const name = typeof req.query.name === "string" ? req.query.name.trim() : "";
@@ -46,4 +52,4 @@ async function remove(req, res) {
   });
 }
 
-module.exports = { list, create, updatePassword, remove };
+module.exports = { list, listMine, create, updatePassword, remove };

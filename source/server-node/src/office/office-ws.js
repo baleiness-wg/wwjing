@@ -3,6 +3,9 @@ const { verifyIdentity } = require("./guest-service");
 const { verifyRoom, getRoom, broadcast, removeClient, listOnlineUsers, initializeTopic, defaultColumnWidths, renameClientAuthors, commitRoom, withRoomOperation } = require("./room-manager");
 const { validCell, createRateLimiter } = require("./write-limits");
 
+const MAX_IMAGE_DATA = 5_000_000;
+const MAX_IMAGE_COUNT = 60;
+
 function attachOfficeWebSocket(server) {
   const wss = new WebSocketServer({ noServer: true, handleProtocols: (protocols) => protocols.has("office") ? "office" : false });
   const allowWrites = createRateLimiter({ limit: 300, windowMs: 10000 });
@@ -161,10 +164,11 @@ function attachOfficeWebSocket(server) {
          topic.cellStyles = message.cellStyles && typeof message.cellStyles === "object" ? message.cellStyles : {};
          topic.imported = message.imported === true;
          topic.rowHeights = message.rowHeights && typeof message.rowHeights === "object" ? message.rowHeights : {};
-         topic.cellAuthors = {};
-         topic.cellAuthorIds = {};
-         topic.cellEditedAt = {};
-         topic.messages = [];
+          topic.cellAuthors = {};
+          topic.cellAuthorIds = {};
+          topic.cellEditedAt = {};
+          topic.messages = [];
+          topic.images = [];
          Object.keys(room.locks).filter((key) => key.startsWith(`${topic.id}:`)).forEach((key) => delete room.locks[key]);
          for (const [key] of room.lockClients) if (key.startsWith(`${topic.id}:`)) room.lockClients.delete(key);
          room.columnWidths = Array.isArray(message.columnWidths) ? message.columnWidths.slice(0, 26).map((value) => Math.max(42, Math.min(800, Number(value) || 58))) : [...defaultColumnWidths];
@@ -181,7 +185,8 @@ function attachOfficeWebSocket(server) {
           cells: template ? JSON.parse(JSON.stringify(template.cells)) : [["任务记录", "负责人", "状态", "备注"]],
           cellAuthors: {},
           cellEditedAt: {},
-          messages: []
+          messages: [],
+          images: []
         };
           await commitRoom(room, () => { room.topics.push(topic); });
         broadcast(room, { type: "topic:created", topic, user: user.name }, client);
@@ -221,12 +226,53 @@ function attachOfficeWebSocket(server) {
            const update = { ...message, type: "cell:updated", value: topic.cells[message.row][message.column], user: user.name, clientId: client.officeClientId, editedAt: topic.cellEditedAt?.[authorKey] || null, revision: room.revision };
           broadcast(room, update, client);
          client.send(JSON.stringify({ type: "cell:update:ack", requestId: message.requestId, revision: room.revision }));
-        } else if (message.type === "cell:draft") {
-          if (!validCell(message.row, message.column)) return;
-         const key = `${message.topicId}:${message.row}:${message.column}`;
-         if (room.lockClients.get(key) !== client) return;
-         broadcast(room, { type: "cell:draft", ...message, value: String(message.value || "").slice(0, 2000), user: user.name }, client);
-       } else if (message.type === "chat:send") {
+      } else if (message.type === "cell:draft") {
+         if (!validCell(message.row, message.column)) return;
+        const key = `${message.topicId}:${message.row}:${message.column}`;
+        if (room.lockClients.get(key) !== client) return;
+        broadcast(room, { type: "cell:draft", ...message, value: String(message.value || "").slice(0, 2000), user: user.name }, client);
+      } else if (message.type === "image:add") {
+        const topic = room.topics.find((item) => item.id === message.topicId);
+        if (!topic || !validCell(message.row, message.column)) return;
+        const id = String(message.id || "").slice(0, 80);
+        const data = String(message.data || "");
+        const mime = String(message.mime || "").slice(0, 60);
+        if (!id || !/^data:image\/[a-z0-9.+-]+;base64,/i.test(data)) return;
+        topic.images ||= [];
+        if (topic.images.length >= MAX_IMAGE_COUNT) {
+          client.send(JSON.stringify({ type: "image:error", id, message: "当前工作表图片数量已达上限" }));
+          return;
+        }
+        if (topic.images.some((image) => image.id === id)) {
+          client.send(JSON.stringify({ type: "image:added", topicId: topic.id, image: topic.images.find((image) => image.id === id) }));
+          return;
+        }
+        if (data.length > MAX_IMAGE_DATA) {
+          client.send(JSON.stringify({ type: "image:error", id, message: "图片过大，请压缩后再粘贴" }));
+          return;
+        }
+        const image = { id, row: message.row, column: message.column, mime, data, author: client.officeClientId || "", authorName: user.name, at: Date.now() };
+        await commitRoom(room, () => {
+          topic.images.push(image);
+          room.revision = (room.revision || 0) + 1;
+        });
+        const added = { type: "image:added", topicId: topic.id, image, revision: room.revision };
+        broadcast(room, added, client);
+        client.send(JSON.stringify(added));
+      } else if (message.type === "image:remove") {
+        const topic = room.topics.find((item) => item.id === message.topicId);
+        const id = String(message.id || "");
+        if (!topic || !id) return;
+        const index = (topic.images || []).findIndex((image) => image.id === id);
+        if (index < 0) return;
+        await commitRoom(room, () => {
+          topic.images.splice(index, 1);
+          room.revision = (room.revision || 0) + 1;
+        });
+        const removed = { type: "image:removed", topicId: topic.id, id, revision: room.revision };
+        broadcast(room, removed, client);
+        client.send(JSON.stringify(removed));
+      } else if (message.type === "chat:send") {
         const topic = room.topics.find((item) => item.id === message.topicId);
         if (!topic) return;
         const chat = { author: user.name, text: String(message.text || "").slice(0, 2000), at: Date.now() };
