@@ -425,9 +425,6 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
 .office-online { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: #777; font-size: 11px; }
 .office-online-count { border: 0; border-radius: 4px; background: #edf5f0; color: #526b60; cursor: pointer; font: inherit; font-size: 12px; padding: 5px 8px; white-space: nowrap; }
 .office-notification-button { border: 1px solid #d5e4d9; border-radius: 4px; background: #fff; color: #526b60; cursor: pointer; font: inherit; font-size: 12px; padding: 5px 8px; white-space: nowrap; }
-.office-image-toggle { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; color: #526b60; cursor: pointer; }
-.office-image-toggle:hover { background: #edf5f0; }
-.office-image-toggle svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .office-presence-list strong { color: #304c3e; }
 .office-presence-list p { color: #788780; font-size: 12px; }
 .office-presence-list ul { max-height: 240px; overflow-y: auto; margin: 8px 0 0; padding: 0; list-style: none; }
@@ -473,7 +470,8 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
 .topic-item:hover, .topic-item.is-active { background: #e0f0e7; color: #287761; font-weight: 700; }
 .sheet-panel { display: flex; min-width: 0; min-height: 0; flex-direction: column; background: #fff; }
 .sheet-toolbar, .formula-bar, .sheet-status { display: flex; align-items: center; gap: 12px; }
-.sheet-toolbar { justify-content: space-between; min-height: 38px; overflow-x: auto; border-bottom: 1px solid #d4d4d4; padding: 0 8px; }
+.sheet-toolbar { min-height: 38px; overflow-x: auto; border-bottom: 1px solid #d4d4d4; padding: 0 8px; }
+.sheet-toolbar-right { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; margin-left: auto; }
 .sheet-tab { color: #444; font-size: 12px; font-weight: 600; }
 .sheet-tab-icon { display: inline-grid; width: 18px; height: 18px; margin-right: 4px; place-items: center; border-radius: 2px; background: #217346; color: #fff; font-size: 11px; }
 .sheet-actions { display: flex; align-items: center; gap: 12px; }
@@ -521,8 +519,13 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
 .cell-content::after { content: attr(data-value) ' '; visibility: hidden; }
 .cell-content textarea { resize: none; overflow: hidden; outline: 0; background: transparent; color: #111; }
 .cell-images { display: flex; clear: both; flex-wrap: wrap; gap: 4px; padding: 2px 0 5px; }
+.workbench-sheet tbody td.has-cell-images { padding-right: 22px; }
+.cell-image-toggle { position: absolute; z-index: 3; top: 1px; right: 1px; width: 19px; height: 19px; border: 0; padding: 2px; background: #fff; color: #65756a; cursor: pointer; }
+.cell-image-toggle svg { display: block; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.cell-image-item { position: relative; flex: 0 0 auto; width: 28px; height: 28px; }
 .cell-image-button { flex: 0 0 auto; width: 28px; height: 28px; border: 1px solid #d5ddd7; border-radius: 3px; padding: 0; background: #f7f9f7; cursor: zoom-in; }
 .cell-image-button img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.cell-image-remove { position: absolute; top: -3px; right: -3px; width: 16px; height: 16px; border: 0; border-radius: 50%; padding: 0; background: #fff; color: #6b706c; font-size: 15px; line-height: 15px; cursor: pointer; }
 .office-image-preview { display: block; max-width: 100%; max-height: 75vh; margin: auto; object-fit: contain; }
 .workbench-sheet .cell-author.is-other-author { color: #7993a3; }
 .workbench-sheet td input { color: #111; }
