@@ -34,6 +34,7 @@ let officeDisposed = false;
 const officeCredentialKey = "office_guest_identity_v1";
 const officeSessionKey = "office_account_session_v1";
 const officeResetKey = "office_guest_identity_reset_v1";
+const officeAccountOptOutKey = "office_account_opt_out_token_v1";
 
 function officeIdentityHeaders(identity = officeGuestIdentity) {
   if (officeSessionToken && identity === officeGuestIdentity) return { "X-Office-Session": officeSessionToken };
@@ -55,10 +56,48 @@ async function initializeOfficeIdentity() {
         if (!response.ok) throw new Error("无法验证 Office 登录状态，请检查服务连接");
         const user = await response.json();
         if (user.type !== "user" || !user.username || !user.id) throw new Error("Office 登录状态无效");
+        const mainToken = localStorage.getItem("wwjing_token");
+        if (mainToken && localStorage.getItem(officeAccountOptOutKey) !== mainToken) {
+          const response = await fetch("/api/office/token-login", { method: "POST", cache: "no-store", headers: { Authorization: mainToken, "X-Office-Session": session.token } });
+          if (!response.ok) throw new Error("无法验证鲸界登录状态");
+          const refreshed = await response.json();
+          if (!refreshed.user?.id || !refreshed.user?.username || !/^[A-Za-z0-9_-]{43}$/.test(refreshed.token || "")) throw new Error("Office 登录响应无效");
+          localStorage.setItem(officeSessionKey, JSON.stringify({ token: refreshed.token }));
+          localStorage.setItem("office_room_list_owner_v1", `user:${refreshed.user.id}`);
+          return { account: { id: `user:${refreshed.user.id}`, username: refreshed.user.username }, token: refreshed.token };
+        }
         localStorage.removeItem(officeCredentialKey);
         localStorage.removeItem("office_pending_renames");
         localStorage.setItem("office_room_list_owner_v1", user.id);
         return { account: user, token: session.token };
+      }
+      const mainToken = localStorage.getItem("wwjing_token");
+      if (mainToken && localStorage.getItem(officeAccountOptOutKey) !== mainToken) {
+        const savedGuest = localStorage.getItem(officeCredentialKey);
+        let guest;
+        if (savedGuest) {
+          try { guest = JSON.parse(savedGuest); } catch { throw new Error("本地游客凭证损坏，无法迁移"); }
+          if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(guest?.id || "") || !/^[A-Za-z0-9_-]{43}$/.test(guest?.credential || "")) throw new Error("本地游客凭证损坏，无法迁移");
+        }
+        const response = await fetch("/api/office/token-login", { method: "POST", cache: "no-store", headers: { Authorization: mainToken, ...officeIdentityHeaders(guest) } });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.message || "无法验证鲸界登录状态");
+        if (!result.user?.id || !result.user?.username || !/^[A-Za-z0-9_-]{43}$/.test(result.token || "")) throw new Error("Office 登录响应无效");
+        if (!localStorage.getItem(officeResetKey)) {
+          const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
+          keys.filter((key) => key?.startsWith("office_room_password:")).forEach((key) => localStorage.removeItem(key));
+          localStorage.removeItem("office_joined_rooms");
+          localStorage.removeItem("office_active_room");
+          localStorage.removeItem("office_pending_renames");
+          localStorage.removeItem("office_display_name");
+          localStorage.setItem(officeResetKey, "1");
+        }
+        const account = { id: `user:${result.user.id}`, username: result.user.username, type: "user" };
+        localStorage.setItem(officeSessionKey, JSON.stringify({ token: result.token }));
+        localStorage.removeItem(officeCredentialKey);
+        localStorage.removeItem("office_pending_renames");
+        localStorage.setItem("office_room_list_owner_v1", account.id);
+        return { account, token: result.token };
       }
       let identity;
       const saved = localStorage.getItem(officeCredentialKey);
@@ -1665,6 +1704,7 @@ async function submitOfficeLogin() {
     if (!response.ok) return ElMessage.error(result.message || "登录失败");
     if (!result.user?.id || !result.user?.username || !/^[A-Za-z0-9_-]{43}$/.test(result.token || "")) return ElMessage.error("登录响应无效");
     localStorage.setItem(officeSessionKey, JSON.stringify({ token: result.token }));
+    localStorage.removeItem(officeAccountOptOutKey);
     localStorage.removeItem(officeCredentialKey);
     localStorage.removeItem("office_pending_renames");
     localStorage.removeItem("office_display_name");
@@ -1696,6 +1736,8 @@ async function logoutOfficeAccount() {
     const identity = await response.json().catch(() => ({}));
     if (!response.ok || !identity.id || !identity.credential) return ElMessage.error(identity.message || "退出失败");
     localStorage.setItem(officeCredentialKey, JSON.stringify(identity));
+    const mainToken = localStorage.getItem("wwjing_token");
+    if (mainToken) localStorage.setItem(officeAccountOptOutKey, mainToken);
     localStorage.removeItem(officeSessionKey);
     officeSessionToken = "";
     officeAccount.value = null;

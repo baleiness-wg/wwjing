@@ -26,6 +26,12 @@ X-Office-Guest-Credential: {{officeGuestCredential}}
 
 {"username":"{{username}}","password":"{{password}}"}
 
+### 使用已有鲸界令牌自动登录，可选携带游客凭证以迁移游客数据
+POST {{baseUrl}}/office/token-login
+Authorization: Bearer {{TOKEN}}
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
+
 ### 退出 Office 登录，撤销当前会话并创建新游客身份
 @officeSession = replace-with-office-session
 POST {{baseUrl}}/office/logout
