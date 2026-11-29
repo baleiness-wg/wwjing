@@ -52,8 +52,12 @@ function attachOfficeWebSocket(server) {
      room.columnWidths ||= [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
      const displayName = String(url.searchParams.get("displayName") || request.user.username || "用户").trim().slice(0, 40);
      const user = { id: String(request.user.sub), name: displayName || "用户" };
-     client.officeUser = user;
-     client.officeClientId = String(url.searchParams.get("clientId") || "").slice(0, 100);
+      client.officeUser = user;
+      client.officeClientId = String(url.searchParams.get("clientId") || "").slice(0, 100);
+      const browser = url.searchParams.get("browser");
+      const deviceType = url.searchParams.get("deviceType");
+      client.officeBrowser = ["Edge", "Chrome", "Firefox", "Safari", "Opera", "Samsung Internet"].includes(browser) ? browser : "未知浏览器";
+      client.officeDeviceType = ["desktop", "phone", "tablet"].includes(deviceType) ? deviceType : "unknown";
       const members = listOnlineUsers(room);
       client.send(JSON.stringify({ type: "snapshot", user, topics: room.topics, locks: room.locks, columnWidths: room.columnWidths, revision: room.revision, online: members.length, members }));
      broadcast(room, { type: "presence", count: members.length, members }, client);

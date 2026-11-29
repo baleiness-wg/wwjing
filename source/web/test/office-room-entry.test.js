@@ -631,6 +631,21 @@ test("在线人员以昵称显示并区分同名设备和自己", (t) => {
   assert.deepEqual(state.displayedOnlineMembers.map((member) => member.label), ["小明（1）（我）", "小明（2）", "小李"]);
 });
 
+test("识别常见浏览器和手机、平板、电脑并兼容未知设备", (t) => {
+  const { state } = setup(t, async () => ({ ok: true, json: async () => ({ rooms: [] }) }));
+  const cases = [
+    [{ userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0 Safari/537.36 Edg/120.0" }, "Edge", "desktop"],
+    [{ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) AppleWebKit/605.1.15 CriOS/120.0 Mobile/15E148 Safari/604.1" }, "Chrome", "phone"],
+    [{ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15", maxTouchPoints: 5 }, "Safari", "tablet"],
+    [{ userAgent: "Mozilla/5.0 (Linux; Android 13; Tablet) Chrome/120.0 Safari/537.36" }, "Chrome", "tablet"],
+    [{ userAgent: "Mozilla/5.0 (Linux; Android 13; Mobile) Chrome/120.0 SamsungBrowser/23.0 Safari/537.36" }, "Samsung Internet", "phone"],
+    [{ userAgent: "未知" }, "未知浏览器", "unknown"]
+  ];
+  for (const [info, browser, deviceType] of cases) assert.deepEqual(state.identifyOfficeDevice(info), { browser, deviceType });
+  assert.equal(state.officeDeviceLabel({ browser: "Edge", deviceType: "desktop" }), "Edge · 电脑");
+  assert.equal(state.officeDeviceLabel({}), "未知浏览器 · 未知设备");
+});
+
 test("自动列宽忽略跨列标题并限制长内容的宽度", (t) => {
   const { state } = setup(t, async () => ({ ok: true, json: async () => ({ rooms: [] }) }));
   state.topics = [{ id: "topic", cells: [["标题".repeat(500)], ["名称"], ["内容"]], cellAuthors: {} }];
