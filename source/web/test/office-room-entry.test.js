@@ -34,7 +34,7 @@ function snapshot(value) {
 }
 
 function setup(t, fetchHandler, initial = {}) {
-  const originals = Object.fromEntries(["window", "document", "localStorage", "fetch", "WebSocket", "BroadcastChannel", "Notification"].map((key) => [key, globalThis[key]]));
+  const originals = Object.fromEntries(["window", "document", "localStorage", "fetch", "WebSocket", "BroadcastChannel", "Notification", "navigator"].map((key) => [key, globalThis[key]]));
   const storage = new Map(Object.entries(initial));
   notices.length = 0;
   errors.length = 0;
