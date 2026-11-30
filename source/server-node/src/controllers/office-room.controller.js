@@ -1,4 +1,4 @@
-const { findRoomByName, createNamedRoom, getRoom, removeRoom, countOnlineUsers, commitRoom, withRoomOperation, listRoomsByOwner, listRoomImageKeys } = require("../office/room-manager");
+const { findRoomByName, createNamedRoom, getRoom, removeRoom, countOnlineUsers, commitRoom, withRoomOperation, listRoomsByOwner, listRoomImageKeys } = require("../services/room-manager");
 const oss = require("../services/oss.service");
 
 async function listMine(req, res) {

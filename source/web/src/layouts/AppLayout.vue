@@ -152,9 +152,11 @@ async function loadAiItems() {
   }
 }
 
-onMounted(() => window.addEventListener("wwjing:bookmark-location", updateBookmarkLocation));
-onMounted(() => window.addEventListener("wwjing:open-ai-chat", openGlobalAiChat));
-onMounted(loadAiItems);
+onMounted(() => {
+  window.addEventListener("wwjing:bookmark-location", updateBookmarkLocation);
+  window.addEventListener("wwjing:open-ai-chat", openGlobalAiChat);
+  loadAiItems();
+});
 onBeforeUnmount(() => {
   window.removeEventListener("wwjing:bookmark-location", updateBookmarkLocation);
   window.removeEventListener("wwjing:open-ai-chat", openGlobalAiChat);
@@ -234,9 +236,9 @@ async function submitPassword() {
 
     <el-aside :width="menuVisible ? '220px' : '64px'" class="app-aside">
       <div class="aside-brand" :class="{ 'is-collapsed': !menuVisible }" role="link" tabindex="0" title="Whaleland" @click="go('/transfer')" @keydown.enter="go('/transfer')">
-         <img class="brand-mark-image" src="/whale.svg" alt="Whaleland" />
+        <img class="brand-mark-image" src="/whale.svg" alt="Whaleland" />
         <div v-if="menuVisible" class="aside-brand-copy">
-           <strong>Whaleland</strong>
+          <strong>Whaleland</strong>
         </div>
         <el-button
           v-if="isMobile()"
@@ -319,39 +321,45 @@ async function submitPassword() {
           </el-dropdown>
         </div>
       </el-header>
-       <el-main class="app-main" :class="{ 'bookmark-main': route.path.startsWith('/tools/bookmarks') }">
+      <el-main class="app-main" :class="{ 'bookmark-main': route.path.startsWith('/tools/bookmarks') }">
         <router-view />
       </el-main>
     </el-container>
-      <button class="global-whale-button" :class="{ 'is-dragging': draggingWhale }" :style="{ right: `${whalePosition.right}px`, top: `${whalePosition.top}px` }" title="和 AI 讨论收藏" @pointerdown="beginWhaleDrag" @click="openWhale">
-        <img src="/whale.svg" alt="" />
-      </button>
-     <el-dialog v-model="passwordDialogVisible" title="修改密码" width="min(92vw, 420px)">
-    <el-form label-position="top" @submit.prevent="submitPassword">
-      <el-form-item label="当前密码"><el-input v-model="passwordForm.currentPassword" type="password" show-password /></el-form-item>
-      <el-form-item label="新密码"><el-input v-model="passwordForm.newPassword" type="password" show-password /></el-form-item>
-      <el-form-item label="确认新密码"><el-input v-model="passwordForm.confirmPassword" type="password" show-password @keyup.enter="submitPassword" /></el-form-item>
-    </el-form>
-    <template #footer>
-      <el-button @click="passwordDialogVisible = false">取消</el-button>
-      <el-button type="primary" :loading="passwordLoading" @click="submitPassword">确认修改</el-button>
-    </template>
-  </el-dialog>
-  <el-dialog v-model="profileDialogVisible" title="个人信息" width="min(92vw, 680px)">
-    <el-input
-      v-model="profileDescription"
-      type="textarea"
-      :rows="12"
-      maxlength="4000"
-      show-word-limit
-      placeholder="告诉 AI 你的兴趣、习惯、目标和偏好"
-    />
-    <template #footer>
-      <el-button @click="profileDialogVisible = false">取消</el-button>
-      <el-button type="primary" :loading="profileLoading" @click="submitProfile">保存</el-button>
-    </template>
-  </el-dialog>
-  <AiChatPanel v-model="aiChatVisible" :context="aiContext" />
+    <button class="global-whale-button" :class="{ 'is-dragging': draggingWhale }" :style="{ right: `${whalePosition.right}px`, top: `${whalePosition.top}px` }" title="和 AI 讨论收藏" @pointerdown="beginWhaleDrag" @click="openWhale">
+      <img src="/whale.svg" alt="" />
+    </button>
+    <el-dialog v-model="passwordDialogVisible" title="修改密码" width="min(92vw, 420px)">
+      <el-form label-position="top" @submit.prevent="submitPassword">
+        <el-form-item label="当前密码">
+          <el-input v-model="passwordForm.currentPassword" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="passwordForm.newPassword" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="确认新密码">
+          <el-input v-model="passwordForm.confirmPassword" type="password" show-password @keyup.enter="submitPassword" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="passwordDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="passwordLoading" @click="submitPassword">确认修改</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog v-model="profileDialogVisible" title="个人信息" width="min(92vw, 680px)">
+      <el-input
+        v-model="profileDescription"
+        type="textarea"
+        :rows="12"
+        maxlength="4000"
+        show-word-limit
+        placeholder="告诉 AI 你的兴趣、习惯、目标和偏好"
+      />
+      <template #footer>
+        <el-button @click="profileDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="profileLoading" @click="submitProfile">保存</el-button>
+      </template>
+    </el-dialog>
+    <AiChatPanel v-model="aiChatVisible" :context="aiContext" />
   </el-container>
  
 </template>

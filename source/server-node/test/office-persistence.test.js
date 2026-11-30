@@ -7,7 +7,7 @@ const bcrypt = require("bcryptjs");
 const { spawn } = require("node:child_process");
 const { Pool } = require("pg");
 const WebSocket = require("ws");
-const { initializeRoomStorage, createNamedRoom, getRoom, commitRoom, withRoomOperation } = require("../src/office/room-manager");
+const { initializeRoomStorage, createNamedRoom, getRoom, commitRoom, withRoomOperation } = require("../src/services/room-manager");
 
 const temporaryRoot = path.resolve(__dirname, "../../../.test-tmp");
 

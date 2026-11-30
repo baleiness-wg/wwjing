@@ -1,0 +1,58 @@
+﻿const { findRoomByName, createNamedRoom, getRoom, removeRoom, countOnlineUsers, commitRoom, withRoomOperation, listRoomsByOwner, listRoomImageKeys } = require("../office/room-manager");
+const oss = require("../services/oss.service");
+
+async function listMine(req, res) {
+  if (!req.auth.userId) return res.json({ rooms: [] });
+  const rooms = await withRoomOperation("office", () => listRoomsByOwner(String(req.auth.sub)));
+  return res.json({ rooms });
+}
+
+async function list(req, res) {
+  const name = typeof req.query.name === "string" ? req.query.name.trim() : "";
+  if (!name || name.length > 80) return res.status(400).json({ message: "璇疯緭鍏ュ畬鏁存埧闂村悕绉? });
+  const room = await withRoomOperation("office", () => findRoomByName(name));
+  if (!room) return res.status(404).json({ message: "鏈壘鍒拌鎴块棿" });
+  return res.json({ room: { id: room.id, name: room.name, protected: Boolean(room.password), online: countOnlineUsers(room) } });
+}
+
+async function create(req, res) {
+  const name = String(req.body?.name || "").trim();
+  const password = String(req.body?.password || "");
+  if (!name || name.length > 80 || password.length < 4 || password.length > 120) return res.status(400).json({ message: "鎴块棿鍚嶇О椤讳负 1 鑷?80 涓瓧绗︼紝瀵嗙爜椤讳负 4 鑷?120 涓瓧绗? });
+  let room;
+  try { room = await withRoomOperation("office", async () => {
+    if (!await req.verifyOfficeIdentity()) return undefined;
+    return createNamedRoom(name, password, String(req.auth.sub), req.auth.username);
+  }); }
+  catch (error) { if (error.code === "23505") return res.status(409).json({ message: "鎴块棿鍚嶇О宸插瓨鍦紝璇蜂娇鐢ㄥ叾浠栧悕绉? }); throw error; }
+  if (room === undefined) return res.status(401).json({ message: "韬唤宸插け鏁? });
+  if (!room) return res.status(409).json({ message: "鎴块棿鍚嶇О宸插瓨鍦紝璇蜂娇鐢ㄥ叾浠栧悕绉? });
+  res.status(201).json({ room: { id: room.id, name: room.name, protected: true, online: 0 } });
+}
+
+async function updatePassword(req, res) {
+  return withRoomOperation("office", async () => {
+  if (!await req.verifyOfficeIdentity()) return res.status(401).json({ message: "韬唤宸插け鏁? });
+  const room = getRoom(req.params.id);
+  const ownerMatches = room && room.ownerId === String(req.auth.sub);
+  if (!ownerMatches) return res.status(403).json({ message: "鏃犳潈淇敼姝ゆ埧闂? });
+  const password = String(req.body?.password || "");
+  if (password.length < 4) return res.status(400).json({ message: "瀵嗙爜鑷冲皯 4 浣? });
+  await commitRoom(room, () => { room.password = password.slice(0, 120); });
+  res.json({ ok: true });
+  });
+}
+
+async function remove(req, res) {
+  return withRoomOperation("office", async () => {
+  if (!await req.verifyOfficeIdentity()) return res.status(401).json({ message: "韬唤宸插け鏁? });
+  const room = getRoom(req.params.id);
+  if (!room || room.ownerId !== String(req.auth.sub)) return res.status(403).json({ message: "鏃犳潈鍒犻櫎姝ゆ埧闂? });
+  const keys = listRoomImageKeys(req.params.id);
+  await removeRoom(req.params.id);
+  for (const key of keys) oss.removeObject(key).catch((error) => console.error("Office 鎴块棿鍥剧墖娓呯悊澶辫触", error));
+  res.status(204).end();
+  });
+}
+
+module.exports = { list, listMine, create, updatePassword, remove };

@@ -1,4 +1,4 @@
-const { verifyIdentity } = require("../office/guest-service");
+const { verifyIdentity } = require("../services/guest-service");
 
 module.exports = [
   async (req, res, next) => {

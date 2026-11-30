@@ -3,8 +3,8 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const WebSocket = require("ws");
 const app = require("../src/app");
-const { attachOfficeWebSocket } = require("../src/office/office-ws");
-const { createNamedRoom, removeRoom } = require("../src/office/room-manager");
+const { attachOfficeWebSocket } = require("../src/utils/office-ws");
+const { createNamedRoom, removeRoom } = require("../src/services/room-manager");
 const { testGuest } = require("./office-test-guests");
 
 test("房间在线设备隔离、同设备去重并同步改名及离开", async (t) => {

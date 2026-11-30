@@ -1,0 +1,12 @@
+﻿const { verifyIdentity } = require("../office/guest-service");
+
+module.exports = [
+  async (req, res, next) => {
+    try {
+      req.verifyOfficeIdentity = () => verifyIdentity(req.headers["x-office-guest-id"], req.headers["x-office-guest-credential"], req.headers["x-office-session"]);
+      req.auth = await req.verifyOfficeIdentity();
+      if (!req.auth) return res.status(401).json({ message: "娓稿韬唤鏃犳晥锛岃鎭㈠鍘熸湁鍑瘉" });
+      next();
+    } catch (error) { next(error); }
+  }
+];

@@ -5,12 +5,12 @@ dns.setDefaultResultOrder("ipv4first");
 
 const http = require("node:http");
 const app = require("./src/app");
-const { attachOfficeWebSocket } = require("./src/office/office-ws");
+const { attachOfficeWebSocket } = require("./src/utils/office-ws");
 const config = require("./src/config");
 const logger = require("./src/logger");
 const { scheduleCoverRefresh } = require("./src/services/cover-refresh.service");
-const { initializeRoomStorage } = require("./src/office/room-manager");
-const { createRoomRepository } = require("./src/office/room-repository");
+const { initializeRoomStorage } = require("./src/services/room-manager");
+const { createRoomRepository } = require("./src/services/room-repository");
 const pool = require("./src/db");
 
 const server = http.createServer(app);

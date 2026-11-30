@@ -150,7 +150,7 @@ async function initializeOfficeIdentity() {
   })();
   try {
     const identity = await officeIdentityPending;
-  if (officeDisposed) return;
+    if (officeDisposed) return;
     officeAccount.value = identity.account || null;
     officeSessionToken = identity.token || "";
     officeGuestIdentity = identity.account ? null : identity;
@@ -266,6 +266,32 @@ function ensureImageLoaded(image) {
   imageLoading.add(image.id);
   imageQueue.push({ image, roomId });
   pumpImageQueue();
+}
+
+function applyCellAuthor(topic, author) {
+  if (!topic || !author?.key) return;
+  (topic.cellAuthors ||= {})[author.key] = author.name || "";
+  if (author.clientId) (topic.cellAuthorIds ||= {})[author.key] = author.clientId;
+  if (author.editedAt) (topic.cellEditedAt ||= {})[author.key] = author.editedAt;
+}
+
+function clearCellAuthor(topic, key) {
+  if (!topic || !key) return;
+  if (topic.cellAuthors) delete topic.cellAuthors[key];
+  if (topic.cellAuthorIds) delete topic.cellAuthorIds[key];
+  if (topic.cellEditedAt) delete topic.cellEditedAt[key];
+}
+
+// 兼容旧数据：只有图片没有文字、且没有单元格作者时，用图片作者补齐左侧 ID。
+function hydrateImageAuthors() {
+  for (const topic of topics.value) {
+    for (const image of topic.images || []) {
+      const key = `${image.row}:${image.column}`;
+      if (String(topic.cells?.[image.row]?.[image.column] || "").trim()) continue;
+      if (topic.cellAuthors?.[key]) continue;
+      applyCellAuthor(topic, { key, name: image.authorName, clientId: image.author, editedAt: image.at });
+    }
+  }
 }
 
 function readClipboardImageFiles(event) {
@@ -416,8 +442,10 @@ async function pasteCellImages(event, row, column) {
       if (roomId !== activeRoomId.value) return;
       const image = result.image;
       imageUrls[image.id] = URL.createObjectURL(blob);
+      const topic = activeTopic.value;
       const list = currentTopicImages();
       if (list && !list.some((item) => item.id === image.id)) list.push(image);
+      applyCellAuthor(topic, result.author);
       const editor = document.querySelector(`.cell-editor[data-cell-key="${cellKey(row, column)}"]`);
       if (editor && document.activeElement === editor) {
         const node = buildInlineImageNode(image);
@@ -1091,6 +1119,7 @@ function applySnapshot(snapshot) {
   if (topicsChanged) {
     topics.value = snapshot.topics;
     appliedTopicsRevision = revision;
+    hydrateImageAuthors();
   }
   const locks = snapshot.locks || {};
   if (JSON.stringify(cellLocks.value) !== JSON.stringify(locks)) cellLocks.value = locks;
@@ -1129,7 +1158,7 @@ function connect() {
       officeIdentityError.value = "游客凭证无效，请恢复原有凭证";
       return;
     }
-  if (event.code === 4003) {
+    if (event.code === 4003) {
       connectionText.value = "连接失败";
       if (cancelledRoomEntries.has(connectionRoomId)) return;
       if (!rooms.value.some((room) => room.id === connectionRoomId) && pendingRoom.value?.id !== connectionRoomId) {
@@ -1162,21 +1191,21 @@ function connect() {
       onlineMembers.value = Array.isArray(message.members) ? message.members.filter((member) => typeof member?.name === "string" && typeof member?.clientId === "string") : [];
     }
     if (["cell:updated", "cell:draft", "sheet:initialized", "sheet:replaced", "topic:created", "user:renamed", "image:added", "image:removed"].includes(message.type)) snapshotSequence += 1;
-      if (message.type === "snapshot") {
-        window.clearTimeout(snapshotFallbackTimer);
-        if (renameInFlight) return;
-        syncPendingRename();
-        if (roomSnapshotReady && Number.isFinite(message.revision) && Number.isFinite(lastSnapshotRevision) && message.revision < lastSnapshotRevision) return;
-        if (roomSnapshotReady) snapshotSequence += 1;
-        applySnapshot(message);
-      } else if (message.type === "cell:unlock") {
-        delete cellLocks.value[message.key];
-      } else if (message.type === "column:resized") {
-        columnWidths.value[message.index] = message.width;
-        applyLocalImageWidths();
-      } else if (message.type === "cell:editing" || message.type === "cell:editing-end") {
-        if (message.type === "cell:editing") cellLocks.value[message.key] = message.user;
-        else delete cellLocks.value[message.key];
+    if (message.type === "snapshot") {
+      window.clearTimeout(snapshotFallbackTimer);
+      if (renameInFlight) return;
+      syncPendingRename();
+      if (roomSnapshotReady && Number.isFinite(message.revision) && Number.isFinite(lastSnapshotRevision) && message.revision < lastSnapshotRevision) return;
+      if (roomSnapshotReady) snapshotSequence += 1;
+      applySnapshot(message);
+    } else if (message.type === "cell:unlock") {
+      delete cellLocks.value[message.key];
+    } else if (message.type === "column:resized") {
+      columnWidths.value[message.index] = message.width;
+      applyLocalImageWidths();
+    } else if (message.type === "cell:editing" || message.type === "cell:editing-end") {
+      if (message.type === "cell:editing") cellLocks.value[message.key] = message.user;
+      else delete cellLocks.value[message.key];
     } else if (message.type === "cell:lock-rejected") {
       if (editingCell.value === message.key) editingCell.value = null;
       ElMessage.warning(`${message.user || "其他用户"}正在编辑此单元格`);
@@ -1200,64 +1229,73 @@ function connect() {
       renameInFlight = false;
       if (message.requestId) delete pendingUpdates[message.requestId];
       ElMessage.error(message.message || "房间保存失败，请稍后重试");
-      } else if (message.type === "topic:created") {
-        topics.value.push(message.topic);
-        selectTopic(message.topic);
+    } else if (message.type === "topic:created") {
+      topics.value.push(message.topic);
+      selectTopic(message.topic);
       if (message.user !== currentDisplayName.value) notifyOffice({ user: message.user }, `新建了话题“${message.topic.name}”`);
     } else if (message.type === "cell:draft") {
       const topic = topics.value.find((item) => item.id === message.topicId);
       if (!topic || editingCell.value === `${message.topicId}:${message.row}:${message.column}`) return;
       topic.cells[message.row] ||= [];
       topic.cells[message.row][message.column] = message.value;
-      } else if (message.type === "image:added") {
-        const topic = topics.value.find((item) => item.id === message.topicId);
-        if (!topic || !message.image) return;
-        topic.images ||= [];
-        if (!topic.images.some((image) => image.id === message.image.id)) topic.images.push(message.image);
-        applyLocalImageWidths();
-      } else if (message.type === "image:removed") {
-        const topic = topics.value.find((item) => item.id === message.topicId);
-        const index = topic?.images?.findIndex((image) => image.id === message.id) ?? -1;
-        if (topic && index >= 0) topic.images.splice(index, 1);
-      } else if (message.type === "image:error") {
-        const topic = topics.value.find((item) => item.id === activeTopicId.value);
-        const index = topic?.images?.findIndex((image) => image.id === message.id) ?? -1;
-        if (topic && index >= 0) topic.images.splice(index, 1);
-        ElMessage.warning(message.message || "图片保存失败");
-      } else if (message.type === "sheet:initialized") {
-        const topicIndex = topics.value.findIndex((item) => item.id === message.topic.id);
-        if (topicIndex >= 0) topics.value[topicIndex] = message.topic;
-        if (message.columnWidths) columnWidths.value = message.columnWidths;
-        if (message.topic.cellStyles) delete message.topic.cellStyles;
-        if (message.topic.imported) delete message.topic.imported;
-        if (message.topic.rowHeights) rowHeights.value = message.topic.rowHeights;
-        Object.keys(drafts).filter((key) => key.startsWith(`${message.topic.id}:`)).forEach((key) => delete drafts[key]);
-        Object.keys(pendingLocalValues).filter((key) => key.startsWith(`${message.topic.id}:`)).forEach((key) => delete pendingLocalValues[key]);
-        Object.keys(unreadCells.value).filter((key) => key.startsWith(`${message.topic.id}:`)).forEach((key) => delete unreadCells.value[key]);
-        if (message.topic.id === activeTopicId.value) selectTopic(message.topic);
-        notifySnapshotUpdate({ topics: topics.value, revision: message.revision }, true);
-        saveState.value = "已同步";
-      } else if (message.type === "sheet:replaced") {
-        const topicIndex = topics.value.findIndex((item) => item.id === message.topic.id);
-        if (topicIndex >= 0) topics.value[topicIndex] = message.topic;
-        if (message.columnWidths) columnWidths.value = message.columnWidths;
-        if (message.rowHeights) rowHeights.value = message.rowHeights;
-        Object.keys(drafts).filter((key) => key.startsWith(`${message.topic.id}:`)).forEach((key) => delete drafts[key]);
-        Object.keys(pendingLocalValues).filter((key) => key.startsWith(`${message.topic.id}:`)).forEach((key) => delete pendingLocalValues[key]);
-        Object.keys(unreadCells.value).filter((key) => key.startsWith(`${message.topic.id}:`)).forEach((key) => delete unreadCells.value[key]);
-        if (message.topic.id === activeTopicId.value) selectTopic(message.topic);
-        notifySnapshotUpdate({ topics: topics.value, revision: message.revision }, true);
-        saveState.value = "已同步";
-      } else if (message.type === "user:renamed") {
-        for (const topic of topics.value) {
-          for (const [key, author] of Object.entries(topic.cellAuthors || {})) {
-            if ((message.clientId && topic.cellAuthorIds?.[key] === message.clientId) || (!topic.cellAuthorIds?.[key] && author === message.oldName)) {
-              topic.cellAuthors[key] = message.name;
-              if (message.clientId) (topic.cellAuthorIds ||= {})[key] = message.newClientId || message.clientId;
-            }
+    } else if (message.type === "image:added") {
+      const topic = topics.value.find((item) => item.id === message.topicId);
+      if (!topic || !message.image) return;
+      topic.images ||= [];
+      const isNewImage = !topic.images.some((image) => image.id === message.image.id);
+      if (isNewImage) topic.images.push(message.image);
+      applyCellAuthor(topic, message.author);
+      // 与文字编辑一致：其他人粘贴图片时提示并标记该单元格未读。
+      const author = message.author || {};
+      if (isNewImage && author.key && !isOwnEdit(author.clientId, author.name)) {
+        notifyOffice({ user: author.name, clientId: author.clientId }, "粘贴了图片");
+        unreadCells.value[`${message.topicId}:${author.key}`] = true;
+      }
+      applyLocalImageWidths();
+    } else if (message.type === "image:removed") {
+      const topic = topics.value.find((item) => item.id === message.topicId);
+      const index = topic?.images?.findIndex((image) => image.id === message.id) ?? -1;
+      if (topic && index >= 0) topic.images.splice(index, 1);
+      if (message.clearAuthor) clearCellAuthor(topic, message.authorKey);
+    } else if (message.type === "image:error") {
+      const topic = topics.value.find((item) => item.id === activeTopicId.value);
+      const index = topic?.images?.findIndex((image) => image.id === message.id) ?? -1;
+      if (topic && index >= 0) topic.images.splice(index, 1);
+      ElMessage.warning(message.message || "图片保存失败");
+    } else if (message.type === "sheet:initialized") {
+      const topicIndex = topics.value.findIndex((item) => item.id === message.topic.id);
+      if (topicIndex >= 0) topics.value[topicIndex] = message.topic;
+      if (message.columnWidths) columnWidths.value = message.columnWidths;
+      if (message.topic.cellStyles) delete message.topic.cellStyles;
+      if (message.topic.imported) delete message.topic.imported;
+      if (message.topic.rowHeights) rowHeights.value = message.topic.rowHeights;
+      Object.keys(drafts).filter((key) => key.startsWith(`${message.topic.id}:`)).forEach((key) => delete drafts[key]);
+      Object.keys(pendingLocalValues).filter((key) => key.startsWith(`${message.topic.id}:`)).forEach((key) => delete pendingLocalValues[key]);
+      Object.keys(unreadCells.value).filter((key) => key.startsWith(`${message.topic.id}:`)).forEach((key) => delete unreadCells.value[key]);
+      if (message.topic.id === activeTopicId.value) selectTopic(message.topic);
+      notifySnapshotUpdate({ topics: topics.value, revision: message.revision }, true);
+      saveState.value = "已同步";
+    } else if (message.type === "sheet:replaced") {
+      const topicIndex = topics.value.findIndex((item) => item.id === message.topic.id);
+      if (topicIndex >= 0) topics.value[topicIndex] = message.topic;
+      if (message.columnWidths) columnWidths.value = message.columnWidths;
+      if (message.rowHeights) rowHeights.value = message.rowHeights;
+      Object.keys(drafts).filter((key) => key.startsWith(`${message.topic.id}:`)).forEach((key) => delete drafts[key]);
+      Object.keys(pendingLocalValues).filter((key) => key.startsWith(`${message.topic.id}:`)).forEach((key) => delete pendingLocalValues[key]);
+      Object.keys(unreadCells.value).filter((key) => key.startsWith(`${message.topic.id}:`)).forEach((key) => delete unreadCells.value[key]);
+      if (message.topic.id === activeTopicId.value) selectTopic(message.topic);
+      notifySnapshotUpdate({ topics: topics.value, revision: message.revision }, true);
+      saveState.value = "已同步";
+    } else if (message.type === "user:renamed") {
+      for (const topic of topics.value) {
+        for (const [key, author] of Object.entries(topic.cellAuthors || {})) {
+          if ((message.clientId && topic.cellAuthorIds?.[key] === message.clientId) || (!topic.cellAuthorIds?.[key] && author === message.oldName)) {
+            topic.cellAuthors[key] = message.name;
+            if (message.clientId) (topic.cellAuthorIds ||= {})[key] = message.newClientId || message.clientId;
           }
         }
-      } else if (message.type === "cell:updated") {
+      }
+    } else if (message.type === "cell:updated") {
       const eventKey = `${message.row}:${message.column}`;
       const updateKey = `${message.topicId}:${eventKey}`;
       const wasNotified = message.editedAt && notifiedEdits.get(`${message.topicId}:${eventKey}`) === message.editedAt;
@@ -1338,12 +1376,14 @@ async function flushEditingCell() {
   topic.cellAuthors ||= {};
   topic.cellEditedAt ||= {};
   const authorKey = `${row}:${column}`;
+  // 仅粘贴图片、没有文字的单元格仍需保留左侧作者 ID，不能因清空文字而删除作者。
+  const hasImages = (topic.images || []).some((image) => image.row === row && image.column === column);
   if (String(value).trim()) {
     topic.cellAuthors[authorKey] = currentDisplayName.value;
     (topic.cellAuthorIds ||= {})[authorKey] = officeClientId;
     topic.cellEditedAt[authorKey] = Date.now();
     rememberEdit(topicId, authorKey, topic.cellEditedAt[authorKey]);
-  } else {
+  } else if (!hasImages) {
     delete topic.cellAuthors[authorKey];
     if (topic.cellAuthorIds) delete topic.cellAuthorIds[authorKey];
     delete topic.cellEditedAt[authorKey];
@@ -2143,12 +2183,17 @@ async function submitPassword() {
 
 onMounted(() => {
   document.addEventListener("scroll", handleOfficeScroll, true);
-  initializeOfficeIdentity();
-});
-onMounted(() => document.addEventListener("visibilitychange", resumeOffice));
-onMounted(() => {
+  document.addEventListener("visibilitychange", resumeOffice);
   window.addEventListener("focus", resumeOffice);
   window.addEventListener("blur", handleOfficeWindowBlur);
+  document.addEventListener("focusout", handleFocusOut, true);
+  document.addEventListener("focusin", handleFocusIn, true);
+  document.addEventListener("click", handleCellClick, true);
+  document.addEventListener("pointerdown", handleOfficePointerDown, true);
+  initializeOfficeIdentity();
+  snapshotTimer = window.setInterval(() => {
+    if (officeIdentityReady.value && (socket.value?.readyState !== WebSocket.OPEN || document.visibilityState === "visible")) loadSnapshotForCurrentRoom();
+  }, 15000);
 });
 watch(roomDialogVisible, (visible) => {
   if (!visible) {
@@ -2156,17 +2201,6 @@ watch(roomDialogVisible, (visible) => {
     if (pendingRoomId.value) cancelledRoomEntries.add(pendingRoomId.value);
   }
 }, { flush: "sync" });
-onMounted(() => {
-  snapshotTimer = window.setInterval(() => {
-    if (officeIdentityReady.value && (socket.value?.readyState !== WebSocket.OPEN || document.visibilityState === "visible")) loadSnapshotForCurrentRoom();
-  }, 15000);
-});
-onMounted(() => {
-  document.addEventListener("focusout", handleFocusOut, true);
-  document.addEventListener("focusin", handleFocusIn, true);
-  document.addEventListener("click", handleCellClick, true);
-  document.addEventListener("pointerdown", handleOfficePointerDown, true);
-});
 onUnmounted(() => {
   resetImageState();
   officeDisposed = true;
@@ -2206,22 +2240,221 @@ onUnmounted(() => {
 <template>
   <div class="office-page">
     <div v-if="officeMessage" class="office-notice" role="status">{{ officeMessage }}</div>
-    <header class="office-titlebar"><span class="office-app-icon">X</span><strong>{{ activeRoomName }}</strong><span class="office-save">{{ title }}</span><span class="office-online"><span class="presence-dot"></span>{{ pendingRoomId && pendingRoomId !== activeRoomId ? '进入中…' : roomActionLoading && roomDialogMode === 'create' ? '创建中…' : connectionText }}</span><el-dropdown trigger="click"><button type="button" class="office-user" :disabled="!officeIdentityReady || officeLoginLoading">{{ currentDisplayName }}⌄</button><template #dropdown><el-dropdown-menu><el-dropdown-item v-if="!officeAccount" @click="renameGuest">修改游客昵称</el-dropdown-item><el-dropdown-item v-if="!officeAccount" @click="beginOfficeLogin">登录</el-dropdown-item><el-dropdown-item v-else @click="logoutOfficeAccount">退出登录</el-dropdown-item></el-dropdown-menu></template></el-dropdown></header>
-    <nav class="office-ribbon"><button>文件</button><button class="is-active">开始</button><button>插入</button><button>布局</button><button>审阅</button><span class="ribbon-separator"></span><span class="ribbon-tool">剪切</span><span class="ribbon-tool">复制</span><span class="ribbon-tool">粘贴</span><span class="ribbon-separator"></span><span class="ribbon-tool">自动换行</span><span class="ribbon-tool">筛选</span></nav>
+    <header class="office-titlebar">
+      <span class="office-app-icon">X</span>
+      <strong>{{ activeRoomName }}</strong>
+      <span class="office-save">{{ title }}</span>
+      <span class="office-online">
+        <span class="presence-dot"></span>{{ pendingRoomId && pendingRoomId !== activeRoomId ? '进入中…' : roomActionLoading && roomDialogMode === 'create' ? '创建中…' : connectionText }}
+      </span>
+      <el-dropdown trigger="click">
+        <button type="button" class="office-user" :disabled="!officeIdentityReady || officeLoginLoading">{{ currentDisplayName }}⌄</button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item v-if="!officeAccount" @click="renameGuest">修改游客昵称</el-dropdown-item>
+            <el-dropdown-item v-if="!officeAccount" @click="beginOfficeLogin">登录</el-dropdown-item>
+            <el-dropdown-item v-else @click="logoutOfficeAccount">退出登录</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+    </header>
+    <nav class="office-ribbon">
+      <button>文件</button>
+      <button class="is-active">开始</button>
+      <button>插入</button>
+      <button>布局</button>
+      <button>审阅</button>
+      <span class="ribbon-separator"></span>
+      <span class="ribbon-tool">剪切</span>
+      <span class="ribbon-tool">复制</span>
+      <span class="ribbon-tool">粘贴</span>
+      <span class="ribbon-separator"></span>
+      <span class="ribbon-tool">自动换行</span>
+      <span class="ribbon-tool">筛选</span>
+    </nav>
     <section class="workbench-shell">
-      <aside v-if="!roomListCollapsed" class="office-room-list"><div class="office-room-head"><strong>我的房间</strong><span><button type="button" title="搜索房间" aria-label="搜索房间" :disabled="roomActionLoading" @click="openRoomSearch">⌕</button><button type="button" title="新建房间" :disabled="roomActionLoading" @click="beginCreateRoom">＋</button><button type="button" class="room-collapse-button" title="收起房间列表" aria-label="收起房间列表" @click="roomListCollapsed = true">‹</button></span></div><div v-for="room in rooms" :key="room.id" class="office-room-row"><button type="button" class="office-room-item" :class="{ 'is-active': room.id === activeRoomId || room.id === pendingRoomId }" @click="enterRoom(room)">{{ room.name }}<small>{{ room.protected ? '🔒' : '' }}</small></button><el-dropdown trigger="click"><button type="button" class="office-room-more">⋯</button><template #dropdown><el-dropdown-menu><el-dropdown-item @click="forgetRoom(room)">从列表移除</el-dropdown-item><el-dropdown-item @click="changeRoomPassword(room)">修改密码</el-dropdown-item><el-dropdown-item divided @click="deleteRoom(room)">删除房间</el-dropdown-item></el-dropdown-menu></template></el-dropdown></div></aside>
+      <aside v-if="!roomListCollapsed" class="office-room-list">
+        <div class="office-room-head">
+          <strong>我的房间</strong>
+          <span>
+            <button type="button" title="搜索房间" aria-label="搜索房间" :disabled="roomActionLoading" @click="openRoomSearch">⌕</button>
+            <button type="button" title="新建房间" :disabled="roomActionLoading" @click="beginCreateRoom">＋</button>
+            <button type="button" class="room-collapse-button" title="收起房间列表" aria-label="收起房间列表" @click="roomListCollapsed = true">‹</button>
+          </span>
+        </div>
+        <div v-for="room in rooms" :key="room.id" class="office-room-row">
+          <button type="button" class="office-room-item" :class="{ 'is-active': room.id === activeRoomId || room.id === pendingRoomId }" @click="enterRoom(room)">{{ room.name }}<small>{{ room.protected ? '🔒' : '' }}</small></button>
+          <el-dropdown trigger="click">
+            <button type="button" class="office-room-more">⋯</button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item @click="forgetRoom(room)">从列表移除</el-dropdown-item>
+                <el-dropdown-item @click="changeRoomPassword(room)">修改密码</el-dropdown-item>
+                <el-dropdown-item divided @click="deleteRoom(room)">删除房间</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
+      </aside>
       <button v-else type="button" class="office-room-expand" title="展开房间列表" aria-label="展开房间列表" @click="roomListCollapsed = false">›</button>
-       <div v-if="!officeIdentityReady" class="office-empty-room"><h2>游客身份</h2><p>{{ officeIdentityError || '正在验证游客身份…' }}</p><button v-if="officeIdentityError" type="button" @click="initializeOfficeIdentity">重试</button></div><div v-else-if="!activeRoomId" class="office-empty-room"><h2>加入或创建房间</h2><p>搜索房间名称并输入密码，或创建新房间。</p><div class="office-empty-actions"><button type="button" :disabled="roomActionLoading" @click="openRoomSearch">搜索房间</button><button type="button" :disabled="roomActionLoading" @click="beginCreateRoom">＋ 创建房间</button></div></div><div v-else class="sheet-panel" :class="{ 'is-imported-sheet': importedSheet }">
-         <div class="sheet-toolbar"><div class="sheet-tab"><span class="sheet-tab-icon">▦</span> 工作表</div><div class="sheet-actions"><button type="button" class="sheet-clear-button" @click="clearCurrentSheet">初始化</button><button type="button" @click="importFileInput?.click()">导入 Excel</button><input ref="importFileInput" class="office-hidden-file-input" type="file" accept=".xlsx,.xlsm" @change="importExcel"></div><span class="sheet-save-state">{{ saveState }}</span><div class="sheet-toolbar-right"><button type="button" class="office-notification-button" @click="configureOfficeNotifications">{{ notificationButtonText }}</button><el-popover placement="bottom-end" trigger="click" :width="280"><template #reference><button type="button" class="office-online-count" aria-label="查看当前房间在线人员">在线{{ onlineCount === null ? '—' : onlineCount }}人</button></template><div class="office-presence-list"><strong>当前房间在线人员</strong><p v-if="onlineCount === null">连接中，在线状态暂不可用</p><p v-else-if="!displayedOnlineMembers.length">暂无在线人员详情</p><ul v-else><li v-for="(member, index) in displayedOnlineMembers" :key="member.clientId || index"><span>{{ member.label }}</span><small>{{ member.deviceLabel }}</small></li></ul></div></el-popover></div></div>
-        <div class="formula-bar"><span class="name-box">{{ selectedCell }}</span><span class="formula-symbol">fx</span><input value="点击单元格编辑内容" readonly aria-label="公式栏提示"></div>
-        <div class="sheet-scroll"><table class="workbench-sheet" :style="{ width: `${sheetWidth}px` }"><colgroup><col class="col-row-number"><col v-for="(_, index) in sheetColumns" :key="index" :style="{ width: `${columnWidths[index]}px` }"></colgroup><thead><tr class="column-letters" :style="{ height: `${rowHeights.letters || 26}px` }"><th class="row-number"></th><th v-for="(_, index) in sheetColumns" :key="index">{{ String.fromCharCode(65 + index) }}<span class="column-resize-handle" @mousedown="beginResize(index, $event)"></span><span class="row-resize-handle" @mousedown="beginRowResize(0, $event)"></span></th></tr><tr class="sheet-title-row" :style="{ height: `${rowHeights.title || 30}px` }"><th class="row-number">1</th><th :colspan="sheetColumns.length" class="sheet-title-cell"><template v-if="fixedCellAuthor(0, 0)"><span class="cell-author">{{ fixedCellAuthor(0, 0) }}</span><span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.['0:0']) }}：</span></template><input :value="title" aria-label="表格标题" @input="updateTitle($event.target.value)"><span class="row-resize-handle" @mousedown="beginRowResize(1, $event)"></span></th></tr><tr class="sheet-header" :style="{ height: `${rowHeights.header || 28}px` }"><th class="row-number">2</th><th v-for="(_, index) in sheetColumns" :key="index"><template v-if="index < 7 && fixedCellAuthor(1, index)"><span class="cell-author">{{ fixedCellAuthor(1, index) }}</span><span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.[`1:${index}`]) }}：</span></template><input v-if="index < 7" :value="columns[index]" :aria-label="`第 ${index + 1} 列标题`" @input="updateHeader(index, $event.target.value)"></th></tr></thead><tbody><tr v-for="(row, rowIndex) in rows" :key="rowIndex" :style="{ height: `${rowHeights[rowIndex + 2] || 28}px` }"><td class="row-number">{{ rowIndex + 3 }}</td><td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}` }" @click="selectedCell = `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`"><template v-if="cellAuthor(rowIndex, cellIndex)"><span class="cell-author">{{ cellAuthor(rowIndex, cellIndex) }}</span><span class="cell-edited-at">{{ formatEditedAt(cellEditedAt(rowIndex, cellIndex)) }}：</span></template><div class="cell-content"><div class="cell-editor" contenteditable="true" role="textbox" :aria-label="`${sheetColumns[cellIndex]} 第 ${rowIndex + 3} 行`" v-cell-editor="{ row: rowIndex + 2, column: cellIndex, value: displayCellValue(rowIndex + 2, cellIndex), images: imagesByCell[cellKey(rowIndex + 2, cellIndex)] }" @paste="handleCellEditorPaste($event, rowIndex + 2, cellIndex)" @keydown="handleCellEditorKeydown($event, rowIndex + 2, cellIndex)" @input="handleCellEditorInput($event, rowIndex + 2, cellIndex)" @dblclick="handleCellEditorDblClick"></div></div><span class="row-resize-handle" @mousedown="beginRowResize(rowIndex + 2, $event)"></span></td></tr></tbody></table></div>
+      <div v-if="!officeIdentityReady" class="office-empty-room">
+        <h2>游客身份</h2>
+        <p>{{ officeIdentityError || '正在验证游客身份…' }}</p>
+        <button v-if="officeIdentityError" type="button" @click="initializeOfficeIdentity">重试</button>
+      </div>
+      <div v-else-if="!activeRoomId" class="office-empty-room">
+        <h2>加入或创建房间</h2>
+        <p>搜索房间名称并输入密码，或创建新房间。</p>
+        <div class="office-empty-actions">
+          <button type="button" :disabled="roomActionLoading" @click="openRoomSearch">搜索房间</button>
+          <button type="button" :disabled="roomActionLoading" @click="beginCreateRoom">＋ 创建房间</button>
+        </div>
+      </div>
+      <div v-else class="sheet-panel" :class="{ 'is-imported-sheet': importedSheet }">
+        <div class="sheet-toolbar">
+          <div class="sheet-tab">
+            <span class="sheet-tab-icon">▦</span>
+            工作表
+          </div>
+          <div class="sheet-actions">
+            <button type="button" class="sheet-clear-button" @click="clearCurrentSheet">初始化</button>
+            <button type="button" @click="importFileInput?.click()">导入 Excel</button>
+            <input ref="importFileInput" class="office-hidden-file-input" type="file" accept=".xlsx,.xlsm" @change="importExcel">
+          </div>
+          <span class="sheet-save-state">{{ saveState }}</span>
+          <div class="sheet-toolbar-right">
+            <button type="button" class="office-notification-button" @click="configureOfficeNotifications">{{ notificationButtonText }}</button>
+            <el-popover placement="bottom-end" trigger="click" :width="280">
+              <template #reference>
+                <button type="button" class="office-online-count" aria-label="查看当前房间在线人员">在线{{ onlineCount === null ? '—' : onlineCount }}人</button>
+              </template>
+              <div class="office-presence-list">
+                <strong>当前房间在线人员</strong>
+                <p v-if="onlineCount === null">连接中，在线状态暂不可用</p>
+                <p v-else-if="!displayedOnlineMembers.length">暂无在线人员详情</p>
+                <ul v-else>
+                  <li v-for="(member, index) in displayedOnlineMembers" :key="member.clientId || index">
+                    <span>{{ member.label }}</span>
+                    <small>{{ member.deviceLabel }}</small>
+                  </li>
+                </ul>
+              </div>
+            </el-popover>
+          </div>
+        </div>
+        <div class="formula-bar">
+          <span class="name-box">{{ selectedCell }}</span>
+          <span class="formula-symbol">fx</span>
+          <input value="点击单元格编辑内容" readonly aria-label="公式栏提示">
+        </div>
+        <div class="sheet-scroll">
+          <table class="workbench-sheet" :style="{ width: `${sheetWidth}px` }">
+            <colgroup>
+              <col class="col-row-number">
+              <col v-for="(_, index) in sheetColumns" :key="index" :style="{ width: `${columnWidths[index]}px` }">
+            </colgroup>
+            <thead>
+              <tr class="column-letters" :style="{ height: `${rowHeights.letters || 26}px` }">
+                <th class="row-number"></th>
+                <th v-for="(_, index) in sheetColumns" :key="index">{{ String.fromCharCode(65 + index) }}
+                  <span class="column-resize-handle" @mousedown="beginResize(index, $event)"></span>
+                  <span class="row-resize-handle" @mousedown="beginRowResize(0, $event)"></span>
+                </th>
+              </tr>
+              <tr class="sheet-title-row" :style="{ height: `${rowHeights.title || 30}px` }">
+                <th class="row-number">1</th>
+                <th :colspan="sheetColumns.length" class="sheet-title-cell">
+                  <template v-if="fixedCellAuthor(0, 0)">
+                    <span class="cell-author">{{ fixedCellAuthor(0, 0) }}</span>
+                    <span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.['0:0']) }}：</span>
+                  </template>
+                  <input :value="title" aria-label="表格标题" @input="updateTitle($event.target.value)">
+                  <span class="row-resize-handle" @mousedown="beginRowResize(1, $event)"></span>
+                </th>
+              </tr>
+              <tr class="sheet-header" :style="{ height: `${rowHeights.header || 28}px` }">
+                <th class="row-number">2</th>
+                <th v-for="(_, index) in sheetColumns" :key="index">
+                  <template v-if="index < 7 && fixedCellAuthor(1, index)">
+                    <span class="cell-author">{{ fixedCellAuthor(1, index) }}</span>
+                    <span class="cell-edited-at">{{ formatEditedAt(activeTopic?.cellEditedAt?.[`1:${index}`]) }}：</span>
+                  </template>
+                  <input v-if="index < 7" :value="columns[index]" :aria-label="`第 ${index + 1} 列标题`" @input="updateHeader(index, $event.target.value)">
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(row, rowIndex) in rows" :key="rowIndex" :style="{ height: `${rowHeights[rowIndex + 2] || 28}px` }">
+                <td class="row-number">{{ rowIndex + 3 }}</td>
+                <td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}` }" @click="selectedCell = `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`">
+                  <template v-if="cellAuthor(rowIndex, cellIndex)">
+                    <span class="cell-author">{{ cellAuthor(rowIndex, cellIndex) }}</span>
+                    <span class="cell-edited-at">{{ formatEditedAt(cellEditedAt(rowIndex, cellIndex)) }}：</span>
+                  </template>
+                  <div class="cell-content">
+                    <div class="cell-editor" contenteditable="true" role="textbox" :aria-label="`${sheetColumns[cellIndex]} 第 ${rowIndex + 3} 行`" v-cell-editor="{ row: rowIndex + 2, column: cellIndex, value: displayCellValue(rowIndex + 2, cellIndex), images: imagesByCell[cellKey(rowIndex + 2, cellIndex)] }" @paste="handleCellEditorPaste($event, rowIndex + 2, cellIndex)" @keydown="handleCellEditorKeydown($event, rowIndex + 2, cellIndex)" @input="handleCellEditorInput($event, rowIndex + 2, cellIndex)" @dblclick="handleCellEditorDblClick"></div>
+                  </div>
+                  <span class="row-resize-handle" @mousedown="beginRowResize(rowIndex + 2, $event)"></span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <footer class="sheet-status"><span>{{ statusText }}</span><span>◉ {{ user.name }}</span></footer>
-        <div class="office-sheet-tabs"><button v-for="topic in topics" :key="topic.id" type="button" :class="{ 'is-active': topic.id === activeTopicId }" @click="selectTopic(topic)">▦ {{ topic.name }}</button><button type="button" class="add-sheet" title="新建话题" @click="addTopic">＋</button></div>
+        <div class="office-sheet-tabs">
+          <button v-for="topic in topics" :key="topic.id" type="button" :class="{ 'is-active': topic.id === activeTopicId }" @click="selectTopic(topic)">▦ {{ topic.name }}</button>
+          <button type="button" class="add-sheet" title="新建话题" @click="addTopic">＋</button>
+        </div>
       </div>
     </section>
-    <el-dialog v-model="roomDialogVisible" @closed="handleRoomDialogClosed" :title="roomDialogMode === 'create' ? '新建聊天房间' : roomDialogMode === 'search' ? '搜索房间' : '进入聊天房间'" width="min(92vw, 380px)" :show-close="!roomActionLoading" :close-on-click-modal="!roomActionLoading" :close-on-press-escape="!roomActionLoading"><el-form label-position="top" @submit.prevent><el-form-item v-if="roomDialogMode !== 'enter'" label="房间名称"><el-input v-model="roomName" maxlength="80" :disabled="roomActionLoading" @keyup.enter="roomDialogMode === 'search' ? searchRoom() : createRoom()" /></el-form-item><p v-if="roomDialogMode === 'enter' && pendingRoom">{{ pendingRoom.name }}</p><el-form-item v-if="roomDialogMode !== 'search'" label="房间密码"><el-input v-model="roomPasswordInput" type="password" show-password :disabled="roomActionLoading" @keyup.enter="roomDialogMode === 'create' ? createRoom() : confirmEnterRoom()" /></el-form-item></el-form><template #footer><el-button :disabled="roomActionLoading" @click="roomDialogVisible = false; roomEntrySequence++">取消</el-button><el-button type="primary" :loading="roomActionLoading" @click="roomDialogMode === 'create' ? createRoom() : roomDialogMode === 'search' ? searchRoom() : confirmEnterRoom()">{{ roomDialogMode === 'create' ? '创建' : roomDialogMode === 'search' ? '搜索' : '进入' }}</el-button></template></el-dialog>
-    <el-dialog :model-value="Boolean(imagePreviewUrl)" title="图片预览" width="min(92vw, 900px)" @update:model-value="imagePreviewUrl = ''"><img v-if="imagePreviewUrl" class="office-image-preview" :src="imagePreviewUrl" alt="粘贴图片预览"></el-dialog>
-    <el-dialog v-model="officeLoginVisible" title="登录 Office" width="min(92vw, 380px)" :close-on-click-modal="!officeLoginLoading"><el-form label-position="top" @submit.prevent="submitOfficeLogin"><el-form-item label="用户名"><el-input v-model="officeLoginForm.username" autocomplete="username" :disabled="officeLoginLoading" /></el-form-item><el-form-item label="密码"><el-input v-model="officeLoginForm.password" type="password" show-password autocomplete="current-password" :disabled="officeLoginLoading" @keyup.enter="submitOfficeLogin" /></el-form-item></el-form><template #footer><el-button :disabled="officeLoginLoading" @click="officeLoginVisible = false">取消</el-button><el-button type="primary" :loading="officeLoginLoading" @click="submitOfficeLogin">登录</el-button></template></el-dialog>
-    <el-dialog v-model="passwordDialogVisible" title="修改密码" width="min(92vw, 420px)"><el-form label-position="top" @submit.prevent="submitPassword"><el-form-item label="当前密码"><el-input v-model="passwordForm.currentPassword" type="password" show-password /></el-form-item><el-form-item label="新密码"><el-input v-model="passwordForm.newPassword" type="password" show-password /></el-form-item><el-form-item label="确认新密码"><el-input v-model="passwordForm.confirmPassword" type="password" show-password @keyup.enter="submitPassword" /></el-form-item></el-form><template #footer><el-button @click="passwordDialogVisible = false">取消</el-button><el-button type="primary" :loading="passwordLoading" @click="submitPassword">确认修改</el-button></template></el-dialog>
+    <el-dialog v-model="roomDialogVisible" @closed="handleRoomDialogClosed" :title="roomDialogMode === 'create' ? '新建聊天房间' : roomDialogMode === 'search' ? '搜索房间' : '进入聊天房间'" width="min(92vw, 380px)" :show-close="!roomActionLoading" :close-on-click-modal="!roomActionLoading" :close-on-press-escape="!roomActionLoading">
+      <el-form label-position="top" @submit.prevent>
+        <el-form-item v-if="roomDialogMode !== 'enter'" label="房间名称">
+          <el-input v-model="roomName" maxlength="80" :disabled="roomActionLoading" @keyup.enter="roomDialogMode === 'search' ? searchRoom() : createRoom()" />
+        </el-form-item>
+        <p v-if="roomDialogMode === 'enter' && pendingRoom">{{ pendingRoom.name }}</p>
+        <el-form-item v-if="roomDialogMode !== 'search'" label="房间密码">
+          <el-input v-model="roomPasswordInput" type="password" show-password :disabled="roomActionLoading" @keyup.enter="roomDialogMode === 'create' ? createRoom() : confirmEnterRoom()" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="roomActionLoading" @click="roomDialogVisible = false; roomEntrySequence++">取消</el-button>
+        <el-button type="primary" :loading="roomActionLoading" @click="roomDialogMode === 'create' ? createRoom() : roomDialogMode === 'search' ? searchRoom() : confirmEnterRoom()">{{ roomDialogMode === 'create' ? '创建' : roomDialogMode === 'search' ? '搜索' : '进入' }}</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog :model-value="Boolean(imagePreviewUrl)" title="图片预览" width="min(92vw, 900px)" @update:model-value="imagePreviewUrl = ''">
+      <img v-if="imagePreviewUrl" class="office-image-preview" :src="imagePreviewUrl" alt="粘贴图片预览">
+    </el-dialog>
+    <el-dialog v-model="officeLoginVisible" title="登录 Office" width="min(92vw, 380px)" :close-on-click-modal="!officeLoginLoading">
+      <el-form label-position="top" @submit.prevent="submitOfficeLogin">
+        <el-form-item label="用户名">
+          <el-input v-model="officeLoginForm.username" autocomplete="username" :disabled="officeLoginLoading" />
+        </el-form-item>
+        <el-form-item label="密码">
+          <el-input v-model="officeLoginForm.password" type="password" show-password autocomplete="current-password" :disabled="officeLoginLoading" @keyup.enter="submitOfficeLogin" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="officeLoginLoading" @click="officeLoginVisible = false">取消</el-button>
+        <el-button type="primary" :loading="officeLoginLoading" @click="submitOfficeLogin">登录</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog v-model="passwordDialogVisible" title="修改密码" width="min(92vw, 420px)">
+      <el-form label-position="top" @submit.prevent="submitPassword">
+        <el-form-item label="当前密码">
+          <el-input v-model="passwordForm.currentPassword" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="passwordForm.newPassword" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="确认新密码">
+          <el-input v-model="passwordForm.confirmPassword" type="password" show-password @keyup.enter="submitPassword" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="passwordDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="passwordLoading" @click="submitPassword">确认修改</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
