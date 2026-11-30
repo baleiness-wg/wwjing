@@ -34,8 +34,8 @@ import {
   getRandomBookmark,
   updateBookmarkFolder,
   updateBookmarkItem,
-  pinBookmarkItem
-  ,uploadBookmarkImage
+  pinBookmarkItem,
+  uploadBookmarkImage
 } from "../api/bookmarks";
 
 const route = useRoute();

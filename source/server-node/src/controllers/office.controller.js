@@ -1,7 +1,7 @@
 const crypto = require("node:crypto");
 const multer = require("multer");
-const { verifyRoom, broadcast, countOnlineUsers, commitRoom, withRoomOperation, snapshotTopics, getRoom } = require("../office/room-manager");
-const { validCell } = require("../office/write-limits");
+const { verifyRoom, broadcast, countOnlineUsers, commitRoom, withRoomOperation, snapshotTopics, getRoom } = require("../services/room-manager");
+const { validCell } = require("../utils/write-limits");
 const oss = require("../services/oss.service");
 
 const ALLOWED_IMAGE = /^image\/(jpeg|jpg|png|webp|gif)$/i;
@@ -82,20 +82,28 @@ async function saveImage(req, res) {
     (req.log?.error || console.error).call(req.log || console, { err: error, roomId: room.id }, "office image upload failed");
     return res.status(502).json({ message: "图片上传失败，请稍后重试" });
   }
-  let meta;
+  let saved;
   try {
-    meta = await withRoomOperation(room.id, async () => {
+    saved = await withRoomOperation(room.id, async () => {
       if (getRoom(room.id) !== room) throw Object.assign(new Error("房间已不存在"), { code: "room-gone" });
       const target = room.topics.find((item) => item.id === topicId);
       if (!target) throw Object.assign(new Error("话题已不存在"), { code: "topic-gone" });
       target.images ||= [];
       if (target.images.length >= MAX_IMAGES_PER_TOPIC) throw Object.assign(new Error("图片数量已达上限"), { code: "limit" });
-      const image = { id, row, column, mime: file.mimetype, key, author: req.auth.identityId || "", authorName: displayName(req), at: Date.now() };
+      const name = displayName(req);
+      const now = Date.now();
+      const authorKey = `${row}:${column}`;
+      const image = { id, row, column, mime: file.mimetype, key, author: req.auth.identityId || "", authorName: name, at: now };
       await commitRoom(room, () => {
         target.images.push(image);
+        // 只有图片没有文字时，单元格仍需显示作者 ID。
+        target.cellAuthors ||= {};
+        target.cellAuthors[authorKey] = name;
+        if (req.auth.identityId) (target.cellAuthorIds ||= {})[authorKey] = req.auth.identityId;
+        (target.cellEditedAt ||= {})[authorKey] = now;
         room.revision = (room.revision || 0) + 1;
       });
-      return { ...image };
+      return { image, author: { key: authorKey, name, clientId: req.auth.identityId || "", editedAt: now } };
     });
   } catch (error) {
     await oss.removeObject(key).catch(() => {});
@@ -104,10 +112,10 @@ async function saveImage(req, res) {
     (req.log?.error || console.error).call(req.log || console, { err: error, roomId: room.id }, "office image save failed");
     return res.status(500).json({ message: "图片保存失败，请稍后重试" });
   }
-  const { key: _key, ...payload } = meta;
-  broadcast(room, { type: "image:added", topicId, image: payload, revision: room.revision });
+  const { key: _key, ...payload } = saved.image;
+  broadcast(room, { type: "image:added", topicId, image: payload, author: saved.author, revision: room.revision });
   (req.log?.info || console.info).call(req.log || console, { roomId: room.id, imageId: id, size: file.size, mime: file.mimetype }, "office image stored");
-  return res.status(201).json({ image: payload });
+  return res.status(201).json({ image: payload, author: saved.author });
 }
 
 module.exports.uploadImage = [upload.single("file"), saveImage];
@@ -148,9 +156,13 @@ async function updateCell(req, res) {
       else if (topic.cellAuthorIds) delete topic.cellAuthorIds[authorKey];
       topic.cellEditedAt[authorKey] = Date.now();
     } else {
-      delete topic.cellAuthors[authorKey];
-      if (topic.cellAuthorIds) delete topic.cellAuthorIds[authorKey];
-      delete topic.cellEditedAt[authorKey];
+      // 仅粘贴图片、没有文字的单元格仍需保留作者 ID，不能因清空文字而删除作者。
+      const hasImages = (topic.images || []).some((image) => image.row === row && image.column === column);
+      if (!hasImages) {
+        delete topic.cellAuthors[authorKey];
+        if (topic.cellAuthorIds) delete topic.cellAuthorIds[authorKey];
+        delete topic.cellEditedAt[authorKey];
+      }
     }
   });
   broadcast(room, { type: "cell:updated", topicId, row, column, value: topic.cells[row][column], user: displayName, clientId: req.auth.identityId, editedAt: topic.cellEditedAt[authorKey] || null, revision: room.revision });

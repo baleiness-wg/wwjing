@@ -1,6 +1,6 @@
 const pino = require("pino");
 
-const isDevelopment = (process.env.NODE_ENV || "development") !== "production";
+const isDevelopment = (process.env.NODE_ENV) !== "production";
 const serviceName = process.env.SERVICE_NAME || "wwjing-server";
 
 const options = {

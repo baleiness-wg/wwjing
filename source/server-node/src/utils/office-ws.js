@@ -1,6 +1,6 @@
 const { WebSocketServer } = require("ws");
-const { verifyIdentity } = require("./guest-service");
-const { verifyRoom, getRoom, broadcast, removeClient, listOnlineUsers, initializeTopic, defaultColumnWidths, renameClientAuthors, commitRoom, withRoomOperation, snapshotTopics } = require("./room-manager");
+const { verifyIdentity } = require("../services/guest-service");
+const { verifyRoom, getRoom, broadcast, removeClient, listOnlineUsers, initializeTopic, defaultColumnWidths, renameClientAuthors, commitRoom, withRoomOperation, snapshotTopics } = require("../services/room-manager");
 const { validCell, createRateLimiter } = require("./write-limits");
 const oss = require("../services/oss.service");
 
@@ -228,10 +228,13 @@ function attachOfficeWebSocket(server) {
                 topic.cellEditedAt ||= {};
                 topic.cellEditedAt[authorKey] = Date.now();
               } else {
-                delete topic.cellAuthors[authorKey];
-                if (topic.cellAuthorIds) delete topic.cellAuthorIds[authorKey];
-                topic.cellEditedAt ||= {};
-                delete topic.cellEditedAt[authorKey];
+                const hasImages = (topic.images || []).some((image) => image.row === message.row && image.column === message.column);
+                if (!hasImages) {
+                  delete topic.cellAuthors[authorKey];
+                  if (topic.cellAuthorIds) delete topic.cellAuthorIds[authorKey];
+                  topic.cellEditedAt ||= {};
+                  delete topic.cellEditedAt[authorKey];
+                }
               }
             });
             const update = { ...message, type: "cell:updated", value: topic.cells[message.row][message.column], user: user.name, clientId: client.officeClientId, editedAt: topic.cellEditedAt?.[authorKey] || null, revision: room.revision };
@@ -248,12 +251,22 @@ function attachOfficeWebSocket(server) {
             if (!topic || !id) return;
             const removedImage = (topic.images || []).find((image) => image.id === id);
             if (!removedImage) return;
+            const authorKey = `${removedImage.row}:${removedImage.column}`;
+            let clearAuthor = false;
             await commitRoom(room, () => {
               topic.images = topic.images.filter((image) => image.id !== id);
+              const stillHasImages = topic.images.some((image) => image.row === removedImage.row && image.column === removedImage.column);
+              const hasText = String(topic.cells?.[removedImage.row]?.[removedImage.column] || "").trim();
+              if (!stillHasImages && !hasText) {
+                delete topic.cellAuthors[authorKey];
+                if (topic.cellAuthorIds) delete topic.cellAuthorIds[authorKey];
+                if (topic.cellEditedAt) delete topic.cellEditedAt[authorKey];
+                clearAuthor = true;
+              }
               room.revision = (room.revision || 0) + 1;
             });
             if (removedImage.key) removeObjects([removedImage.key]);
-            const removed = { type: "image:removed", topicId: topic.id, id, revision: room.revision };
+            const removed = { type: "image:removed", topicId: topic.id, id, authorKey, clearAuthor, revision: room.revision };
             broadcast(room, removed, client);
             client.send(JSON.stringify(removed));
           } else if (message.type === "chat:send") {

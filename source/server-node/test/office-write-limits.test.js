@@ -3,8 +3,8 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const WebSocket = require("ws");
 const app = require("../src/app");
-const { attachOfficeWebSocket } = require("../src/office/office-ws");
-const { createNamedRoom, removeRoom } = require("../src/office/room-manager");
+const { attachOfficeWebSocket } = require("../src/utils/office-ws");
+const { createNamedRoom, removeRoom } = require("../src/services/room-manager");
 const { testGuest } = require("./office-test-guests");
 
 test("Office 限制异常坐标及高频写入，正常协作仍可保存", async (t) => {
@@ -51,7 +51,7 @@ test("Office 限制异常坐标及高频写入，正常协作仍可保存", asyn
 });
 
 test("限流时间窗口结束后恢复写入", () => {
-  const { createRateLimiter } = require("../src/office/write-limits");
+  const { createRateLimiter } = require("../src/utils/write-limits");
   let now = 0;
   const allow = createRateLimiter({ limit: 2, windowMs: 100, now: () => now });
   assert.equal(allow("client"), true);

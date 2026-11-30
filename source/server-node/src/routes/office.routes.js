@@ -1,12 +1,12 @@
 const express = require("express");
 const officeAuth = require("../middlewares/office-auth");
 const officeController = require("../controllers/office.controller");
-const { createRateLimiter } = require("../office/write-limits");
-const { createGuest, verifyGuest, verifySession, createSession, logoutSession, digest, newSecret } = require("../office/guest-service");
+const { createRateLimiter } = require("../utils/write-limits");
+const { createGuest, verifyGuest, verifySession, createSession, logoutSession, digest, newSecret } = require("../services/guest-service");
 const authService = require("../services/auth.service");
 const mainAuth = require("../middlewares/auth");
 const usersModel = require("../models/users.model");
-const { migrateGuestIdentity, withRoomOperation } = require("../office/room-manager");
+const { migrateGuestIdentity, withRoomOperation } = require("../services/room-manager");
 
 const router = express.Router();
 const allowWrite = createRateLimiter({ limit: 120, windowMs: 10000 });
