@@ -297,13 +297,6 @@ function buildInlineImageNode(image) {
   wrap.className = "cell-inline-image";
   wrap.contentEditable = "false";
   wrap.dataset.imageId = image.id;
-  if (image.authorName) {
-    const label = document.createElement("span");
-    label.className = "cell-image-author";
-    if (image.author && image.author !== officeClientId) label.classList.add("is-other-author");
-    label.textContent = image.authorName;
-    wrap.appendChild(label);
-  }
   const img = document.createElement("img");
   img.src = image.data || imageUrls[image.id] || transparentImage;
   img.dataset.imageId = image.id;
@@ -546,22 +539,19 @@ function fitColumnWidth(index, broadcast = true) {
   const measured = new Set(values);
   measured.forEach((value) => { longest = Math.max(longest, context.measureText(value).width); });
   const textWidth = Math.min(360, Math.max(42, Math.ceil(longest + 16)));
-  const width = Math.max(textWidth, imageWidthForColumn(index, context));
+  const width = Math.max(textWidth, imageWidthForColumn(index));
   columnWidths.value[index] = width;
   // 图片只存在于本机，列宽同步时只广播文字所需宽度，避免影响其他用户。
   if (broadcast) send({ type: "column:resize", index, width: textWidth });
 }
 
-// 图片横向排列不换行，按图片与作者标签的实际宽度计算所需列宽。
-function imageWidthForColumn(index, context) {
+// 图片横向排列不换行，按图片实际宽度计算所需列宽。
+function imageWidthForColumn(index) {
   let total = 0;
   for (const [key, images] of Object.entries(imagesByCell.value)) {
     if (!images?.length) continue;
     if (Number(key.split(":")[2]) !== index) continue;
-    total = Math.max(total, images.reduce((sum, image) => {
-      const label = image.authorName ? Math.ceil(context.measureText(image.authorName).width) + 3 : 0;
-      return sum + label + 28 + 4;
-    }, 0));
+    total = Math.max(total, images.reduce((sum) => sum + 28 + 4, 0));
   }
   return total ? Math.min(800, Math.ceil(total + 28)) : 0;
 }
@@ -569,10 +559,8 @@ function imageWidthForColumn(index, context) {
 // 快照或他人列宽同步后，重新按图片撑开列宽，避免图片被挤到第二行。
 function applyLocalImageWidths() {
   if (!Object.keys(imagesByCell.value).length) return;
-  const context = document.createElement("canvas").getContext("2d");
-  context.font = "12px Arial, Microsoft YaHei, sans-serif";
   sheetColumns.value.forEach((_, index) => {
-    const width = imageWidthForColumn(index, context);
+    const width = imageWidthForColumn(index);
     if (width > (columnWidths.value[index] || 0)) columnWidths.value[index] = width;
   });
 }
