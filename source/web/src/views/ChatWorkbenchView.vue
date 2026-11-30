@@ -2312,10 +2312,7 @@ onUnmounted(() => {
       </div>
       <div v-else class="sheet-panel" :class="{ 'is-imported-sheet': importedSheet }">
         <div class="sheet-toolbar">
-          <div class="sheet-tab">
-            <span class="sheet-tab-icon">▦</span>
-            工作表
-          </div>
+          <div class="sheet-tab"><span class="sheet-tab-icon">▦</span> 工作表</div>
           <div class="sheet-actions">
             <button type="button" class="sheet-clear-button" @click="clearCurrentSheet">初始化</button>
             <button type="button" @click="importFileInput?.click()">导入 Excel</button>
@@ -2356,8 +2353,7 @@ onUnmounted(() => {
             <thead>
               <tr class="column-letters" :style="{ height: `${rowHeights.letters || 26}px` }">
                 <th class="row-number"></th>
-                <th v-for="(_, index) in sheetColumns" :key="index">{{ String.fromCharCode(65 + index) }}
-                  <span class="column-resize-handle" @mousedown="beginResize(index, $event)"></span>
+                <th v-for="(_, index) in sheetColumns" :key="index">{{ String.fromCharCode(65 + index) }}<span class="column-resize-handle" @mousedown="beginResize(index, $event)"></span>
                   <span class="row-resize-handle" @mousedown="beginRowResize(0, $event)"></span>
                 </th>
               </tr>
