@@ -226,6 +226,7 @@ const imageQueue = [];
 let activeImageLoads = 0;
 const MAX_IMAGE_LOADS = 4;
 const imagePreviewUrl = ref("");
+let lastImageTap = 0;
 const transparentImage = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
 
 function resetImageState() {
@@ -510,6 +511,14 @@ function handleCellEditorDblClick(event) {
   if (!wrap?.dataset.imageId) return;
   const image = (activeTopic.value?.images || []).find((item) => item.id === wrap.dataset.imageId);
   if (image) imagePreviewUrl.value = image.data || imageUrls[image.id] || "";
+}
+
+function handleCellEditorTouchEnd(event) {
+  const wrap = event.target.closest?.(".cell-inline-image");
+  if (!wrap?.dataset.imageId) return;
+  const now = Date.now();
+  if (now - lastImageTap < 350) handleCellEditorDblClick(event);
+  lastImageTap = now;
 }
 
 const importedSheet = computed(() => Boolean(activeTopic.value?.imported));
@@ -2374,6 +2383,19 @@ onUnmounted(() => {
       <span class="office-online">
         <span class="presence-dot"></span>{{ pendingRoomId && pendingRoomId !== activeRoomId ? '进入中…' : roomActionLoading && roomDialogMode === 'create' ? '创建中…' : connectionText }}
       </span>
+      <el-dropdown class="office-mobile-actions" trigger="click">
+        <button type="button" class="office-mobile-menu-button" aria-label="打开 Office 操作菜单">☰</button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item @click="clearCurrentSheet">初始化当前页面</el-dropdown-item>
+            <el-dropdown-item @click="toggleHideMode">{{ hideMode ? '取消选择隐藏单元格' : '选择隐藏单元格' }}</el-dropdown-item>
+            <el-dropdown-item @click="toggleEyeVisibility">{{ hideSelectionCount ? '隐藏或恢复已选单元格' : '隐藏/恢复图片' }}</el-dropdown-item>
+            <el-dropdown-item @click="locateLatestOtherEdit">定位最新编辑</el-dropdown-item>
+            <el-dropdown-item @click="configureOfficeNotifications">{{ notificationButtonText }}</el-dropdown-item>
+            <el-dropdown-item @click="roomListCollapsed = !roomListCollapsed">{{ roomListCollapsed ? '展开房间列表' : '收起房间列表' }}</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
       <el-dropdown trigger="click">
         <button type="button" class="office-user" :disabled="!officeIdentityReady || officeLoginLoading">{{ currentDisplayName }}⌄</button>
         <template #dropdown>
@@ -2518,7 +2540,7 @@ onUnmounted(() => {
                     <span class="cell-edited-at">{{ formatEditedAt(cellEditedAt(rowIndex, cellIndex)) }}：</span>
                   </template>
                   <div class="cell-content">
-                    <div class="cell-editor" :contenteditable="hideMode || isCellHidden(rowIndex + 2, cellIndex) ? 'false' : 'true'" role="textbox" :aria-label="`${sheetColumns[cellIndex]} 第 ${rowIndex + 3} 行`" v-cell-editor="{ row: rowIndex + 2, column: cellIndex, value: displayCellValue(rowIndex + 2, cellIndex), images: isCellHidden(rowIndex + 2, cellIndex) ? [] : imagesByCell[cellKey(rowIndex + 2, cellIndex)] }" @paste="handleCellEditorPaste($event, rowIndex + 2, cellIndex)" @keydown="handleCellEditorKeydown($event, rowIndex + 2, cellIndex)" @input="handleCellEditorInput($event, rowIndex + 2, cellIndex)" @dblclick="handleCellEditorDblClick"></div>
+                    <div class="cell-editor" :contenteditable="hideMode || isCellHidden(rowIndex + 2, cellIndex) ? 'false' : 'true'" role="textbox" :aria-label="`${sheetColumns[cellIndex]} 第 ${rowIndex + 3} 行`" v-cell-editor="{ row: rowIndex + 2, column: cellIndex, value: displayCellValue(rowIndex + 2, cellIndex), images: isCellHidden(rowIndex + 2, cellIndex) ? [] : imagesByCell[cellKey(rowIndex + 2, cellIndex)] }" @paste="handleCellEditorPaste($event, rowIndex + 2, cellIndex)" @keydown="handleCellEditorKeydown($event, rowIndex + 2, cellIndex)" @input="handleCellEditorInput($event, rowIndex + 2, cellIndex)" @dblclick="handleCellEditorDblClick" @touchend="handleCellEditorTouchEnd"></div>
                   </div>
                   <span class="row-resize-handle" @mousedown="beginRowResize(rowIndex + 2, $event)"></span>
                 </td>
