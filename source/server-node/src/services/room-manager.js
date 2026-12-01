@@ -107,7 +107,8 @@ function createRoom(roomId = "main", name = "默认房间", password = "", owner
       cellAuthorIds: {},
       cellEditedAt: {},
       messages: [],
-      images: []
+      images: [],
+      hiddenCells: {}
     }],
     clients: new Set()
   };
@@ -124,6 +125,7 @@ function initializeTopic(topic) {
   topic.cellEditedAt = {};
   topic.messages = [];
   topic.images = [];
+  topic.hiddenCells = {};
 }
 
 function getRoom(roomId = "main") {
@@ -137,7 +139,7 @@ function getRoom(roomId = "main") {
   room.revision ||= 0;
   room.columnWidths ||= [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
   room.columnWidths ||= [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
-  room.topics.forEach((topic) => { topic.cellAuthors ||= {}; topic.cellEditedAt ||= {}; topic.images ||= []; });
+  room.topics.forEach((topic) => { topic.cellAuthors ||= {}; topic.cellEditedAt ||= {}; topic.images ||= []; topic.hiddenCells ||= {}; });
   return room;
 }
 

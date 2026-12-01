@@ -179,6 +179,7 @@ function attachOfficeWebSocket(server) {
               topic.cellEditedAt = {};
               topic.messages = [];
               topic.images = [];
+              topic.hiddenCells = {};
               Object.keys(room.locks).filter((key) => key.startsWith(`${topic.id}:`)).forEach((key) => delete room.locks[key]);
               for (const [key] of room.lockClients) if (key.startsWith(`${topic.id}:`)) room.lockClients.delete(key);
               room.columnWidths = Array.isArray(message.columnWidths) ? message.columnWidths.slice(0, 26).map((value) => Math.max(42, Math.min(800, Number(value) || 58))) : [...defaultColumnWidths];
@@ -197,10 +198,28 @@ function attachOfficeWebSocket(server) {
               cellAuthors: {},
               cellEditedAt: {},
               messages: [],
-              images: []
+               images: [],
+               hiddenCells: {}
             };
             await commitRoom(room, () => { room.topics.push(topic); });
             broadcast(room, { type: "topic:created", topic, user: user.name }, client);
+            client.send(JSON.stringify({ type: "topic:created", topic, user: user.name }));
+          } else if (message.type === "topic:rename") {
+            const topic = room.topics.find((item) => item.id === message.topicId);
+            const name = String(message.name || "").trim().slice(0, 80);
+            if (!topic || !name) return;
+            await commitRoom(room, () => { topic.name = name; room.revision = (room.revision || 0) + 1; });
+            broadcast(room, { type: "topic:renamed", topicId: topic.id, name, user: user.name, revision: room.revision });
+          } else if (message.type === "cells:hide") {
+            const topic = room.topics.find((item) => item.id === message.topicId);
+            const cells = Array.isArray(message.cells) ? message.cells.filter((cell) => validCell(cell?.row, cell?.column)).slice(0, 500) : [];
+            if (!topic || !cells.length) return;
+            await commitRoom(room, () => {
+              topic.hiddenCells ||= {};
+              for (const cell of cells) topic.hiddenCells[`${cell.row}:${cell.column}`] = true;
+              room.revision = (room.revision || 0) + 1;
+            });
+            broadcast(room, { type: "cells:hidden", topicId: topic.id, cells, user: user.name, revision: room.revision });
           } else if (message.type === "cell:update") {
             const topic = room.topics.find((item) => item.id === message.topicId);
             if (!topic || !validCell(message.row, message.column)) return;
