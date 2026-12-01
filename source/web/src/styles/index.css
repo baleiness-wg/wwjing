@@ -589,7 +589,11 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
   .office-ribbon { display: none; }
   .workbench-shell { height: calc(100dvh - 44px); flex: 1 1 auto; border: 0; }
   .sheet-toolbar { min-height: 38px; }
-  .sheet-toolbar-right { display: none; }
+  .sheet-toolbar-right { display: flex; margin-left: auto; }
+  .sheet-toolbar-right > .office-notification-button,
+  .sheet-toolbar-right > .office-eye-button,
+  .sheet-toolbar-right > .el-popover { display: none; }
+  .sheet-toolbar-right .office-mobile-actions { display: inline-flex; }
   .sheet-panel { height: 100%; }
   .office-sheet-tabs { padding-bottom: env(safe-area-inset-bottom); height: calc(30px + env(safe-area-inset-bottom)); flex-basis: calc(30px + env(safe-area-inset-bottom)); }
   .office-sheet-tabs button { max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
