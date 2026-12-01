@@ -1202,7 +1202,7 @@ function connect() {
       else if (message.type === "snapshot" && onlineCount.value === null) onlineCount.value = 1;
       onlineMembers.value = Array.isArray(message.members) ? message.members.filter((member) => typeof member?.name === "string" && typeof member?.clientId === "string") : [];
     }
-    if (["cell:updated", "cell:draft", "sheet:initialized", "sheet:replaced", "topic:created", "topic:renamed", "cells:hidden", "user:renamed", "image:added", "image:removed"].includes(message.type)) snapshotSequence += 1;
+    if (["cell:updated", "cell:draft", "sheet:initialized", "sheet:replaced", "topic:created", "topic:renamed", "topic:deleted", "cells:hidden", "user:renamed", "image:added", "image:removed"].includes(message.type)) snapshotSequence += 1;
     if (message.type === "snapshot") {
       window.clearTimeout(snapshotFallbackTimer);
       if (renameInFlight) return;
@@ -1310,6 +1310,12 @@ function connect() {
     } else if (message.type === "topic:renamed") {
       const topic = topics.value.find((item) => item.id === message.topicId);
       if (topic) topic.name = message.name;
+    } else if (message.type === "topic:deleted") {
+      const deletedIndex = topics.value.findIndex((item) => item.id === message.topicId);
+      if (deletedIndex >= 0) topics.value.splice(deletedIndex, 1);
+      if (activeTopicId.value === message.topicId) selectTopic(topics.value[0]);
+    } else if (message.type === "topic:delete-rejected") {
+      ElMessage.warning(message.message || "页面删除失败");
     } else if (message.type === "cells:hidden") {
       const topic = topics.value.find((item) => item.id === message.topicId);
       if (topic) {
@@ -1727,6 +1733,12 @@ function renameTopic(topic) {
     topic.name = name.trim().slice(0, 80);
     send({ type: "topic:rename", topicId: topic.id, name: topic.name });
   }
+}
+
+function deleteTopic(topic) {
+  if (!topic || topics.value.length <= 1) return ElMessage.warning("至少需要保留一个页面");
+  if (!window.confirm(`确定删除页面“${topic.name}”吗？页面中的内容和图片都会删除。`)) return;
+  send({ type: "topic:delete", topicId: topic.id });
 }
 
 function normalizeImportedRows(rows) {
@@ -2476,13 +2488,13 @@ onUnmounted(() => {
             <tbody>
               <tr v-for="(row, rowIndex) in rows" :key="rowIndex" :style="{ height: `${rowHeights[rowIndex + 2] || 28}px` }">
                 <td class="row-number">{{ rowIndex + 3 }}</td>
-                <td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :data-office-row="rowIndex + 2" :data-office-column="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`, 'is-hide-selected': hideSelection[`${rowIndex + 2}:${cellIndex}`] }" @click="selectedCell = `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`; toggleHiddenCell(rowIndex + 2, cellIndex)">
+                <td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :data-office-row="rowIndex + 2" :data-office-column="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`, 'is-hide-selected': hideMode && hideSelection[`${rowIndex + 2}:${cellIndex}`] }" @click="selectedCell = `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`; toggleHiddenCell(rowIndex + 2, cellIndex)">
                   <template v-if="cellAuthor(rowIndex, cellIndex)">
                     <span class="cell-author">{{ cellAuthor(rowIndex, cellIndex) }}</span>
                     <span class="cell-edited-at">{{ formatEditedAt(cellEditedAt(rowIndex, cellIndex)) }}：</span>
                   </template>
                   <div class="cell-content">
-                    <div class="cell-editor" :contenteditable="hideMode || isCellHidden(rowIndex + 2, cellIndex) ? 'false' : 'true'" role="textbox" :aria-label="`${sheetColumns[cellIndex]} 第 ${rowIndex + 3} 行`" v-cell-editor="{ row: rowIndex + 2, column: cellIndex, value: displayCellValue(rowIndex + 2, cellIndex), images: isCellHidden(rowIndex + 2, cellIndex) ? [] : imagesByCell[cellKey(rowIndex + 2, cellIndex)] }" @click="toggleHiddenCell(rowIndex + 2, cellIndex)" @paste="handleCellEditorPaste($event, rowIndex + 2, cellIndex)" @keydown="handleCellEditorKeydown($event, rowIndex + 2, cellIndex)" @input="handleCellEditorInput($event, rowIndex + 2, cellIndex)" @dblclick="handleCellEditorDblClick"></div>
+                    <div class="cell-editor" :contenteditable="hideMode || isCellHidden(rowIndex + 2, cellIndex) ? 'false' : 'true'" role="textbox" :aria-label="`${sheetColumns[cellIndex]} 第 ${rowIndex + 3} 行`" v-cell-editor="{ row: rowIndex + 2, column: cellIndex, value: displayCellValue(rowIndex + 2, cellIndex), images: isCellHidden(rowIndex + 2, cellIndex) ? [] : imagesByCell[cellKey(rowIndex + 2, cellIndex)] }" @paste="handleCellEditorPaste($event, rowIndex + 2, cellIndex)" @keydown="handleCellEditorKeydown($event, rowIndex + 2, cellIndex)" @input="handleCellEditorInput($event, rowIndex + 2, cellIndex)" @dblclick="handleCellEditorDblClick"></div>
                   </div>
                   <span class="row-resize-handle" @mousedown="beginRowResize(rowIndex + 2, $event)"></span>
                 </td>
@@ -2492,7 +2504,7 @@ onUnmounted(() => {
         </div>
         <footer class="sheet-status"><span>{{ statusText }}</span><span>◉ {{ user.name }}</span></footer>
          <div class="office-sheet-tabs">
-           <button v-for="topic in topics" :key="topic.id" type="button" :class="{ 'is-active': topic.id === activeTopicId }" @click="selectTopic(topic)" @dblclick="renameTopic(topic)">▦ {{ topic.name }}</button>
+           <button v-for="topic in topics" :key="topic.id" type="button" :class="{ 'is-active': topic.id === activeTopicId }" @click="selectTopic(topic)" @dblclick="renameTopic(topic)" @contextmenu.prevent="deleteTopic(topic)">▦ {{ topic.name }}</button>
            <button type="button" class="add-sheet" title="新增页面" @click="addTopic">＋</button>
         </div>
       </div>
