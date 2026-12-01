@@ -190,17 +190,17 @@ function attachOfficeWebSocket(server) {
             broadcast(room, replaced, client);
             client.send(JSON.stringify({ ...replaced, requestId: message.requestId }));
           } else if (message.type === "topic:create") {
-            const template = room.topics[0];
             const topic = {
               id: `topic-${Date.now()}`,
               name: String(message.name || "未命名话题").slice(0, 80),
-              cells: template ? JSON.parse(JSON.stringify(template.cells)) : [["任务记录", "负责人", "状态", "备注"]],
+              cells: [],
               cellAuthors: {},
               cellEditedAt: {},
               messages: [],
                images: [],
-               hiddenCells: {}
+              hiddenCells: {}
             };
+            initializeTopic(topic);
             await commitRoom(room, () => { room.topics.push(topic); });
             broadcast(room, { type: "topic:created", topic, user: user.name }, client);
             client.send(JSON.stringify({ type: "topic:created", topic, user: user.name }));
@@ -214,12 +214,17 @@ function attachOfficeWebSocket(server) {
             const topic = room.topics.find((item) => item.id === message.topicId);
             const cells = Array.isArray(message.cells) ? message.cells.filter((cell) => validCell(cell?.row, cell?.column)).slice(0, 500) : [];
             if (!topic || !cells.length) return;
+            const hidden = message.hidden !== false;
             await commitRoom(room, () => {
               topic.hiddenCells ||= {};
-              for (const cell of cells) topic.hiddenCells[`${cell.row}:${cell.column}`] = true;
+              for (const cell of cells) {
+                const key = `${cell.row}:${cell.column}`;
+                if (hidden) topic.hiddenCells[key] = true;
+                else delete topic.hiddenCells[key];
+              }
               room.revision = (room.revision || 0) + 1;
             });
-            broadcast(room, { type: "cells:hidden", topicId: topic.id, cells, user: user.name, revision: room.revision });
+            broadcast(room, { type: "cells:hidden", topicId: topic.id, cells, hidden, user: user.name, revision: room.revision });
           } else if (message.type === "cell:update") {
             const topic = room.topics.find((item) => item.id === message.topicId);
             if (!topic || !validCell(message.row, message.column)) return;

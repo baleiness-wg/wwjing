@@ -1314,7 +1314,11 @@ function connect() {
       const topic = topics.value.find((item) => item.id === message.topicId);
       if (topic) {
         topic.hiddenCells ||= {};
-        (message.cells || []).forEach((cell) => { topic.hiddenCells[`${cell.row}:${cell.column}`] = true; });
+        (message.cells || []).forEach((cell) => {
+          const key = `${cell.row}:${cell.column}`;
+          if (message.hidden === false) delete topic.hiddenCells[key];
+          else topic.hiddenCells[key] = true;
+        });
       }
     } else if (message.type === "cell:updated") {
       const eventKey = `${message.row}:${message.column}`;
@@ -1480,28 +1484,32 @@ function isCellHidden(row, column) {
 }
 
 function toggleHideMode() {
-  if (hideSelectionCount.value) {
-    const cells = Object.keys(hideSelection).map((key) => {
-      const [row, column] = key.split(":").map(Number);
-      return { row, column };
-    });
-    activeTopic.value.hiddenCells ||= {};
-    cells.forEach(({ row, column }) => { activeTopic.value.hiddenCells[`${row}:${column}`] = true; });
-    send({ type: "cells:hide", topicId: activeTopicId.value, cells });
-    Object.keys(hideSelection).forEach((key) => delete hideSelection[key]);
-    hideMode.value = false;
-    return;
-  }
   hideMode.value = !hideMode.value;
 }
 
 const hideSelectionCount = computed(() => Object.keys(hideSelection).length);
 
 function toggleHiddenCell(row, column) {
-  if (!hideMode.value || isCellHidden(row, column)) return;
+  if (!hideMode.value) return;
   const key = `${row}:${column}`;
   if (hideSelection[key]) delete hideSelection[key];
   else hideSelection[key] = true;
+}
+
+function toggleEyeVisibility() {
+  const cells = Object.keys(hideSelection).map((key) => {
+    const [row, column] = key.split(":").map(Number);
+    return { row, column };
+  });
+  if (!cells.length) return ElMessage.info("请先选择要隐藏或恢复的单元格");
+  const hidden = cells.some(({ row, column }) => !isCellHidden(row, column));
+  activeTopic.value.hiddenCells ||= {};
+  cells.forEach(({ row, column }) => {
+    const key = `${row}:${column}`;
+    if (hidden) activeTopic.value.hiddenCells[key] = true;
+    else delete activeTopic.value.hiddenCells[key];
+  });
+  send({ type: "cells:hide", topicId: activeTopicId.value, cells, hidden });
 }
 
 function displayCellValue(row, column) {
@@ -1797,7 +1805,10 @@ async function importExcel(event) {
 }
 
 async function clearCurrentSheet() {
-  addTopic();
+  if (!activeTopic.value) return;
+  if (!window.confirm("确定初始化当前页面吗？当前页面内容会被替换为标准混淆数据。")) return;
+  saveState.value = "初始化中";
+  send({ type: "sheet:initialize", topicId: activeTopicId.value, requestId: `${Date.now()}-${Math.random().toString(36).slice(2)}` });
 }
 
 async function loadRooms() {
@@ -2400,7 +2411,8 @@ onUnmounted(() => {
           </div>
           <span class="sheet-save-state">{{ saveState }}</span>
           <div class="sheet-toolbar-right">
-            <button type="button" class="office-notification-button" :class="{ 'is-active': hideMode }" @click="toggleHideMode">{{ hideSelectionCount ? `隐藏 ${hideSelectionCount} 项` : hideMode ? '取消隐藏选择' : '一键隐藏图片' }}</button>
+            <button type="button" class="office-notification-button" :class="{ 'is-active': hideMode }" @click="toggleHideMode">{{ hideMode ? '取消选择' : '选择隐藏单元格' }}</button>
+            <button type="button" class="office-eye-button" :title="hideSelectionCount ? '隐藏或恢复已选择单元格' : '请先选择单元格'" :aria-label="hideSelectionCount ? '隐藏或恢复已选择单元格' : '请先选择单元格'" @click="toggleEyeVisibility">◉</button>
             <button type="button" class="office-notification-button" @click="locateLatestOtherEdit">定位最新编辑</button>
             <button type="button" class="office-notification-button" @click="configureOfficeNotifications">{{ notificationButtonText }}</button>
             <el-popover placement="bottom-end" trigger="click" :width="280">
