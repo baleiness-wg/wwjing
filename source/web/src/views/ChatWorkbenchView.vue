@@ -2383,19 +2383,6 @@ onUnmounted(() => {
       <span class="office-online">
         <span class="presence-dot"></span>{{ pendingRoomId && pendingRoomId !== activeRoomId ? '进入中…' : roomActionLoading && roomDialogMode === 'create' ? '创建中…' : connectionText }}
       </span>
-      <el-dropdown class="office-mobile-actions" trigger="click">
-        <button type="button" class="office-mobile-menu-button" aria-label="打开 Office 操作菜单">☰</button>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item @click="clearCurrentSheet">初始化当前页面</el-dropdown-item>
-            <el-dropdown-item @click="toggleHideMode">{{ hideMode ? '取消选择隐藏单元格' : '选择隐藏单元格' }}</el-dropdown-item>
-            <el-dropdown-item @click="toggleEyeVisibility">{{ hideSelectionCount ? '隐藏或恢复已选单元格' : '隐藏/恢复图片' }}</el-dropdown-item>
-            <el-dropdown-item @click="locateLatestOtherEdit">定位最新编辑</el-dropdown-item>
-            <el-dropdown-item @click="configureOfficeNotifications">{{ notificationButtonText }}</el-dropdown-item>
-            <el-dropdown-item @click="roomListCollapsed = !roomListCollapsed">{{ roomListCollapsed ? '展开房间列表' : '收起房间列表' }}</el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
       <el-dropdown trigger="click">
         <button type="button" class="office-user" :disabled="!officeIdentityReady || officeLoginLoading">{{ currentDisplayName }}⌄</button>
         <template #dropdown>
@@ -2468,7 +2455,20 @@ onUnmounted(() => {
             <input ref="importFileInput" class="office-hidden-file-input" type="file" accept=".xlsx,.xlsm" @change="importExcel">
           </div>
           <span class="sheet-save-state">{{ saveState }}</span>
-          <div class="sheet-toolbar-right">
+           <div class="sheet-toolbar-right">
+            <el-dropdown class="office-mobile-actions" trigger="click">
+              <button type="button" class="office-mobile-menu-button" aria-label="打开工作表操作菜单">☰</button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item @click="clearCurrentSheet">初始化当前页面</el-dropdown-item>
+                  <el-dropdown-item @click="toggleHideMode">{{ hideMode ? '取消选择隐藏单元格' : '选择隐藏单元格' }}</el-dropdown-item>
+                  <el-dropdown-item @click="toggleEyeVisibility">{{ hideSelectionCount ? '隐藏或恢复已选单元格' : '隐藏/恢复图片' }}</el-dropdown-item>
+                  <el-dropdown-item @click="locateLatestOtherEdit">定位最新编辑</el-dropdown-item>
+                  <el-dropdown-item @click="configureOfficeNotifications">{{ notificationButtonText }}</el-dropdown-item>
+                  <el-dropdown-item @click="roomListCollapsed = !roomListCollapsed">{{ roomListCollapsed ? '展开房间列表' : '收起房间列表' }}</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <button type="button" class="office-notification-button" :class="{ 'is-active': hideMode }" @click="toggleHideMode">{{ hideMode ? '取消选择' : '选择隐藏单元格' }}</button>
             <button type="button" class="office-eye-button" :title="hideSelectionCount ? '隐藏或恢复已选择单元格' : '请先选择单元格'" :aria-label="hideSelectionCount ? '隐藏或恢复已选择单元格' : '请先选择单元格'" @click="toggleEyeVisibility">◉</button>
             <button type="button" class="office-notification-button" @click="locateLatestOtherEdit">定位最新编辑</button>
