@@ -210,6 +210,24 @@ function attachOfficeWebSocket(server) {
             if (!topic || !name) return;
             await commitRoom(room, () => { topic.name = name; room.revision = (room.revision || 0) + 1; });
             broadcast(room, { type: "topic:renamed", topicId: topic.id, name, user: user.name, revision: room.revision });
+          } else if (message.type === "topic:delete") {
+            const topicIndex = room.topics.findIndex((item) => item.id === message.topicId);
+            if (topicIndex < 0 || room.topics.length <= 1) {
+              client.send(JSON.stringify({ type: "topic:delete-rejected", message: "至少需要保留一个页面" }));
+              return;
+            }
+            const topic = room.topics[topicIndex];
+            const removedKeys = (topic.images || []).map((image) => image.key);
+            await commitRoom(room, () => {
+              room.topics.splice(topicIndex, 1);
+              Object.keys(room.locks).filter((key) => key.startsWith(`${topic.id}:`)).forEach((key) => delete room.locks[key]);
+              for (const [key] of room.lockClients) if (key.startsWith(`${topic.id}:`)) room.lockClients.delete(key);
+              room.revision = (room.revision || 0) + 1;
+            });
+            removeObjects(removedKeys);
+            const deleted = { type: "topic:deleted", topicId: topic.id, user: user.name, revision: room.revision };
+            broadcast(room, deleted, client);
+            client.send(JSON.stringify(deleted));
           } else if (message.type === "cells:hide") {
             const topic = room.topics.find((item) => item.id === message.topicId);
             const cells = Array.isArray(message.cells) ? message.cells.filter((cell) => validCell(cell?.row, cell?.column)).slice(0, 500) : [];
