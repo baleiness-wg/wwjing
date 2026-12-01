@@ -6,7 +6,7 @@ let repository = null;
 const operationQueues = new Map();
 
 function roomData(room) {
-  return { version: room.version, id: room.id, name: room.name, password: room.password, ownerId: room.ownerId, ownerName: room.ownerName, columnWidths: room.columnWidths, revision: room.revision, topics: room.topics };
+  return { version: room.version, id: room.id, name: room.name, password: room.password, ownerId: room.ownerId, ownerName: room.ownerName, columnWidths: room.columnWidths, revision: room.revision, attributes: room.attributes || {}, topics: room.topics };
 }
 
 async function initializeRoomStorage(store) {
@@ -16,7 +16,7 @@ async function initializeRoomStorage(store) {
     if (!data || typeof data.id !== "string" || !data.id || typeof data.name !== "string" || typeof data.password !== "string" || !Array.isArray(data.topics) || !Array.isArray(data.columnWidths) || loaded.has(data.id) || [...loaded.values()].some((room) => room.name === data.name)) {
       throw new Error("数据库中的房间数据无效");
     }
-    loaded.set(data.id, { ...data, locks: {}, lockClients: new Map(), clients: new Set() });
+    loaded.set(data.id, { ...data, attributes: data.attributes || { office: { hideSelections: {} } }, locks: {}, lockClients: new Map(), clients: new Set() });
   }
   rooms.clear();
   for (const [id, room] of loaded) rooms.set(id, room);
@@ -99,6 +99,7 @@ function createRoom(roomId = "main", name = "默认房间", password = "", owner
     lockClients: new Map(),
     columnWidths: [...defaultColumnWidths],
     revision: 0,
+    attributes: { office: { hideSelections: {} } },
     topics: [{
       id: "topic-1",
       name: "今日记录",
@@ -137,6 +138,9 @@ function getRoom(roomId = "main") {
   room.locks ||= {};
   if (!(room.lockClients instanceof Map)) room.lockClients = new Map();
   room.revision ||= 0;
+  room.attributes ||= { office: { hideSelections: {} } };
+  room.attributes.office ||= {};
+  room.attributes.office.hideSelections ||= {};
   room.columnWidths ||= [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
   room.columnWidths ||= [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
   room.topics.forEach((topic) => { topic.cellAuthors ||= {}; topic.cellEditedAt ||= {}; topic.images ||= []; topic.hiddenCells ||= {}; });

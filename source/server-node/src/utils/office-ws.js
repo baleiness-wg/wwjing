@@ -77,7 +77,7 @@ function attachOfficeWebSocket(server) {
     client.officeBrowser = ["Edge", "Chrome", "Firefox", "Safari", "Opera", "Samsung Internet"].includes(browser) ? browser : "未知浏览器";
     client.officeDeviceType = ["desktop", "phone", "tablet"].includes(deviceType) ? deviceType : "unknown";
     const members = listOnlineUsers(room);
-    client.send(JSON.stringify({ type: "snapshot", user, topics: snapshotTopics(room), locks: room.locks, columnWidths: room.columnWidths, revision: room.revision, online: members.length, members }));
+    client.send(JSON.stringify({ type: "snapshot", user, topics: snapshotTopics(room), locks: room.locks, columnWidths: room.columnWidths, attributes: room.attributes || {}, revision: room.revision, online: members.length, members }));
     broadcast(room, { type: "presence", count: members.length, members }, client);
     client.on("message", async (raw) => {
       let message;
@@ -243,6 +243,18 @@ function attachOfficeWebSocket(server) {
               room.revision = (room.revision || 0) + 1;
             });
             broadcast(room, { type: "cells:hidden", topicId: topic.id, cells, hidden, user: user.name, revision: room.revision });
+          } else if (message.type === "cells:selection") {
+            const topic = room.topics.find((item) => item.id === message.topicId);
+            const cells = Array.isArray(message.cells) ? message.cells.filter((cell) => validCell(cell?.row, cell?.column)).slice(0, 500) : [];
+            if (!topic) return;
+            await commitRoom(room, () => {
+              room.attributes ||= {};
+              room.attributes.office ||= {};
+              room.attributes.office.hideSelections ||= {};
+              room.attributes.office.hideSelections[topic.id] = cells;
+              room.revision = (room.revision || 0) + 1;
+            });
+            broadcast(room, { type: "cells:selection", topicId: topic.id, cells, revision: room.revision });
           } else if (message.type === "cell:update") {
             const topic = room.topics.find((item) => item.id === message.topicId);
             if (!topic || !validCell(message.row, message.column)) return;

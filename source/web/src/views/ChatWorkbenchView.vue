@@ -20,9 +20,11 @@ const roomName = ref("");
 const pendingRoom = ref(null);
 const roomActionLoading = ref(false);
 const activeTopicId = ref("");
+const roomAttributes = ref({});
 const hideMode = ref(false);
 const hideSelection = reactive({});
 const lastOtherEdit = ref(null);
+const latestOtherEditByRoom = reactive({});
 const user = ref({ name: "用户" });
 const guestName = ref(localStorage.getItem("office_guest_name") || `游客${Math.floor(100000 + Math.random() * 900000)}`);
 localStorage.setItem("office_guest_name", guestName.value);
@@ -572,9 +574,9 @@ function fitColumnWidth(index, broadcast = true) {
   measured.forEach((value) => { longest = Math.max(longest, context.measureText(value).width); });
   const textWidth = Math.min(360, Math.max(42, Math.ceil(longest + 16)));
   const width = Math.max(textWidth, imageWidthForColumn(index));
-  columnWidths.value[index] = width;
+  columnWidths.value[index] = Math.max(Number(columnWidths.value[index]) || 58, width);
   // 图片只存在于本机，列宽同步时只广播文字所需宽度，避免影响其他用户。
-  if (broadcast) send({ type: "column:resize", index, width: textWidth });
+  if (broadcast) send({ type: "column:resize", index, width: columnWidths.value[index] });
 }
 
 // 图片横向排列不换行，按图片实际宽度计算所需列宽。
@@ -830,6 +832,7 @@ function resetRoomState() {
   editingLockSent.value = false;
   cellLocks.value = {};
   topics.value = [];
+  roomAttributes.value = {};
   activeTopicId.value = "";
   columns.value = [];
   visibleRowCount.value = 15;
@@ -982,7 +985,8 @@ function notifySnapshotUpdate(snapshot, suppress = false) {
   }
   lastSnapshotRevision = snapshot.revision ?? 0;
   if (latest) {
-    lastOtherEdit.value = latest;
+    lastOtherEdit.value = { ...latest, roomId: activeRoomId.value };
+    latestOtherEditByRoom[activeRoomId.value] = lastOtherEdit.value;
     notifyOffice({ user: latest.author, clientId: latest.clientId }, "已完成编辑");
   }
 }
@@ -1044,6 +1048,8 @@ function selectTopic(topic) {
   activeTopicId.value = topic.id;
   hideMode.value = false;
   Object.keys(hideSelection).forEach((key) => delete hideSelection[key]);
+  const savedSelection = roomAttributes.value?.office?.hideSelections?.[topic.id] || [];
+  savedSelection.forEach((cell) => { hideSelection[`${cell.row}:${cell.column}`] = true; });
   columns.value = topic.cells[1] || [];
   if (topic.rowHeights) rowHeights.value = topic.rowHeights;
   applyImportedCellStyles();
@@ -1133,6 +1139,10 @@ function applySnapshot(snapshot) {
     appliedTopicsRevision = revision;
     hydrateImageAuthors();
   }
+  const savedSelection = snapshot.attributes?.office?.hideSelections?.[activeTopicId.value] || [];
+  roomAttributes.value = snapshot.attributes || {};
+  Object.keys(hideSelection).forEach((key) => delete hideSelection[key]);
+  savedSelection.forEach((cell) => { hideSelection[`${cell.row}:${cell.column}`] = true; });
   const locks = snapshot.locks || {};
   if (JSON.stringify(cellLocks.value) !== JSON.stringify(locks)) cellLocks.value = locks;
   if (editingCell.value) cellLocks.value[editingCell.value] = currentDisplayName.value;
@@ -1213,7 +1223,7 @@ function connect() {
     } else if (message.type === "cell:unlock") {
       delete cellLocks.value[message.key];
     } else if (message.type === "column:resized") {
-      columnWidths.value[message.index] = message.width;
+      columnWidths.value[message.index] = Math.max(Number(columnWidths.value[message.index]) || 58, Number(message.width) || 58);
       applyLocalImageWidths();
     } else if (message.type === "cell:editing" || message.type === "cell:editing-end") {
       if (message.type === "cell:editing") cellLocks.value[message.key] = message.user;
@@ -1326,6 +1336,11 @@ function connect() {
           else topic.hiddenCells[key] = true;
         });
       }
+    } else if (message.type === "cells:selection") {
+      if (message.topicId === activeTopicId.value) {
+        Object.keys(hideSelection).forEach((key) => delete hideSelection[key]);
+        (message.cells || []).forEach((cell) => { hideSelection[`${cell.row}:${cell.column}`] = true; });
+      }
     } else if (message.type === "cell:updated") {
       const eventKey = `${message.row}:${message.column}`;
       const updateKey = `${message.topicId}:${eventKey}`;
@@ -1337,7 +1352,8 @@ function connect() {
       if (message.editedAt) rememberEdit(message.topicId, eventKey, message.editedAt);
       else notifiedEdits.delete(`${message.topicId}:${eventKey}`);
       if (!message.suppressUnread && !wasNotified && !duplicateUpdate && !isOwnEdit(message.clientId, message.user)) {
-        lastOtherEdit.value = { topicId: message.topicId, row: message.row, column: message.column };
+        lastOtherEdit.value = { roomId: activeRoomId.value, topicId: message.topicId, row: message.row, column: message.column, editedAt: message.editedAt };
+        latestOtherEditByRoom[activeRoomId.value] = lastOtherEdit.value;
         notifyOffice(message, "已完成编辑");
       }
       const topic = topics.value.find((item) => item.id === message.topicId);
@@ -1500,6 +1516,14 @@ function toggleHiddenCell(row, column) {
   const key = `${row}:${column}`;
   if (hideSelection[key]) delete hideSelection[key];
   else hideSelection[key] = true;
+  send({
+    type: "cells:selection",
+    topicId: activeTopicId.value,
+    cells: Object.keys(hideSelection).map((item) => {
+      const [savedRow, savedColumn] = item.split(":").map(Number);
+      return { row: savedRow, column: savedColumn };
+    })
+  });
 }
 
 function toggleEyeVisibility() {
@@ -1525,7 +1549,7 @@ function displayCellValue(row, column) {
 }
 
 function locateLatestOtherEdit() {
-  const target = lastOtherEdit.value;
+  const target = latestOtherEditByRoom[activeRoomId.value] || lastOtherEdit.value;
   if (!target || target.topicId !== activeTopicId.value) {
     if (target) selectTopic(topics.value.find((topic) => topic.id === target.topicId));
     else return ElMessage.info("暂无其他人的最新编辑");
