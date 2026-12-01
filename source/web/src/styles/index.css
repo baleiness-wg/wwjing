@@ -437,6 +437,8 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
 .office-user-menu { margin-left: 10px; border-left: 1px solid #d5d5d5; padding-left: 12px; }
 .office-user { border: 0; background: transparent; color: #444; cursor: pointer; font: inherit; font-size: 12px; padding: 3px 6px; }
 .office-user:hover { background: #e7e7e7; }
+.office-mobile-actions { display: none; }
+.office-mobile-menu-button { border: 0; background: transparent; color: #526b60; cursor: pointer; font-size: 18px; line-height: 1; padding: 5px 7px; }
 .office-ribbon { display: flex; height: 36px; flex: 0 0 auto; align-items: center; gap: 1px; border-bottom: 1px solid #cfcfcf; background: #fff; padding: 0 8px; }
 .office-ribbon button, .ribbon-tool { border: 0; border-radius: 2px; background: transparent; color: #444; cursor: pointer; font: inherit; font-size: 12px; padding: 6px 10px; }
 .office-ribbon button:hover, .office-ribbon button.is-active { background: #e7e7e7; color: #222; font-weight: 600; }
@@ -544,7 +546,7 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
 .is-imported-sheet .workbench-sheet th { background-color: transparent; }
 .office-hidden-file-input { display: none; }
 .sheet-status { justify-content: space-between; min-height: 26px; border-top: 1px solid #d4d4d4; padding: 0 8px; color: #777; font-size: 10px; }
-.office-sheet-tabs { display: flex; height: 30px; align-items: flex-end; justify-content: flex-end; gap: 1px; border-top: 1px solid #cfcfcf; background: #e7e7e7; padding: 0 5px; }
+.office-sheet-tabs { display: flex; height: 30px; flex: 0 0 30px; align-items: flex-end; justify-content: flex-end; gap: 1px; border-top: 1px solid #cfcfcf; background: #e7e7e7; padding: 0 5px; }
 .office-sheet-tabs button { height: 26px; border: 1px solid transparent; border-bottom: 0; border-radius: 3px 3px 0 0; background: transparent; color: #555; cursor: pointer; font: inherit; font-size: 11px; padding: 0 11px; }
 .office-sheet-tabs button:hover, .office-sheet-tabs button.is-active { border-color: #cfcfcf; background: #fff; color: #333; font-weight: 600; }
 .office-sheet-tabs .add-sheet { width: 30px; padding: 0; color: #217346; font-size: 18px; }
@@ -575,6 +577,23 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
   .office-ribbon .ribbon-tool, .office-ribbon .ribbon-separator { display: none; }
   .topic-panel { border-right: 0; border-bottom: 1px solid #e1ebe5; }
   .chat-panel { min-height: 360px; border-top: 1px solid #e1ebe5; border-left: 0; }
+}
+@media (max-width: 640px) {
+  .office-page { height: 100dvh; min-height: 100dvh; }
+  .office-titlebar { height: 44px; min-height: 44px; padding: 0 6px; gap: 5px; }
+  .office-titlebar > strong { min-width: 0; max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .office-save { min-width: 0; max-width: 24vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .office-online { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .office-mobile-actions { display: inline-flex; margin-left: auto; }
+  .office-titlebar > .el-dropdown:last-child { flex: 0 0 auto; }
+  .office-ribbon { display: none; }
+  .workbench-shell { height: calc(100dvh - 44px); flex: 1 1 auto; border: 0; }
+  .sheet-toolbar { min-height: 38px; }
+  .sheet-toolbar-right { display: none; }
+  .sheet-panel { height: 100%; }
+  .office-sheet-tabs { padding-bottom: env(safe-area-inset-bottom); height: calc(30px + env(safe-area-inset-bottom)); flex-basis: calc(30px + env(safe-area-inset-bottom)); }
+  .office-sheet-tabs button { max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .office-image-preview { max-width: 94vw; max-height: 78dvh; }
 }
 @media (max-width: 640px) {
   .header-breadcrumb { max-width: 48vw; font-size: 12px; }
