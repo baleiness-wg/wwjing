@@ -20,6 +20,9 @@ const roomName = ref("");
 const pendingRoom = ref(null);
 const roomActionLoading = ref(false);
 const activeTopicId = ref("");
+const hideMode = ref(false);
+const hideSelection = reactive({});
+const lastOtherEdit = ref(null);
 const user = ref({ name: "用户" });
 const guestName = ref(localStorage.getItem("office_guest_name") || `游客${Math.floor(100000 + Math.random() * 900000)}`);
 localStorage.setItem("office_guest_name", guestName.value);
@@ -474,8 +477,9 @@ function handleCellEditorKeydown(event, row, column) {
   if (event.isComposing) return;
   if (event.key === "Enter") {
     event.preventDefault();
-    insertPlainText(event.target, "\n");
     handleCellEditorInput({ target: event.target }, row, column);
+    flushEditingCell();
+    event.target.blur();
   }
 }
 
@@ -829,6 +833,9 @@ function resetRoomState() {
   activeTopicId.value = "";
   columns.value = [];
   visibleRowCount.value = 15;
+  hideMode.value = false;
+  Object.keys(hideSelection).forEach((key) => delete hideSelection[key]);
+  lastOtherEdit.value = null;
 }
 
 function isOwnAuthor(author) {
@@ -969,12 +976,15 @@ function notifySnapshotUpdate(snapshot, suppress = false) {
       const previous = notifiedEdits.get(eventKey);
       const author = topic.cellAuthors?.[key];
       const clientId = topic.cellAuthorIds?.[key];
-      if (!baseline && previous !== editedAt && !isOwnEdit(clientId, author) && (!latest || Number(editedAt) > Number(latest.editedAt))) latest = { author, clientId, editedAt };
+      if (!baseline && previous !== editedAt && !isOwnEdit(clientId, author) && (!latest || Number(editedAt) > Number(latest.editedAt))) latest = { author, clientId, editedAt, topicId: topic.id, row: Number(key.split(":")[0]), column: Number(key.split(":")[1]) };
       rememberEdit(topic.id, key, editedAt);
     }
   }
   lastSnapshotRevision = snapshot.revision ?? 0;
-  if (latest) notifyOffice({ user: latest.author, clientId: latest.clientId }, "已完成编辑");
+  if (latest) {
+    lastOtherEdit.value = latest;
+    notifyOffice({ user: latest.author, clientId: latest.clientId }, "已完成编辑");
+  }
 }
 
 function updateLockFallback(row, column, locked, topicId = activeTopicId.value, roomId = activeRoomId.value, password = roomPassword.value) {
@@ -1032,6 +1042,8 @@ async function updateCellFallback(topicId, row, column, value, roomId = activeRo
 function selectTopic(topic) {
   if (!topic || !Array.isArray(topic.cells) || topic.cells.length < 3) return;
   activeTopicId.value = topic.id;
+  hideMode.value = false;
+  Object.keys(hideSelection).forEach((key) => delete hideSelection[key]);
   columns.value = topic.cells[1] || [];
   if (topic.rowHeights) rowHeights.value = topic.rowHeights;
   applyImportedCellStyles();
@@ -1190,7 +1202,7 @@ function connect() {
       else if (message.type === "snapshot" && onlineCount.value === null) onlineCount.value = 1;
       onlineMembers.value = Array.isArray(message.members) ? message.members.filter((member) => typeof member?.name === "string" && typeof member?.clientId === "string") : [];
     }
-    if (["cell:updated", "cell:draft", "sheet:initialized", "sheet:replaced", "topic:created", "user:renamed", "image:added", "image:removed"].includes(message.type)) snapshotSequence += 1;
+    if (["cell:updated", "cell:draft", "sheet:initialized", "sheet:replaced", "topic:created", "topic:renamed", "cells:hidden", "user:renamed", "image:added", "image:removed"].includes(message.type)) snapshotSequence += 1;
     if (message.type === "snapshot") {
       window.clearTimeout(snapshotFallbackTimer);
       if (renameInFlight) return;
@@ -1295,6 +1307,15 @@ function connect() {
           }
         }
       }
+    } else if (message.type === "topic:renamed") {
+      const topic = topics.value.find((item) => item.id === message.topicId);
+      if (topic) topic.name = message.name;
+    } else if (message.type === "cells:hidden") {
+      const topic = topics.value.find((item) => item.id === message.topicId);
+      if (topic) {
+        topic.hiddenCells ||= {};
+        (message.cells || []).forEach((cell) => { topic.hiddenCells[`${cell.row}:${cell.column}`] = true; });
+      }
     } else if (message.type === "cell:updated") {
       const eventKey = `${message.row}:${message.column}`;
       const updateKey = `${message.topicId}:${eventKey}`;
@@ -1305,7 +1326,10 @@ function connect() {
       if (Number.isFinite(message.revision)) lastCellUpdateRevisions.set(updateKey, message.revision);
       if (message.editedAt) rememberEdit(message.topicId, eventKey, message.editedAt);
       else notifiedEdits.delete(`${message.topicId}:${eventKey}`);
-      if (!message.suppressUnread && !wasNotified && !duplicateUpdate && !isOwnEdit(message.clientId, message.user)) notifyOffice(message, "已完成编辑");
+      if (!message.suppressUnread && !wasNotified && !duplicateUpdate && !isOwnEdit(message.clientId, message.user)) {
+        lastOtherEdit.value = { topicId: message.topicId, row: message.row, column: message.column };
+        notifyOffice(message, "已完成编辑");
+      }
       const topic = topics.value.find((item) => item.id === message.topicId);
       if (!topic) return;
       const localKey = `${message.topicId}:${message.row}:${message.column}`;
@@ -1432,11 +1456,6 @@ async function flushEditingCell() {
   try { await save; } finally { finish(); }
 }
 
-function displayCellValue(row, column) {
-  const key = cellKey(row, column);
-  return Object.prototype.hasOwnProperty.call(drafts, key) ? drafts[key] : activeTopic.value?.cells?.[row]?.[column] || "";
-}
-
 function handleFocusOut(event) {
   const target = event.target;
   const isEditor = target?.classList?.contains("cell-editor");
@@ -1454,6 +1473,55 @@ function handleFocusOut(event) {
 
 function clearUnreadCell(row, column) {
   delete unreadCells.value[cellKey(row, column)];
+}
+
+function isCellHidden(row, column) {
+  return Boolean(activeTopic.value?.hiddenCells?.[`${row}:${column}`]);
+}
+
+function toggleHideMode() {
+  if (hideSelectionCount.value) {
+    const cells = Object.keys(hideSelection).map((key) => {
+      const [row, column] = key.split(":").map(Number);
+      return { row, column };
+    });
+    activeTopic.value.hiddenCells ||= {};
+    cells.forEach(({ row, column }) => { activeTopic.value.hiddenCells[`${row}:${column}`] = true; });
+    send({ type: "cells:hide", topicId: activeTopicId.value, cells });
+    Object.keys(hideSelection).forEach((key) => delete hideSelection[key]);
+    hideMode.value = false;
+    return;
+  }
+  hideMode.value = !hideMode.value;
+}
+
+const hideSelectionCount = computed(() => Object.keys(hideSelection).length);
+
+function toggleHiddenCell(row, column) {
+  if (!hideMode.value || isCellHidden(row, column)) return;
+  const key = `${row}:${column}`;
+  if (hideSelection[key]) delete hideSelection[key];
+  else hideSelection[key] = true;
+}
+
+function displayCellValue(row, column) {
+  const key = cellKey(row, column);
+  if (isCellHidden(row, column)) return "[已隐藏]";
+  return Object.prototype.hasOwnProperty.call(drafts, key) ? drafts[key] : activeTopic.value?.cells?.[row]?.[column] || "";
+}
+
+function locateLatestOtherEdit() {
+  const target = lastOtherEdit.value;
+  if (!target || target.topicId !== activeTopicId.value) {
+    if (target) selectTopic(topics.value.find((topic) => topic.id === target.topicId));
+    else return ElMessage.info("暂无其他人的最新编辑");
+  }
+  nextTick(() => {
+    visibleRowCount.value = Math.max(visibleRowCount.value, target.row - 1);
+    const cell = document.querySelector(`.workbench-sheet td[data-office-row="${target.row}"][data-office-column="${target.column}"]`);
+    cell?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+    if (cell) selectedCell.value = `${String.fromCharCode(65 + target.column)}${target.row + 1}`;
+  });
 }
 
 function getOfficeCellPosition(target) {
@@ -1481,6 +1549,10 @@ function handleOfficePointerDown(event) {
   const position = getOfficeCellPosition(event.target);
   if (!position) {
     if (editingCell.value && event.target !== document.activeElement) flushEditingCell();
+    return;
+  }
+  if (hideMode.value) {
+    markOfficeCellRead(position);
     return;
   }
   markOfficeCellRead(position);
@@ -1634,8 +1706,19 @@ function isCellLockedByOther(row, column) {
 }
 
 function addTopic() {
-  const name = window.prompt("新建话题", "未命名话题");
+  const now = new Date();
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const count = topics.value.filter((topic) => topic.name.startsWith(date)).length + 1;
+  const name = window.prompt("新建页面名称", `${date}-${count}`);
   if (name?.trim()) send({ type: "topic:create", name: name.trim() });
+}
+
+function renameTopic(topic) {
+  const name = window.prompt("编辑页面名称", topic.name);
+  if (name?.trim() && name.trim() !== topic.name) {
+    topic.name = name.trim().slice(0, 80);
+    send({ type: "topic:rename", topicId: topic.id, name: topic.name });
+  }
 }
 
 function normalizeImportedRows(rows) {
@@ -1714,10 +1797,7 @@ async function importExcel(event) {
 }
 
 async function clearCurrentSheet() {
-  if (!activeTopic.value) return;
-  if (!window.confirm("确定初始化当前工作表吗？当前内容会被替换为脱敏演示数据。")) return;
-  saveState.value = "初始化中";
-  send({ type: "sheet:initialize", topicId: activeTopicId.value, requestId: `${Date.now()}-${Math.random().toString(36).slice(2)}` });
+  addTopic();
 }
 
 async function loadRooms() {
@@ -2298,8 +2378,8 @@ onUnmounted(() => {
       </aside>
       <button v-else type="button" class="office-room-expand" title="展开房间列表" aria-label="展开房间列表" @click="roomListCollapsed = false">›</button>
       <div v-if="!officeIdentityReady" class="office-empty-room">
-        <h2>游客身份</h2>
-        <p>{{ officeIdentityError || '正在验证游客身份…' }}</p>
+        <h2>加载中</h2>
+        <p>{{ officeIdentityError || '正在验证身份…' }}</p>
         <button v-if="officeIdentityError" type="button" @click="initializeOfficeIdentity">重试</button>
       </div>
       <div v-else-if="!activeRoomId" class="office-empty-room">
@@ -2320,6 +2400,8 @@ onUnmounted(() => {
           </div>
           <span class="sheet-save-state">{{ saveState }}</span>
           <div class="sheet-toolbar-right">
+            <button type="button" class="office-notification-button" :class="{ 'is-active': hideMode }" @click="toggleHideMode">{{ hideSelectionCount ? `隐藏 ${hideSelectionCount} 项` : hideMode ? '取消隐藏选择' : '一键隐藏图片' }}</button>
+            <button type="button" class="office-notification-button" @click="locateLatestOtherEdit">定位最新编辑</button>
             <button type="button" class="office-notification-button" @click="configureOfficeNotifications">{{ notificationButtonText }}</button>
             <el-popover placement="bottom-end" trigger="click" :width="280">
               <template #reference>
@@ -2382,13 +2464,13 @@ onUnmounted(() => {
             <tbody>
               <tr v-for="(row, rowIndex) in rows" :key="rowIndex" :style="{ height: `${rowHeights[rowIndex + 2] || 28}px` }">
                 <td class="row-number">{{ rowIndex + 3 }}</td>
-                <td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}` }" @click="selectedCell = `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`">
+                <td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :data-office-row="rowIndex + 2" :data-office-column="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`, 'is-hide-selected': hideSelection[`${rowIndex + 2}:${cellIndex}`] }" @click="selectedCell = `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`; toggleHiddenCell(rowIndex + 2, cellIndex)">
                   <template v-if="cellAuthor(rowIndex, cellIndex)">
                     <span class="cell-author">{{ cellAuthor(rowIndex, cellIndex) }}</span>
                     <span class="cell-edited-at">{{ formatEditedAt(cellEditedAt(rowIndex, cellIndex)) }}：</span>
                   </template>
                   <div class="cell-content">
-                    <div class="cell-editor" contenteditable="true" role="textbox" :aria-label="`${sheetColumns[cellIndex]} 第 ${rowIndex + 3} 行`" v-cell-editor="{ row: rowIndex + 2, column: cellIndex, value: displayCellValue(rowIndex + 2, cellIndex), images: imagesByCell[cellKey(rowIndex + 2, cellIndex)] }" @paste="handleCellEditorPaste($event, rowIndex + 2, cellIndex)" @keydown="handleCellEditorKeydown($event, rowIndex + 2, cellIndex)" @input="handleCellEditorInput($event, rowIndex + 2, cellIndex)" @dblclick="handleCellEditorDblClick"></div>
+                    <div class="cell-editor" :contenteditable="hideMode || isCellHidden(rowIndex + 2, cellIndex) ? 'false' : 'true'" role="textbox" :aria-label="`${sheetColumns[cellIndex]} 第 ${rowIndex + 3} 行`" v-cell-editor="{ row: rowIndex + 2, column: cellIndex, value: displayCellValue(rowIndex + 2, cellIndex), images: isCellHidden(rowIndex + 2, cellIndex) ? [] : imagesByCell[cellKey(rowIndex + 2, cellIndex)] }" @click="toggleHiddenCell(rowIndex + 2, cellIndex)" @paste="handleCellEditorPaste($event, rowIndex + 2, cellIndex)" @keydown="handleCellEditorKeydown($event, rowIndex + 2, cellIndex)" @input="handleCellEditorInput($event, rowIndex + 2, cellIndex)" @dblclick="handleCellEditorDblClick"></div>
                   </div>
                   <span class="row-resize-handle" @mousedown="beginRowResize(rowIndex + 2, $event)"></span>
                 </td>
@@ -2397,9 +2479,9 @@ onUnmounted(() => {
           </table>
         </div>
         <footer class="sheet-status"><span>{{ statusText }}</span><span>◉ {{ user.name }}</span></footer>
-        <div class="office-sheet-tabs">
-          <button v-for="topic in topics" :key="topic.id" type="button" :class="{ 'is-active': topic.id === activeTopicId }" @click="selectTopic(topic)">▦ {{ topic.name }}</button>
-          <button type="button" class="add-sheet" title="新建话题" @click="addTopic">＋</button>
+         <div class="office-sheet-tabs">
+           <button v-for="topic in topics" :key="topic.id" type="button" :class="{ 'is-active': topic.id === activeTopicId }" @click="selectTopic(topic)" @dblclick="renameTopic(topic)">▦ {{ topic.name }}</button>
+           <button type="button" class="add-sheet" title="新增页面" @click="addTopic">＋</button>
         </div>
       </div>
     </section>
