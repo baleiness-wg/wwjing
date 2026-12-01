@@ -426,6 +426,8 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
 .office-online-count { border: 0; border-radius: 4px; background: #edf5f0; color: #526b60; cursor: pointer; font: inherit; font-size: 12px; padding: 5px 8px; white-space: nowrap; }
 .office-notification-button { border: 1px solid #d5e4d9; border-radius: 4px; background: #fff; color: #526b60; cursor: pointer; font: inherit; font-size: 12px; padding: 5px 8px; white-space: nowrap; }
 .office-notification-button.is-active { border-color: #217346; background: #e7f2eb; color: #217346; }
+.office-eye-button { width: 28px; height: 26px; border: 1px solid #d5e4d9; border-radius: 4px; background: #fff; color: #526b60; cursor: pointer; font-size: 15px; line-height: 1; }
+.office-eye-button:hover { border-color: #217346; color: #217346; background: #e7f2eb; }
 .office-presence-list strong { color: #304c3e; }
 .office-presence-list p { color: #788780; font-size: 12px; }
 .office-presence-list ul { max-height: 240px; overflow-y: auto; margin: 8px 0 0; padding: 0; list-style: none; }
