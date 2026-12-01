@@ -21,6 +21,7 @@ async function snapshot(req, res) {
     topics: snapshotTopics(room),
     locks: room.locks,
     columnWidths: room.columnWidths,
+    attributes: room.attributes || {},
     revision: room.revision
   });
 }
