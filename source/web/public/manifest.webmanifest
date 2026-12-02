@@ -4,7 +4,7 @@
   "short_name": "Whaleland",
   "description": "Whaleland 收藏、传输和办公工作台",
   "start_url": "/wwjing/whaleland/",
-  "scope": "/wwjing/whaleland/",
+  "scope": "/wwjing/",
   "display": "standalone",
   "background_color": "#f5f7f4",
   "theme_color": "#155e56",
