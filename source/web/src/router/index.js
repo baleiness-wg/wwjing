@@ -1,15 +1,13 @@
 import { createRouter, createWebHistory } from "vue-router";
 import ChatWorkbenchView from "../views/ChatWorkbenchView.vue";
-import { getApplicationBase } from "./base";
 
 const LoginView = () => import("../views/LoginView.vue");
 const TransferView = () => import("../views/TransferView.vue");
 const BookmarksView = () => import("../views/BookmarksView.vue");
 
 const router = createRouter({
-  history: createWebHistory(getApplicationBase()),
+  history: createWebHistory("/wwjing/"),
   routes: [
-    // { path: "/", redirect: "/transfer" },
     { path: "/office", name: "office", component: ChatWorkbenchView },
     { path: "/whaleland/tools/transfer", name: "transfer", component: TransferView, meta: { requiresAuth: true } },
     {
@@ -18,15 +16,17 @@ const router = createRouter({
       component: BookmarksView,
       meta: { requiresAuth: true, space: "star", title: "Whaleland" }
     },
-    { path: "/login", name: "login", component: LoginView }
+    { path: "/whaleland/login", name: "login", component: LoginView }
   ]
 });
 
 router.beforeEach((to) => {
   const isAuthenticated = Boolean(localStorage.getItem("wwjing_token"));
 
-  if (to.meta.requiresAuth && !isAuthenticated) return "/login";
-  if (to.name === "login" && isAuthenticated) return "/transfer";
+  if (to.meta.requiresAuth && !isAuthenticated) {
+    return { name: "login", query: { redirect: to.fullPath } };
+  }
+  if (to.name === "login" && isAuthenticated) return { name: "transfer" };
 });
 
 
