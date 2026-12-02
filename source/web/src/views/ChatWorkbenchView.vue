@@ -1191,8 +1191,8 @@ function applySnapshot(snapshot) {
     appliedTopicsRevision = revision;
     hydrateImageAuthors();
   }
-  const savedSelection = snapshot.attributes?.office?.hideSelections?.[activeTopicId.value] || [];
   roomAttributes.value = snapshot.attributes || {};
+  const savedSelection = roomAttributes.value?.office?.hideSelections?.[activeTopicId.value] || [];
   Object.keys(hideSelection).forEach((key) => delete hideSelection[key]);
   savedSelection.forEach((cell) => { hideSelection[`${cell.row}:${cell.column}`] = true; });
   const locks = snapshot.locks || {};
