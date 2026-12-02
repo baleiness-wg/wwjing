@@ -11,6 +11,10 @@ const pendingRoomId = ref("");
 const roomListCollapsed = ref(true);
 const roomPassword = ref(localStorage.getItem(`office_room_password:${activeRoomId.value}`) || "");
 const roomPasswordInput = ref("");
+const roomPasswordDialogVisible = ref(false);
+const roomPasswordLoading = ref(false);
+const roomPasswordTarget = ref(null);
+const roomPasswordForm = reactive({ currentPassword: "", newPassword: "" });
 const importFileInput = ref(null);
 
 const officeHeaderName = () => encodeURIComponent(currentDisplayName.value);
@@ -25,6 +29,7 @@ const hideMode = ref(false);
 const hideSelection = reactive({});
 const lastOtherEdit = ref(null);
 const latestOtherEditByRoom = reactive({});
+const pendingNoticeByRoom = reactive({});
 const noticeTarget = ref(null);
 const user = ref({ name: "用户" });
 const guestName = ref(localStorage.getItem("office_guest_name") || `游客${Math.floor(100000 + Math.random() * 900000)}`);
@@ -896,10 +901,17 @@ const notificationPermission = ref("Notification" in window ? Notification.permi
 const notificationButtonText = computed(() => notificationPermission.value === "granted" ? "测试通知" : notificationPermission.value === "denied" ? "通知已禁用" : notificationPermission.value === "unsupported" ? "通知不可用" : "开启通知");
 let lastNotificationError = false;
 
-function showDesktopOfficeNotification(body) {
+function showDesktopOfficeNotification(body, target = null) {
   if (!("Notification" in window) || Notification.permission !== "granted") return false;
   try {
     desktopOfficeMessage = new Notification("Office 协作", { body, tag: "office-update" });
+    desktopOfficeMessage.onclick = () => {
+      window.focus();
+      if (target) {
+        noticeTarget.value = target;
+        locateOfficeNotice();
+      }
+    };
     desktopOfficeMessage.onerror = () => { lastNotificationError = true; ElMessage.error("系统通知发送失败，请检查浏览器和系统通知设置"); };
     const currentNotice = desktopOfficeMessage;
     desktopOfficeMessageTimer = window.setTimeout(() => {
@@ -945,7 +957,10 @@ function notifyOffice(message, body) {
   if (officeIsBackground()) flashDocumentTitle(message.user, body);
   notificationPermission.value = "Notification" in window ? Notification.permission : "unsupported";
   const errorAlreadyShown = lastNotificationError;
-  if (notificationPermission.value === "granted" && !showDesktopOfficeNotification(`${message.user}：${body}`) && !errorAlreadyShown) {
+  if (message.topicId && Number.isInteger(message.row) && Number.isInteger(message.column)) {
+    pendingNoticeByRoom[activeRoomId.value] = noticeTarget.value;
+  }
+  if (notificationPermission.value === "granted" && !showDesktopOfficeNotification(`${message.user}：${body}`, noticeTarget.value) && !errorAlreadyShown) {
     ElMessage.error("系统通知发送失败，请检查浏览器和系统通知设置");
   }
 }
@@ -956,6 +971,7 @@ function locateOfficeNotice() {
   lastOtherEdit.value = target;
   latestOtherEditByRoom[activeRoomId.value] = target;
   locateLatestOtherEdit();
+  delete pendingNoticeByRoom[activeRoomId.value];
   officeMessage.value = "";
 }
 
@@ -1184,8 +1200,12 @@ function applySnapshot(snapshot) {
   if (editingCell.value) cellLocks.value[editingCell.value] = currentDisplayName.value;
   if (snapshot.columnWidths && JSON.stringify(columnWidths.value) !== JSON.stringify(snapshot.columnWidths)) columnWidths.value = snapshot.columnWidths;
   applyLocalImageWidths();
-  const selectedTopic = topics.value.find((topic) => topic.id === activeTopicId.value) || topics.value[0];
-  if (topicsChanged && selectedTopic) selectTopic(selectedTopic);
+  const selectedTopic = topics.value.find((topic) => topic.id === activeTopicId.value);
+  const pendingNotice = pendingNoticeByRoom[activeRoomId.value];
+  const noticeTopic = pendingNotice && topics.value.find((topic) => topic.id === pendingNotice.topicId);
+  const defaultTopic = topics.value[topics.value.length - 1];
+  const topicToSelect = noticeTopic || (initialSnapshot ? defaultTopic : selectedTopic) || defaultTopic;
+  if (topicsChanged && topicToSelect) selectTopic(topicToSelect);
   if (initialSnapshot && selectedTopic && !selectedTopic.imported) scheduleFitAllColumnWidths(false);
   if (initialSnapshot) {
     if (roomEntryFallbackTimer) { window.clearTimeout(roomEntryFallbackTimer); roomEntryFallbackTimer = null; }
@@ -1625,6 +1645,11 @@ function markOfficeCellRead(position) {
 function handleCellClick(event) {
   const position = getOfficeCellPosition(event.target);
   if (position) markOfficeCellRead(position);
+}
+
+function selectCell(row, column) {
+  const name = `${String.fromCharCode(65 + column)}${row + 1}`;
+  selectedCell.value = selectedCell.value === name ? "" : name;
 }
 
 function handleOfficePointerDown(event) {
@@ -2090,17 +2115,38 @@ function forgetRoom(room, { discardChanges = false } = {}) {
 }
 
 async function changeRoomPassword(room) {
-  const password = window.prompt("输入新房间密码", "")?.trim();
-  if (!password) return;
-  if (password.length < 4) return ElMessage.warning("房间密码至少 4 位");
-  const response = await fetch(`/api/office/rooms/${encodeURIComponent(room.id)}/password`, { method: "PATCH", headers: { "Content-Type": "application/json", ...officeIdentityHeaders() }, body: JSON.stringify({ password }) });
-  if (!response.ok) {
+  if (!room?.id || roomPasswordLoading.value) return;
+  roomPasswordTarget.value = room;
+  Object.assign(roomPasswordForm, { currentPassword: "", newPassword: "" });
+  roomPasswordDialogVisible.value = true;
+}
+
+async function submitRoomPasswordChange() {
+  const room = roomPasswordTarget.value;
+  const currentPassword = roomPasswordForm.currentPassword;
+  const newPassword = roomPasswordForm.newPassword;
+  if (!room?.id || roomPasswordLoading.value) return;
+  if (!currentPassword || !newPassword) return ElMessage.warning("请输入旧密码和新密码");
+  if (newPassword.length < 4) return ElMessage.warning("房间密码至少 4 位");
+
+  roomPasswordLoading.value = true;
+  try {
+    const response = await fetch(`/api/office/rooms/${encodeURIComponent(room.id)}/password`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...officeIdentityHeaders() },
+      body: JSON.stringify({ currentPassword, password: newPassword })
+    });
     const payload = await response.json().catch(() => ({}));
-    return ElMessage.error(payload.message || payload.error?.message || `修改密码失败（${response.status}）`);
+    if (!response.ok) return ElMessage.error(payload.message || payload.error?.message || `修改密码失败（${response.status}）`);
+    localStorage.setItem(`office_room_password:${room.id}`, newPassword);
+    if (activeRoomId.value === room.id) roomPassword.value = newPassword;
+    roomPasswordDialogVisible.value = false;
+    showOfficeMessage("", "房间密码已修改");
+  } catch {
+    ElMessage.error("修改密码失败，请检查网络后重试");
+  } finally {
+    roomPasswordLoading.value = false;
   }
-  localStorage.setItem(`office_room_password:${room.id}`, password);
-  if (activeRoomId.value === room.id) roomPassword.value = password;
-  showOfficeMessage("", "房间密码已修改");
 }
 
 async function changeRoomName(room) {
@@ -2600,7 +2646,7 @@ onUnmounted(() => {
             <tbody>
               <tr v-for="(row, rowIndex) in rows" :key="rowIndex" :style="{ height: `${rowHeights[rowIndex + 2] || 28}px` }">
                 <td class="row-number">{{ rowIndex + 3 }}</td>
-                <td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :data-office-row="rowIndex + 2" :data-office-column="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`, 'is-hide-selected': hideMode && hideSelection[`${rowIndex + 2}:${cellIndex}`] }" @click="selectedCell = `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`; toggleHiddenCell(rowIndex + 2, cellIndex)">
+                <td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :data-office-row="rowIndex + 2" :data-office-column="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`, 'is-hide-selected': hideMode && hideSelection[`${rowIndex + 2}:${cellIndex}`] }" @click="selectCell(rowIndex + 2, cellIndex); toggleHiddenCell(rowIndex + 2, cellIndex)">
                   <template v-if="cellAuthor(rowIndex, cellIndex)">
                     <span class="cell-author">{{ cellAuthor(rowIndex, cellIndex) }}</span>
                     <span class="cell-edited-at">{{ formatEditedAt(cellEditedAt(rowIndex, cellIndex)) }}：</span>
@@ -2651,6 +2697,20 @@ onUnmounted(() => {
       <template #footer>
         <el-button :disabled="officeLoginLoading" @click="officeLoginVisible = false">取消</el-button>
         <el-button type="primary" :loading="officeLoginLoading" @click="submitOfficeLogin">登录</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog v-model="roomPasswordDialogVisible" title="修改房间密码" width="min(92vw, 380px)" :close-on-click-modal="!roomPasswordLoading">
+      <el-form label-position="top" @submit.prevent="submitRoomPasswordChange">
+        <el-form-item label="旧密码">
+          <el-input v-model="roomPasswordForm.currentPassword" type="password" show-password autocomplete="current-password" :disabled="roomPasswordLoading" />
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="roomPasswordForm.newPassword" type="password" show-password autocomplete="new-password" :disabled="roomPasswordLoading" @keyup.enter="submitRoomPasswordChange" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="roomPasswordLoading" @click="roomPasswordDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="roomPasswordLoading" @click="submitRoomPasswordChange">确认修改</el-button>
       </template>
     </el-dialog>
     <el-dialog v-model="passwordDialogVisible" title="修改密码" width="min(92vw, 420px)">

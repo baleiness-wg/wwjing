@@ -161,6 +161,17 @@
 {"room":{"id":"room-example","name":"项目协作","protected":true,"online":0}}
 ```
 
+### 修改房间密码
+
+- 接口路径：`PATCH /api/office/rooms/:id/password`。
+- 请求方式：PATCH。
+- 请求参数：JSON 字段 `currentPassword` 为旧密码，`password` 为 4 至 120 个字符的新密码；服务端必须先验证旧密码，验证失败返回 401，不得修改房间密码。
+- 返回参数：修改成功返回 `{"ok":true}`；旧密码错误返回 401。
+
+```json
+{"currentPassword":"old-password","password":"new-password"}
+```
+
 - WebSocket 路径：`/api/office/ws?roomId=<roomId>&password=<password>`，游客使用 `Sec-WebSocket-Protocol` 的 `office`、`office-id.<id>`、`office-secret.<credential>` 传递身份；登录用户使用 `office`、`office-session.<token>`。HTTP 游客请求使用 `X-Office-Guest-Id` 和 `X-Office-Guest-Credential`，登录请求使用 `X-Office-Session`，无效身份返回 401，WebSocket 验证失败以 4001 关闭。
 - WebSocket 消息：客户端发送 `cell:lock`、`cell:unlock`、`cell:update`、`sheet:initialize`、`sheet:replace`；服务端发送 `snapshot`、`presence`、`cell:lock`、`cell:unlock`、`cell:updated`、`sheet:initialized`、`sheet:replaced`、`cell:lock:rejected` 和 `cell:update:ack`。`snapshot.online`、`presence.count` 及 HTTP 房间信息中的 `online` 为当前房间按浏览器 ID 去重的在线人数；已验证房间连接的 `snapshot.members` 和 `presence.members` 包含在线昵称 `name`、用于内部识别的设备 ID `clientId`、浏览器 `browser` 和设备类型 `deviceType`，未提供 ID 的连接各自计数。WebSocket 连接可通过 `browser` 与 `deviceType` 参数发送归一化的浏览器和设备类别，服务端校验后返回；未知或旧客户端返回未知。
 - 服务端无法持久化 WebSocket 写操作时发送 `office:save-error`，包含操作的 `requestId` 和错误提示，客户端显示保存失败。
@@ -261,3 +272,5 @@
 | 2026-12-02 | 202612021200 | 支持编辑房间名和密码；通知点击定位、右上角未读数、极浅高亮及图片阅读后自动隐藏 |
 | 2026-12-01 | 202612011330 | 增加 Office 手机端操作菜单、触摸双击图片预览和固定底部分页 |
 | 2026-12-01 | 202612011345 | 将手机操作下拉菜单移至工作表工具栏右上角 |
+| 2026-12-03 | 202612031600 | 修改房间密码前增加旧密码校验，单元格选中改为仅边框高亮 |
+| 2026-12-03 | 202612030201 | 点击协作通知定位到对方编辑位置，进入房间默认选择最新工作表 |

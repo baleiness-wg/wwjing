@@ -112,7 +112,7 @@ test("PostgreSQL 保存房间及内容并跨进程恢复", { skip: !process.env.
   const accountSnapshot = await (await fetch(`${base}/api/office/snapshot`, { headers: accountHeaders })).json();
   assert.equal(accountSnapshot.topics[0].cellAuthors["2:0"], "测试账号");
   assert.equal(accountSnapshot.topics[0].cellAuthorIds["2:0"], "user:user-test");
-  assert.equal((await fetch(`${base}/api/office/rooms/${room.id}/password`, { method: "PATCH", headers: accountHeaders, body: JSON.stringify({ password: "newpass" }) })).status, 200);
+  assert.equal((await fetch(`${base}/api/office/rooms/${room.id}/password`, { method: "PATCH", headers: accountHeaders, body: JSON.stringify({ currentPassword: "pass", password: "newpass" }) })).status, 200);
   await stop();
   await start();
   assert.equal((await (await fetch(`${base}/api/office/rooms?name=${encodeURIComponent("持久房间")}`, { headers: accountHeaders })).json()).room.id, room.id);

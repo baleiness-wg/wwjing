@@ -57,6 +57,14 @@ X-Office-Guest-Credential: {{officeGuestCredential}}
 
 {"name":"项目协作","password":"example-password"}
 
+### 修改房间密码；必须提供旧密码，旧密码错误返回 401
+PATCH {{baseUrl}}/office/rooms/{{officeRoomId}}/password
+Content-Type: application/json
+X-Office-Guest-Id: {{officeGuestId}}
+X-Office-Guest-Credential: {{officeGuestCredential}}
+
+{"currentPassword":"old-password","password":"new-password"}
+
 ### 获取房间快照（含 room 基本信息），密码错误返回 403
 GET {{baseUrl}}/office/snapshot
 X-Office-Guest-Id: {{officeGuestId}}

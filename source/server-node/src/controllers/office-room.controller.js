@@ -36,7 +36,10 @@ async function updatePassword(req, res) {
   const room = getRoom(req.params.id);
   const ownerMatches = room && room.ownerId === String(req.auth.sub);
   if (!ownerMatches) return res.status(403).json({ message: "无权修改此房间" });
+  const currentPassword = String(req.body?.currentPassword || "");
   const password = String(req.body?.password || "");
+  if (!currentPassword || !password) return res.status(400).json({ message: "旧密码和新密码不能为空" });
+  if (currentPassword !== room.password) return res.status(401).json({ message: "旧密码错误" });
   if (password.length < 4) return res.status(400).json({ message: "密码至少 4 位" });
   await commitRoom(room, () => { room.password = password.slice(0, 120); });
   res.json({ ok: true });
