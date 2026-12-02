@@ -519,7 +519,9 @@ function handleCellEditorDblClick(event) {
       const topic = topics.value.find((item) => item.id === activeTopicId.value);
       if (!topic || topic.id !== activeTopicId.value) return;
       topic.hiddenCells ||= {};
-      topic.hiddenCells[`${image.row}:${image.column}`] = true;
+      const key = `${image.row}:${image.column}`;
+      topic.hiddenCells[key] = true;
+      hideSelection[key] = true;
       send({ type: "cells:hide", topicId: topic.id, cells: [{ row: image.row, column: image.column }], hidden: true });
     }, 2000);
   }
@@ -1544,6 +1546,15 @@ function toggleHideMode() {
 }
 
 const hideSelectionCount = computed(() => Object.keys(hideSelection).length);
+const hideSelectionHidden = computed(() => {
+  const cells = Object.keys(hideSelection);
+  return cells.length > 0 && cells.every((key) => {
+    const [row, column] = key.split(":").map(Number);
+    return isCellHidden(row, column);
+  });
+});
+const eyeActionIcon = computed(() => hideSelectionHidden.value ? "◉" : "⊘");
+const eyeActionLabel = computed(() => hideSelectionHidden.value ? "恢复已选择单元格" : "隐藏已选择单元格");
 
 function toggleHiddenCell(row, column) {
   if (!hideMode.value) return;
@@ -2092,6 +2103,34 @@ async function changeRoomPassword(room) {
   showOfficeMessage("", "房间密码已修改");
 }
 
+async function changeRoomName(room) {
+  if (!room?.id || roomActionLoading.value) return;
+  const name = window.prompt("修改房间名", room.name)?.trim();
+  if (!name || name === room.name) return;
+  if (name.length > 80) return ElMessage.warning("房间名称不能超过 80 个字符");
+
+  roomActionLoading.value = true;
+  try {
+    const response = await fetch(`/api/office/rooms/${encodeURIComponent(room.id)}/name`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...officeIdentityHeaders() },
+      body: JSON.stringify({ name })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) return ElMessage.error(payload.message || `修改房间名失败（${response.status}）`);
+
+    const updatedName = payload.room?.name || name;
+    rooms.value = rooms.value.map((item) => item.id === room.id ? { ...item, name: updatedName } : item);
+    saveRooms();
+    if (pendingRoom.value?.id === room.id) pendingRoom.value = { ...pendingRoom.value, name: updatedName };
+    showOfficeMessage("", "房间名已修改");
+  } catch {
+    ElMessage.error("修改房间名失败，请检查网络后重试");
+  } finally {
+    roomActionLoading.value = false;
+  }
+}
+
 async function deleteRoom(room) {
   if (!window.confirm(`确定删除房间“${room.name}”吗？`)) return;
   const response = await fetch(`/api/office/rooms/${encodeURIComponent(room.id)}`, { method: "DELETE", headers: officeIdentityHeaders() }).catch(() => null);
@@ -2489,7 +2528,7 @@ onUnmounted(() => {
                 <el-dropdown-menu>
                   <el-dropdown-item @click="clearCurrentSheet">初始化当前页面</el-dropdown-item>
                   <el-dropdown-item @click="toggleHideMode">{{ hideMode ? '取消选择隐藏单元格' : '选择隐藏单元格' }}</el-dropdown-item>
-                  <el-dropdown-item @click="toggleEyeVisibility">{{ hideSelectionCount ? '隐藏或恢复已选单元格' : '隐藏/恢复图片' }}</el-dropdown-item>
+                   <el-dropdown-item @click="toggleEyeVisibility">{{ hideSelectionCount ? eyeActionLabel : '隐藏/恢复图片' }}</el-dropdown-item>
                   <el-dropdown-item @click="locateLatestOtherEdit">定位最新编辑</el-dropdown-item>
                   <el-dropdown-item @click="configureOfficeNotifications">{{ notificationButtonText }}</el-dropdown-item>
                   <el-dropdown-item @click="roomListCollapsed = !roomListCollapsed">{{ roomListCollapsed ? '展开房间列表' : '收起房间列表' }}</el-dropdown-item>
@@ -2497,7 +2536,7 @@ onUnmounted(() => {
               </template>
             </el-dropdown>
             <button type="button" class="office-notification-button" :class="{ 'is-active': hideMode }" @click="toggleHideMode">{{ hideMode ? '取消选择' : '选择隐藏单元格' }}</button>
-            <button type="button" class="office-eye-button" :title="hideSelectionCount ? '隐藏或恢复已选择单元格' : '请先选择单元格'" :aria-label="hideSelectionCount ? '隐藏或恢复已选择单元格' : '请先选择单元格'" @click="toggleEyeVisibility">◉</button>
+             <button type="button" class="office-eye-button" :title="hideSelectionCount ? eyeActionLabel : '请先选择单元格'" :aria-label="hideSelectionCount ? eyeActionLabel : '请先选择单元格'" @click="toggleEyeVisibility">{{ hideSelectionCount ? eyeActionIcon : '⊘' }}</button>
             <button type="button" class="office-notification-button" @click="locateLatestOtherEdit">定位最新编辑</button>
             <button type="button" class="office-notification-button" @click="configureOfficeNotifications">{{ notificationButtonText }}</button>
             <el-popover placement="bottom-end" trigger="click" :width="280">
