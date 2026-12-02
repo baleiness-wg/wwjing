@@ -58,7 +58,7 @@ jobs:
 
     steps:
       - name: Download build artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           name: web-dist
           path: .
@@ -94,4 +94,5 @@ jobs:
             find "$target" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
             cp -a "$staging"/. "$target"/
             rm -rf "$staging" /tmp/web-dist.tar.gz
-            test -f "$target/index.html"
+            test -f "$target/office/index.html"
+            test -f "$target/whaleland/index.html"
