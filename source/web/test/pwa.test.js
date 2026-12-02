@@ -44,7 +44,7 @@ test("Service Worker 只处理应用导航，断网返回提示", async () => {
   assert.equal(dispatch("https://example.com/api/bookmarks", "navigate"), undefined);
   assert.equal(dispatch("https://example.com/wwjing/assets/app.js", "cors"), undefined);
   fetchImpl = () => Promise.reject(new Error("offline"));
-  const offline = await dispatch("https://example.com/wwjing/office", "navigate");
+  const offline = await dispatch("https://example.com/wwjing/office/", "navigate");
   assert.equal(offline.status, 503);
   assert.match(await offline.text(), /请检查网络或服务端连接/);
 });

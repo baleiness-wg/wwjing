@@ -23,9 +23,10 @@ import AiChatPanel from "../components/AiChatPanel.vue";
 
 const router = useRouter();
 const route = useRoute();
+const assetBase = import.meta.env.BASE_URL;
 const isMobile = () => window.matchMedia("(max-width: 640px)").matches;
 const menuVisible = ref(!isMobile());
-const toolsExpanded = ref(route.path.startsWith("/tools") || route.path === "/transfer");
+const toolsExpanded = ref(route.path.startsWith("/whaleland/tools"));
 const user = JSON.parse(localStorage.getItem("wwjing_user") || "null");
 const passwordDialogVisible = ref(false);
 const passwordLoading = ref(false);
@@ -43,17 +44,17 @@ let whaleMoved = false;
 
 const navigationItems = [
   {
-    path: "/tools",
+    path: "/whaleland/tools",
     label: "Tools",
     icon: Folder,
-    children: [{ path: "/transfer", label: "Transfer", icon: Switch }]
+    children: [{ path: "/whaleland/tools/transfer", label: "Transfer", icon: Switch }]
   },
-  { path: "/tools/bookmarks", label: "Bookmarks", icon: Star }
+  { path: "/whaleland/bookmarks", label: "Bookmarks", icon: Star }
 ];
 
-const isToolsActive = computed(() => route.path === "/tools");
-const isTransferActive = computed(() => route.path === "/transfer");
-const isBookmarksActive = computed(() => route.path.startsWith("/tools/bookmarks"));
+const isToolsActive = computed(() => route.path === "/whaleland/tools");
+const isTransferActive = computed(() => route.path === "/whaleland/tools/transfer");
+const isBookmarksActive = computed(() => route.path.startsWith("/whaleland/bookmarks"));
 const aiSpace = computed(() => route.meta.space || "star");
 const aiContext = computed(() => ({
   space: aiSpace.value,
@@ -74,7 +75,7 @@ const aiContext = computed(() => ({
 watch(
   () => route.path,
   (path) => {
-    if (path.startsWith("/tools") || path === "/transfer") toolsExpanded.value = true;
+    if (path.startsWith("/whaleland/tools")) toolsExpanded.value = true;
   }
 );
 
@@ -84,7 +85,7 @@ function go(path) {
 }
 
 function openOffice() {
-  const officeUrl = new URL(`${import.meta.env.BASE_URL}office`, window.location.origin);
+  const officeUrl = new URL(`${import.meta.env.BASE_URL}office/`, window.location.origin);
   window.open(officeUrl.href, "_blank", "noopener,noreferrer");
 }
 
@@ -99,7 +100,7 @@ function toggleTools() {
 function logout() {
   localStorage.removeItem("wwjing_token");
   localStorage.removeItem("wwjing_user");
-  router.replace("/login");
+  router.replace("/whaleland/login");
 }
 
 function handleUserCommand(command) {
@@ -235,8 +236,8 @@ async function submitPassword() {
     <div v-if="menuVisible && isMobile()" class="menu-backdrop" @click="menuVisible = false"></div>
 
     <el-aside :width="menuVisible ? '220px' : '64px'" class="app-aside">
-      <div class="aside-brand" :class="{ 'is-collapsed': !menuVisible }" role="link" tabindex="0" title="Whaleland" @click="go('/transfer')" @keydown.enter="go('/transfer')">
-        <img class="brand-mark-image" src="/whale.svg" alt="Whaleland" />
+      <div class="aside-brand" :class="{ 'is-collapsed': !menuVisible }" role="link" tabindex="0" title="Whaleland" @click="go('/whaleland/tools/transfer')" @keydown.enter="go('/whaleland/tools/transfer')">
+        <img class="brand-mark-image" :src="`${assetBase}whale.svg`" alt="Whaleland" />
         <div v-if="menuVisible" class="aside-brand-copy">
           <strong>Whaleland</strong>
         </div>
@@ -256,7 +257,7 @@ async function submitPassword() {
           <button
             v-if="!item.children"
             class="side-menu-item"
-            :class="{ 'is-active': item.path === '/tools/bookmarks' ? isBookmarksActive : route.path === item.path }"
+            :class="{ 'is-active': item.path === '/whaleland/bookmarks' ? isBookmarksActive : route.path === item.path }"
             :title="item.label"
             @click="go(item.path)"
           >
@@ -283,7 +284,7 @@ async function submitPassword() {
               v-for="child in item.children"
               :key="child.path"
               class="side-menu-item side-submenu-item"
-              :class="{ 'is-active': child.path === '/transfer' ? isTransferActive : route.path === child.path }"
+              :class="{ 'is-active': child.path === '/whaleland/tools/transfer' ? isTransferActive : route.path === child.path }"
               @click="go(child.path)"
             >
               <el-icon><component :is="child.icon" /></el-icon>
@@ -298,10 +299,10 @@ async function submitPassword() {
       <el-header class="app-header">
         <div class="header-brand">
           <el-button text circle class="menu-toggle" :icon="menuVisible ? DArrowLeft : DArrowRight" :aria-label="menuVisible ? '收起菜单' : '展开菜单'" :title="menuVisible ? '收起菜单' : '展开菜单'" @click="toggleMenu" />
-          <el-breadcrumb v-if="route.path === '/transfer' || route.path.startsWith('/tools/bookmarks')" class="header-breadcrumb" separator="/">
-            <el-breadcrumb-item v-if="route.path === '/transfer'">Tools</el-breadcrumb-item>
-            <el-breadcrumb-item>{{ route.path === '/transfer' ? 'Transfer' : 'Bookmarks' }}</el-breadcrumb-item>
-            <el-breadcrumb-item v-if="route.path.startsWith('/tools/bookmarks') && bookmarkLocation" class="is-current">{{ bookmarkLocation }}</el-breadcrumb-item>
+          <el-breadcrumb v-if="route.path === '/whaleland/tools/transfer' || route.path.startsWith('/whaleland/bookmarks')" class="header-breadcrumb" separator="/">
+            <el-breadcrumb-item v-if="route.path === '/whaleland/tools/transfer'">Tools</el-breadcrumb-item>
+            <el-breadcrumb-item>{{ route.path === '/whaleland/tools/transfer' ? 'Transfer' : 'Bookmarks' }}</el-breadcrumb-item>
+            <el-breadcrumb-item v-if="route.path.startsWith('/whaleland/bookmarks') && bookmarkLocation" class="is-current">{{ bookmarkLocation }}</el-breadcrumb-item>
           </el-breadcrumb>
         </div>
         <div class="header-actions">
@@ -321,12 +322,12 @@ async function submitPassword() {
           </el-dropdown>
         </div>
       </el-header>
-      <el-main class="app-main" :class="{ 'bookmark-main': route.path.startsWith('/tools/bookmarks') }">
+      <el-main class="app-main" :class="{ 'bookmark-main': route.path.startsWith('/whaleland/bookmarks') }">
         <router-view />
       </el-main>
     </el-container>
     <button class="global-whale-button" :class="{ 'is-dragging': draggingWhale }" :style="{ right: `${whalePosition.right}px`, top: `${whalePosition.top}px` }" title="和 AI 讨论收藏" @pointerdown="beginWhaleDrag" @click="openWhale">
-      <img src="/whale.svg" alt="" />
+      <img :src="`${assetBase}whale.svg`" alt="" />
     </button>
     <el-dialog v-model="passwordDialogVisible" title="修改密码" width="min(92vw, 420px)">
       <el-form label-position="top" @submit.prevent="submitPassword">

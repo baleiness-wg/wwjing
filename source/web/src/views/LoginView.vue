@@ -1,10 +1,11 @@
 <script setup>
 import { reactive, ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { login, register } from "../api/auth";
 
 const router = useRouter();
+const route = useRoute();
 const isRegister = ref(false);
 const loading = ref(false);
 const form = reactive({ username: "", password: "" });
@@ -18,9 +19,8 @@ async function submit() {
     localStorage.setItem("wwjing_token", result.token);
     localStorage.setItem("wwjing_user", JSON.stringify(result.user));
     ElMessage.success(isRegister.value ? "注册并登录成功" : "登录成功");
-    const returnPath = sessionStorage.getItem("office_login_return");
-    sessionStorage.removeItem("office_login_return");
-    router.push(returnPath || "/");
+    const redirectPath = typeof route.query.redirect === "string" ? route.query.redirect : "/whaleland/tools/transfer";
+    router.push(redirectPath);
   } catch (error) {
     ElMessage.error(error.message);
   } finally {
