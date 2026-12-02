@@ -10,6 +10,7 @@ const router = createRouter({
   history: createWebHistory("/wwjing/"),
   routes: [
     { path: "/office", name: "office", component: ChatWorkbenchView },
+    { path: "/whaleland/", redirect: { name: "login" } },
     { path: "/whaleland/tools/transfer", name: "transfer", component: TransferView, meta: { requiresAuth: true } },
     {
       path: "/whaleland/bookmarks",
