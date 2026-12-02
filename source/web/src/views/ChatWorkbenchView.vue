@@ -25,6 +25,7 @@ const hideMode = ref(false);
 const hideSelection = reactive({});
 const lastOtherEdit = ref(null);
 const latestOtherEditByRoom = reactive({});
+const pendingLocateEdit = ref(null);
 const user = ref({ name: "用户" });
 const guestName = ref(localStorage.getItem("office_guest_name") || `游客${Math.floor(100000 + Math.random() * 900000)}`);
 localStorage.setItem("office_guest_name", guestName.value);
@@ -201,6 +202,8 @@ let titleFlashIndex = 0;
 let hasUnreadOfficeNotice = false;
 const selectedCell = ref("A1");
 const socket = ref(null);
+const backgroundSockets = new Map();
+const backgroundReconnectTimers = new Map();
 const columnWidths = ref([58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)]);
 const resizingColumn = ref(null);
 const resizeStartX = ref(0);
@@ -826,6 +829,56 @@ function send(message) {
   if (socket.value?.readyState === WebSocket.OPEN) socket.value.send(JSON.stringify(message));
 }
 
+function officeProtocols() {
+  return officeSessionToken ? ["office", `office-session.${officeSessionToken}`] : ["office", `office-id.${officeGuestIdentity.id}`, `office-secret.${officeGuestIdentity.credential}`];
+}
+
+function recordBackgroundEdit(roomId, message) {
+  if ((message.type === "cell:editing" || message.type === "cell:editing-end") && message.user && !isOwnAuthor(message.user)) {
+    notifyOffice({ user: message.user, clientId: message.clientId }, message.type === "cell:editing" ? "正在编辑单元格" : "已完成编辑");
+  } else if (message.type === "cell:updated" && !message.suppressUnread && !isOwnEdit(message.clientId, message.user)) {
+    const target = { roomId, topicId: message.topicId, row: message.row, column: message.column, editedAt: message.editedAt, author: message.user, clientId: message.clientId };
+    latestOtherEditByRoom[roomId] = target;
+    lastOtherEdit.value = target;
+    notifyOffice(message, "已完成编辑");
+  } else if (message.type === "image:added" && message.author && !isOwnEdit(message.author.clientId, message.author.name)) {
+    latestOtherEditByRoom[roomId] = { roomId, topicId: message.topicId, row: message.author.key?.split(":")[0], column: message.author.key?.split(":")[1], author: message.author.name, clientId: message.author.clientId };
+    lastOtherEdit.value = latestOtherEditByRoom[roomId];
+    notifyOffice({ user: message.author.name, clientId: message.author.clientId }, "粘贴了图片");
+  }
+}
+
+function connectBackgroundRoom(room) {
+  if (!room?.id || room.id === activeRoomId.value || !localStorage.getItem(`office_room_password:${room.id}`) || backgroundSockets.has(room.id)) return;
+  const password = localStorage.getItem(`office_room_password:${room.id}`) || "";
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const background = new WebSocket(`${protocol}//${window.location.host}/api/office/ws?displayName=${encodeURIComponent(currentDisplayName.value)}&browser=${encodeURIComponent(officeDevice.browser)}&deviceType=${encodeURIComponent(officeDevice.deviceType)}&roomId=${encodeURIComponent(room.id)}&password=${encodeURIComponent(password)}`, officeProtocols());
+  backgroundSockets.set(room.id, background);
+  background.onmessage = ({ data }) => {
+    let message;
+    try { message = JSON.parse(data); } catch { return; }
+    if (message.type !== "snapshot" && message.type !== "presence") recordBackgroundEdit(room.id, message);
+  };
+  background.onclose = () => {
+    if (backgroundSockets.get(room.id) !== background) return;
+    backgroundSockets.delete(room.id);
+    window.clearTimeout(backgroundReconnectTimers.get(room.id));
+    backgroundReconnectTimers.set(room.id, window.setTimeout(() => connectBackgroundRoom(room), 5000));
+  };
+  background.onerror = () => {};
+}
+
+function connectBackgroundRooms() {
+  rooms.value.forEach((room) => connectBackgroundRoom(room));
+}
+
+function closeBackgroundRoom(roomId) {
+  window.clearTimeout(backgroundReconnectTimers.get(roomId));
+  backgroundReconnectTimers.delete(roomId);
+  backgroundSockets.get(roomId)?.close();
+  backgroundSockets.delete(roomId);
+}
+
 function resetRoomState() {
   resetImageState();
   onlineCount.value = null;
@@ -1165,6 +1218,15 @@ function applySnapshot(snapshot) {
     previousRoomRef = null;
     perfMark("snapshot");
     fillVisibleSheet();
+    if (pendingLocateEdit.value?.roomId === activeRoomId.value) {
+      const target = pendingLocateEdit.value;
+      pendingLocateEdit.value = null;
+      nextTick(() => {
+        selectTopic(topics.value.find((topic) => topic.id === target.topicId));
+        visibleRowCount.value = Math.max(visibleRowCount.value, target.row - 1);
+        nextTick(() => document.querySelector(`.workbench-sheet td[data-office-row="${target.row}"][data-office-column="${target.column}"]`)?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }));
+      });
+    }
   }
 }
 
@@ -1560,6 +1622,14 @@ function displayCellValue(row, column) {
 function locateLatestOtherEdit() {
   const target = latestOtherEditByRoom[activeRoomId.value] || lastOtherEdit.value;
   if (!target || target.topicId !== activeTopicId.value) {
+    if (target?.roomId && target.roomId !== activeRoomId.value) {
+      const room = rooms.value.find((item) => item.id === target.roomId);
+      const password = room ? localStorage.getItem(`office_room_password:${room.id}`) : "";
+      if (!room || !password) return ElMessage.warning("无法定位：该房间未保存访问密码");
+      pendingLocateEdit.value = target;
+      activateRoom(room.id, password);
+      return;
+    }
     if (target) selectTopic(topics.value.find((topic) => topic.id === target.topicId));
     else return ElMessage.info("暂无其他人的最新编辑");
   }
@@ -1861,6 +1931,7 @@ async function loadRooms() {
     const saved = JSON.parse(localStorage.getItem("office_joined_rooms") || "[]");
     rooms.value = Array.isArray(saved) ? saved.filter((room) => typeof room?.id === "string" && typeof room?.name === "string") : [];
   } catch { rooms.value = []; }
+  connectBackgroundRooms();
   if (activeRoomId.value && !rooms.value.some((room) => room.id === activeRoomId.value)) {
     // 旧版本可能只保存了当前房间 ID；先保留入口，供用户手动移除或重新搜索。
     rooms.value.push({ id: activeRoomId.value, name: "未命名房间", protected: true, unresolved: true });
@@ -1978,6 +2049,7 @@ function rememberRoom(room) {
   if (!room?.id || !room?.name) return;
   rooms.value = [...rooms.value.filter((item) => item.id !== room.id && item.name !== room.name), { id: room.id, name: room.name, protected: Boolean(room.protected) }];
   saveRooms();
+  connectBackgroundRooms();
 }
 
 // 登录账号从服务端拉取自己创建的房间，实现跨设备可见；游客仍只保留本机房间。
@@ -2033,6 +2105,7 @@ function forgetRoom(room, { discardChanges = false } = {}) {
   rooms.value = rooms.value.filter((item) => item.id !== room.id);
   saveRooms();
   localStorage.removeItem(`office_room_password:${room.id}`);
+  closeBackgroundRoom(room.id);
   if (activeRoomId.value !== room.id) return;
   if (!discardChanges) {
     flushEditingCell();
@@ -2105,6 +2178,7 @@ function activateRoom(roomId, password, snapshot = null) {
   pendingRoomId.value = "";
   pendingRoom.value = null;
   roomPassword.value = password;
+  backgroundSockets.forEach((_, id) => { if (id === roomId) closeBackgroundRoom(id); });
   localStorage.setItem("office_active_room", roomId);
   localStorage.setItem(`office_room_password:${roomId}`, password);
   snapshotSequence += 1;
@@ -2122,6 +2196,7 @@ function activateRoom(roomId, password, snapshot = null) {
     }, 2000);
   }
   connect();
+  window.setTimeout(connectBackgroundRooms, 0);
 }
 
 function startRoomSwitch(roomId, password) {
@@ -2193,6 +2268,9 @@ function logout() {
   onlineCount.value = null;
   onlineMembers.value = [];
   socket.value?.close();
+  backgroundSockets.forEach((background, id) => { window.clearTimeout(backgroundReconnectTimers.get(id)); background.close(); });
+  backgroundSockets.clear();
+  backgroundReconnectTimers.clear();
   window.clearInterval(snapshotTimer);
   connectionText.value = "已退出房间";
 }
