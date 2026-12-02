@@ -6,6 +6,7 @@ router.use(...officeAuth);
 router.get("/mine", controller.listMine);
 router.get("/", controller.list);
 router.post("/", controller.create);
+router.patch("/:id/name", controller.updateName);
 router.patch("/:id/password", controller.updatePassword);
 router.delete("/:id", controller.remove);
 module.exports = router;

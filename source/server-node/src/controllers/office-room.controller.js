@@ -43,6 +43,20 @@ async function updatePassword(req, res) {
   });
 }
 
+async function updateName(req, res) {
+  return withRoomOperation("office", async () => {
+    if (!await req.verifyOfficeIdentity()) return res.status(401).json({ message: "身份已失效" });
+    const room = getRoom(req.params.id);
+    if (!room || room.ownerId !== String(req.auth.sub)) return res.status(403).json({ message: "无权修改此房间" });
+    const name = String(req.body?.name || "").trim();
+    if (!name || name.length > 80) return res.status(400).json({ message: "房间名称须为 1 至 80 个字符" });
+    const existing = findRoomByName(name);
+    if (existing && existing.id !== room.id) return res.status(409).json({ message: "房间名称已存在，请使用其他名称" });
+    await commitRoom(room, () => { room.name = name; });
+    res.json({ room: { id: room.id, name: room.name, protected: Boolean(room.password) } });
+  });
+}
+
 async function remove(req, res) {
   return withRoomOperation("office", async () => {
   if (!await req.verifyOfficeIdentity()) return res.status(401).json({ message: "身份已失效" });
@@ -55,4 +69,4 @@ async function remove(req, res) {
   });
 }
 
-module.exports = { list, listMine, create, updatePassword, remove };
+module.exports = { list, listMine, create, updateName, updatePassword, remove };
