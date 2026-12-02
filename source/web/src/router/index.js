@@ -9,23 +9,14 @@ const BookmarksView = () => import("../views/BookmarksView.vue");
 const router = createRouter({
   history: createWebHistory(getApplicationBase()),
   routes: [
-    { path: "/", redirect: "/transfer" },
-    { path: "/transfer", name: "transfer", component: TransferView, meta: { requiresAuth: true } },
+    // { path: "/", redirect: "/transfer" },
     { path: "/office", name: "office", component: ChatWorkbenchView },
-    { path: "/tools", redirect: "/tools/bookmarks" },
-    { path: "/tools/transfer", redirect: "/transfer" },
+    { path: "/whaleland/tools/transfer", name: "transfer", component: TransferView, meta: { requiresAuth: true } },
     {
-      path: "/tools/bookmarks",
-      name: "bookmarks-star",
+      path: "/whaleland/bookmarks",
+      name: "bookmarks",
       component: BookmarksView,
       meta: { requiresAuth: true, space: "star", title: "Whaleland" }
-    },
-    { path: "/tools/bookmarks/star", redirect: "/tools/bookmarks" },
-    {
-      path: "/tools/bookmarks/kitchen",
-      name: "bookmarks-kitchen",
-      component: BookmarksView,
-       meta: { requiresAuth: true, space: "kitchen", title: "疯狂的厨房" }
     },
     { path: "/login", name: "login", component: LoginView }
   ]
