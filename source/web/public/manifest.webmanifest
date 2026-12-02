@@ -1,10 +1,10 @@
 {
-  "id": "./",
+  "id": "/wwjing/whaleland/",
   "name": "Whaleland",
   "short_name": "Whaleland",
   "description": "Whaleland 收藏、传输和办公工作台",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/wwjing/whaleland/",
+  "scope": "/wwjing/whaleland/",
   "display": "standalone",
   "background_color": "#f5f7f4",
   "theme_color": "#155e56",

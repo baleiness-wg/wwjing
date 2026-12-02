@@ -8,8 +8,8 @@ const manifest = JSON.parse(readFileSync(publicFile("manifest.webmanifest"), "ut
 
 test("PWA 清单和图标可从部署子路径解析", () => {
   const base = new URL("https://example.com/wwjing/manifest.webmanifest");
-  assert.equal(new URL(manifest.start_url, base).pathname, "/wwjing/");
-  assert.equal(new URL(manifest.scope, base).pathname, "/wwjing/");
+  assert.equal(new URL(manifest.start_url, base).pathname, "/wwjing/whaleland/");
+  assert.equal(new URL(manifest.scope, base).pathname, "/wwjing/whaleland/");
   assert.equal(manifest.display, "standalone");
   for (const size of [192, 512]) {
     const icon = manifest.icons.find((item) => item.sizes === `${size}x${size}`);
