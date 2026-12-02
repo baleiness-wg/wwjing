@@ -36,7 +36,7 @@ import {
   updateBookmarkItem,
   pinBookmarkItem,
   uploadBookmarkImage
-} from "../api/bookmarks";
+} from "../../../shared/api/bookmarks";
 
 const route = useRoute();
 const currentSpace = computed(() => route.meta.space || "star");

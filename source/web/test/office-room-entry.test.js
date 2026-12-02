@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { parse, compileScript } from "@vue/compiler-sfc";
 import * as vue from "vue";
 
-const source = readFileSync(new URL("../src/views/ChatWorkbenchView.vue", import.meta.url), "utf8");
+const source = readFileSync(new URL("../src/features/office/views/ChatWorkbenchView.vue", import.meta.url), "utf8");
 const compiled = compileScript(parse(source).descriptor, { id: "office-test" }).content
   .replace(/^import .*;\n/gm, "")
   .replace("export default", "return");

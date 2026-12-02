@@ -6,7 +6,7 @@ import {
   getTransferContent,
   saveTransferText,
   uploadTransferFile
-} from "../api/transfer";
+} from "../../../shared/api/transfer";
 
 const maxFileSize = 100 * 1024 * 1024;
 const activeInput = ref("file");
