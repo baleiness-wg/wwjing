@@ -1,8 +1,8 @@
 {
   "id": "/wwjing/office/",
-  "name": "wwjing Office",
-  "short_name": "wwjing Office",
-  "description": "wwjing Office 协作工作台",
+  "name": "Wwjing Office",
+  "short_name": "Wwjing Office",
+  "description": "Wwjing Office 协作工作台",
   "start_url": "/wwjing/office/",
   "scope": "/wwjing/office/",
   "display": "standalone",

@@ -13,7 +13,7 @@ test("PWA 清单和图标可从部署子路径解析", () => {
   assert.equal(new URL(manifest.scope, base).pathname, "/wwjing/whaleland/");
   assert.equal(new URL(officeManifest.start_url, base).pathname, "/wwjing/office/");
   assert.equal(new URL(officeManifest.scope, base).pathname, "/wwjing/office/");
-  assert.equal(officeManifest.name, "wwjing Office");
+  assert.equal(officeManifest.name, "Wwjing Office");
   assert.equal(manifest.display, "standalone");
   for (const size of [192, 512]) {
     const icon = manifest.icons.find((item) => item.sizes === `${size}x${size}`);
