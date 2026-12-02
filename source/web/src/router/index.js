@@ -4,6 +4,7 @@ import ChatWorkbenchView from "../views/ChatWorkbenchView.vue";
 const LoginView = () => import("../views/LoginView.vue");
 const TransferView = () => import("../views/TransferView.vue");
 const BookmarksView = () => import("../views/BookmarksView.vue");
+const NotFoundView = () => import("../views/NotFoundView.vue");
 
 const router = createRouter({
   history: createWebHistory("/wwjing/"),
@@ -16,7 +17,8 @@ const router = createRouter({
       component: BookmarksView,
       meta: { requiresAuth: true, space: "star", title: "Whaleland" }
     },
-    { path: "/whaleland/login", name: "login", component: LoginView }
+    { path: "/whaleland/login", name: "login", component: LoginView },
+    { path: "/:pathMatch(.*)*", name: "not-found", component: NotFoundView }
   ]
 });
 
