@@ -85,8 +85,7 @@ function go(path) {
 }
 
 function openOffice() {
-  const officeUrl = new URL(`${import.meta.env.BASE_URL}office/`, window.location.origin);
-  window.open(officeUrl.href, "_blank", "noopener,noreferrer");
+  router.push({ name: "office" });
 }
 
 function toggleMenu() {
