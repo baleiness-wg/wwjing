@@ -6,10 +6,6 @@ const router = useRouter();
 function goHome() {
   router.push({ name: "transfer" });
 }
-
-function goLogin() {
-  router.push({ name: "login" });
-}
 </script>
 
 <template>
@@ -21,7 +17,6 @@ function goLogin() {
       <p class="not-found-message">你访问的地址没有对应页面，请检查链接是否正确。</p>
       <div class="not-found-actions">
         <el-button type="primary" @click="goHome">返回首页</el-button>
-        <el-button @click="goLogin">登录</el-button>
       </div>
     </section>
   </main>
