@@ -156,7 +156,7 @@ function attachOfficeWebSocket(server) {
                 if (key.startsWith(`${topic.id}:`)) room.lockClients.delete(key);
               }
               room.columnWidths = [...defaultColumnWidths];
-              room.revision = (room.revision || 0) + 1;
+               room.revision = (room.revision || 0) + 1;
             });
             removeObjects(removedKeys);
             const initialized = { type: "sheet:initialized", topic, columnWidths: room.columnWidths, user: user.name, suppressUnread: true, revision: room.revision };
@@ -183,7 +183,7 @@ function attachOfficeWebSocket(server) {
               Object.keys(room.locks).filter((key) => key.startsWith(`${topic.id}:`)).forEach((key) => delete room.locks[key]);
               for (const [key] of room.lockClients) if (key.startsWith(`${topic.id}:`)) room.lockClients.delete(key);
               room.columnWidths = Array.isArray(message.columnWidths) ? message.columnWidths.slice(0, 26).map((value) => Math.max(42, Math.min(800, Number(value) || 58))) : [...defaultColumnWidths];
-              room.revision = (room.revision || 0) + 1;
+               room.revision = (room.revision || 0) + 1;
             });
             removeObjects(removedKeys);
             const replaced = { type: "sheet:replaced", topic, columnWidths: room.columnWidths, user: user.name, suppressUnread: true, revision: room.revision };
@@ -289,11 +289,15 @@ function attachOfficeWebSocket(server) {
                   topic.cellEditedAt ||= {};
                   delete topic.cellEditedAt[authorKey];
                 }
-              }
-            });
-            const update = { ...message, type: "cell:updated", value: topic.cells[message.row][message.column], user: user.name, clientId: client.officeClientId, editedAt: topic.cellEditedAt?.[authorKey] || null, revision: room.revision };
-            broadcast(room, update, client);
-            client.send(JSON.stringify({ type: "cell:update:ack", requestId: message.requestId, revision: room.revision }));
+               }
+               room.attributes ||= {};
+               room.attributes.office ||= {};
+               room.attributes.office.latestEdit = { topicId: message.topicId, row: message.row, column: message.column, user: user.name, clientId: client.officeClientId || "", editedAt: topic.cellEditedAt?.[authorKey] || Date.now() };
+             });
+             const latestEdit = room.attributes?.office?.latestEdit || null;
+             const update = { ...message, type: "cell:updated", value: topic.cells[message.row][message.column], user: user.name, clientId: client.officeClientId, editedAt: topic.cellEditedAt?.[authorKey] || null, latestEdit, revision: room.revision };
+             broadcast(room, update, client);
+             client.send(JSON.stringify({ type: "cell:update:ack", requestId: message.requestId, latestEdit, revision: room.revision }));
           } else if (message.type === "cell:draft") {
             if (!validCell(message.row, message.column)) return;
             const key = `${message.topicId}:${message.row}:${message.column}`;
