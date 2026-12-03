@@ -1214,12 +1214,9 @@ function applySnapshot(snapshot) {
   }
   roomAttributes.value = snapshot.attributes || {};
   const persistedLatestEdit = roomAttributes.value?.office?.latestEdit;
-  if (persistedLatestEdit?.topicId && Number.isInteger(persistedLatestEdit.row) && Number.isInteger(persistedLatestEdit.column) && !isOwnEdit(persistedLatestEdit.clientId, persistedLatestEdit.user)) {
+  if (persistedLatestEdit?.topicId && Number.isInteger(persistedLatestEdit.row) && Number.isInteger(persistedLatestEdit.column)) {
     lastOtherEdit.value = { ...persistedLatestEdit, roomId: activeRoomId.value };
     latestOtherEditByRoom[activeRoomId.value] = lastOtherEdit.value;
-  } else if (persistedLatestEdit?.topicId && isOwnEdit(persistedLatestEdit.clientId, persistedLatestEdit.user)) {
-    lastOtherEdit.value = null;
-    delete latestOtherEditByRoom[activeRoomId.value];
   }
   const savedSelection = roomAttributes.value?.office?.hideSelections?.[activeTopicId.value] || [];
   Object.keys(hideSelection).forEach((key) => delete hideSelection[key]);
@@ -1317,6 +1314,10 @@ function connect() {
       if (editingCell.value === message.key) editingCell.value = null;
       ElMessage.warning(`${message.user || "其他用户"}正在编辑此单元格`);
     } else if (message.type === "cell:update:ack") {
+      if (message.latestEdit?.topicId) {
+        lastOtherEdit.value = { ...message.latestEdit, roomId: activeRoomId.value };
+        latestOtherEditByRoom[activeRoomId.value] = lastOtherEdit.value;
+      }
       if (pendingUpdates[message.requestId]) delete pendingUpdates[message.requestId];
       if (!pendingCellSaves.size && !failedCellSaves.size) saveState.value = "已同步";
     } else if (message.type === "user:rename:ack") {
@@ -1427,7 +1428,7 @@ function connect() {
         (message.cells || []).forEach((cell) => { hideSelection[`${cell.row}:${cell.column}`] = true; });
       }
     } else if (message.type === "cell:updated") {
-      if (message.latestEdit?.topicId && !isOwnEdit(message.latestEdit.clientId, message.latestEdit.user)) {
+      if (message.latestEdit?.topicId) {
         lastOtherEdit.value = { ...message.latestEdit, roomId: activeRoomId.value };
         latestOtherEditByRoom[activeRoomId.value] = lastOtherEdit.value;
       }
