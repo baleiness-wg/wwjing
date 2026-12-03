@@ -233,11 +233,13 @@ let activeImageLoads = 0;
 const MAX_IMAGE_LOADS = 4;
 const imagePreviewUrl = ref("");
 let lastImageTap = 0;
-let imageReadTimer;
+const imageReadTimers = new Map();
 const transparentImage = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
 
 function resetImageState() {
   imagePreviewUrl.value = "";
+  for (const timer of imageReadTimers.values()) window.clearTimeout(timer);
+  imageReadTimers.clear();
   imageQueue.length = 0;
   for (const url of Object.values(imageUrls)) URL.revokeObjectURL(url);
   Object.keys(imageUrls).forEach((key) => delete imageUrls[key]);
@@ -519,25 +521,32 @@ function handleCellEditorDblClick(event) {
   const image = (activeTopic.value?.images || []).find((item) => item.id === wrap.dataset.imageId);
   if (image) {
     imagePreviewUrl.value = image.data || imageUrls[image.id] || "";
-    window.clearTimeout(imageReadTimer);
-    imageReadTimer = window.setTimeout(() => {
-      const topic = topics.value.find((item) => item.id === activeTopicId.value);
-      if (!topic || topic.id !== activeTopicId.value) return;
-      topic.hiddenCells ||= {};
-      const key = `${image.row}:${image.column}`;
-      topic.hiddenCells[key] = true;
-      hideSelection[key] = true;
-      send({ type: "cells:hide", topicId: topic.id, cells: [{ row: image.row, column: image.column }], hidden: true });
-      send({
-        type: "cells:selection",
-        topicId: topic.id,
-        cells: Object.keys(hideSelection).map((item) => {
-          const [row, column] = item.split(":").map(Number);
-          return { row, column };
-        })
-      });
-    }, 2000);
+    scheduleImageCellHide(image.row, image.column);
   }
+}
+
+function scheduleImageCellHide(row, column) {
+  const topic = activeTopic.value;
+  const images = imagesByCell.value[`${activeTopicId.value}:${row}:${column}`] || [];
+  if (!topic || !images.length) return;
+  const key = `${row}:${column}`;
+  window.clearTimeout(imageReadTimers.get(key));
+  imageReadTimers.set(key, window.setTimeout(() => {
+    if (topic.id !== activeTopicId.value) return;
+    topic.hiddenCells ||= {};
+    topic.hiddenCells[key] = true;
+    hideSelection[key] = true;
+    send({ type: "cells:hide", topicId: topic.id, cells: [{ row, column }], hidden: true });
+    send({
+      type: "cells:selection",
+      topicId: topic.id,
+      cells: Object.keys(hideSelection).map((item) => {
+        const [savedRow, savedColumn] = item.split(":").map(Number);
+        return { row: savedRow, column: savedColumn };
+      })
+    });
+    imageReadTimers.delete(key);
+  }, 2000));
 }
 
 function handleCellEditorTouchEnd(event) {
@@ -1656,7 +1665,10 @@ function markOfficeCellRead(position) {
 
 function handleCellClick(event) {
   const position = getOfficeCellPosition(event.target);
-  if (position) markOfficeCellRead(position);
+  if (position) {
+    markOfficeCellRead(position);
+    scheduleImageCellHide(position.row, position.column);
+  }
 }
 
 function selectCell(row, column) {
@@ -2460,7 +2472,8 @@ watch(roomDialogVisible, (visible) => {
   }
 }, { flush: "sync" });
 onUnmounted(() => {
-  window.clearTimeout(imageReadTimer);
+  for (const timer of imageReadTimers.values()) window.clearTimeout(timer);
+  imageReadTimers.clear();
   resetImageState();
   officeDisposed = true;
   window.clearTimeout(officeMessageTimer);
