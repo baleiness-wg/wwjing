@@ -1,0 +1,14 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/office/office"
+  ],
+  "window": {
+    "navigationBarTitleText": "wx-office",
+    "navigationBarBackgroundColor": "#f6f7f9",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f6f7f9"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

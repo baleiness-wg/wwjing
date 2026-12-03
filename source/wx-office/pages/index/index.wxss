@@ -1,0 +1,41 @@
+.office-page { display: flex; width: 100vw; height: 100vh; flex-direction: column; overflow: hidden; background: #f3f3f3; color: #404040; }
+.office-titlebar { display: flex; align-items: center; gap: 16rpx; height: 76rpx; flex: 0 0 auto; padding: 0 20rpx; background: #fff; border-bottom: 1rpx solid #d0d0d0; font-size: 24rpx; }
+.office-app-icon { display: flex; align-items: center; justify-content: center; width: 42rpx; height: 42rpx; margin: 0; border-radius: 6rpx; color: #fff; background: #217346; font-size: 24rpx; font-weight: 800; }
+.active-room-name { max-width: 38vw; overflow: hidden; font-size: 24rpx; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.office-save { margin: 0; color: #858585; font-size: 22rpx; }
+.office-connection { margin-left: auto; color: #777; font-size: 22rpx; }
+.office-user { margin: 0; color: #444; font-size: 22rpx; }
+.office-ribbon { display: flex; align-items: center; gap: 2rpx; height: 72rpx; flex: 0 0 auto; padding: 0 16rpx; overflow: hidden; color: #444; background: #fff; border-bottom: 1rpx solid #cfcfcf; white-space: nowrap; font-size: 24rpx; }
+.office-ribbon .is-active { padding: 12rpx 20rpx; color: #222; background: #e7e7e7; font-weight: 600; }
+.ribbon-separator { width: 1rpx; height: 40rpx; margin: 0 12rpx; background: #d0d0d0; }
+.workbench-shell { display: flex; flex: 1; min-height: 0; overflow: hidden; border: 1rpx solid #dfe8e1; background: #fff; }
+.office-room-list { flex: 0 0 360rpx; overflow-y: auto; padding: 16rpx; background: #f3f3f3; border-right: 1rpx solid #d5d5d5; }
+.collapsed-room-list { display: flex; flex: 0 0 44rpx; align-items: flex-start; justify-content: center; padding-top: 20rpx; background: #f3f3f3; border-right: 1rpx solid #d5d5d5; }
+.collapsed-room-list text { color: #555; font-size: 32rpx; }
+.office-room-head { display: flex; align-items: center; justify-content: space-between; padding: 8rpx; color: #555; font-size: 24rpx; }
+.office-room-head view { display: flex; gap: 4rpx; color: #555; font-size: 26rpx; }
+.room-empty { padding: 26rpx 10rpx; color: #929aa4; font-size: 22rpx; }
+.saved-room { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6rpx; padding: 14rpx 10rpx; color: #4f5c58; background: #fff; font-size: 22rpx; }
+.saved-room-remove { padding: 0 8rpx; color: #929aa4; font-size: 30rpx; }
+.empty-room { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; padding: 50rpx; overflow-y: auto; background: #fff; color: #666; }
+.empty-title { display: block; margin-bottom: 16rpx; color: #444; font-size: 32rpx; font-weight: 600; }
+.empty-subtitle { display: block; margin-bottom: 32rpx; color: #666; font-size: 24rpx; }
+.room-form, .create-block { max-width: 620rpx; margin-top: 36rpx; }
+.create-block { padding-top: 34rpx; border-top: 1rpx solid #e4e7eb; }
+.create-title { display: block; margin-bottom: 20rpx; color: #4f5965; font-weight: 600; }
+.office-input { height: 64rpx; margin-bottom: 14rpx; padding: 0 16rpx; box-sizing: border-box; background: #fff; border: 1rpx solid #bbb; border-radius: 0; }
+.office-button { display: inline-block; height: 64rpx; margin: 4rpx 12rpx 0 0; padding: 0 28rpx; color: #444; background: #fff; border: 1rpx solid #bbb; border-radius: 0; font-size: 24rpx; line-height: 64rpx; }
+.office-button.primary { color: #fff; background: #217346; border-color: #217346; }
+.office-message { display: block; margin-top: 18rpx; color: #25834a; font-size: 23rpx; }
+.office-message.error { color: #c53b3b; }
+.profile-line { display: flex; justify-content: space-between; max-width: 620rpx; margin-top: 28rpx; color: #7b8490; font-size: 21rpx; }
+.profile-action { color: #217346; }
+.office-empty-actions { display: flex; gap: 16rpx; }
+.modal-mask { position: fixed; z-index: 20; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .35); }
+.modal { width: 660rpx; padding: 32rpx; box-sizing: border-box; background: #fff; border: 1rpx solid #d0d0d0; }
+.modal-title { display: block; margin-bottom: 28rpx; color: #444; font-size: 30rpx; font-weight: 600; }
+.modal-room { display: block; margin-bottom: 22rpx; color: #555; font-size: 26rpx; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 14rpx; margin-top: 20rpx; }
+.modal-actions button { min-width: 130rpx; margin: 0; border: 1rpx solid #bbb; border-radius: 0; background: #fff; color: #444; font-size: 23rpx; }
+.modal-actions .primary { color: #fff; background: #217346; border-color: #217346; }
+.sheet-status { display: flex; justify-content: space-between; min-height: 52rpx; padding: 0 16rpx; color: #777; background: #fff; border-top: 1rpx solid #d4d4d4; font-size: 20rpx; line-height: 52rpx; }
