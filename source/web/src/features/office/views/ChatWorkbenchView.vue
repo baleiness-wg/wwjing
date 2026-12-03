@@ -528,6 +528,14 @@ function handleCellEditorDblClick(event) {
       topic.hiddenCells[key] = true;
       hideSelection[key] = true;
       send({ type: "cells:hide", topicId: topic.id, cells: [{ row: image.row, column: image.column }], hidden: true });
+      send({
+        type: "cells:selection",
+        topicId: topic.id,
+        cells: Object.keys(hideSelection).map((item) => {
+          const [row, column] = item.split(":").map(Number);
+          return { row, column };
+        })
+      });
     }, 2000);
   }
 }
@@ -809,6 +817,7 @@ const editingLockSent = ref(false);
 const cellLocks = ref({});
 const unreadCells = ref({});
 const unreadCount = computed(() => Object.keys(unreadCells.value).length);
+const roomUnreadCounts = reactive({});
 const lastCellUpdateRevisions = new Map();
 const drafts = reactive({});
 const pendingLocalValues = reactive({});
@@ -822,6 +831,9 @@ const passwordLoading = ref(false);
 const passwordForm = reactive({ currentPassword: "", newPassword: "", confirmPassword: "" });
 watch(cellLocks, syncCellLockBadges, { deep: true });
 watch(unreadCells, syncCellLockBadges, { deep: true });
+watch(unreadCells, () => {
+  if (activeRoomId.value) roomUnreadCounts[activeRoomId.value] = unreadCount.value;
+}, { deep: true });
 watch(activeTopicId, syncCellLockBadges);
 watch(() => activeTopic.value?.cellAuthors, syncCellLockBadges, { deep: true });
 watch(currentDisplayName, syncCellLockBadges);
@@ -2491,8 +2503,8 @@ onUnmounted(() => {
       <span class="office-app-icon">X</span>
       <strong>{{ activeRoomName }}</strong>
       <span class="office-save">{{ title }}</span>
-      <span class="office-online">
-         <span class="presence-dot"></span>{{ unreadCount ? `未读${unreadCount}条 · ` : '' }}{{ pendingRoomId && pendingRoomId !== activeRoomId ? '进入中…' : roomActionLoading && roomDialogMode === 'create' ? '创建中…' : connectionText }}
+       <span class="office-online">
+          <span class="presence-dot"></span>{{ pendingRoomId && pendingRoomId !== activeRoomId ? '进入中…' : roomActionLoading && roomDialogMode === 'create' ? '创建中…' : connectionText }}
       </span>
       <el-dropdown trigger="click">
         <button type="button" class="office-user" :disabled="!officeIdentityReady || officeLoginLoading">{{ currentDisplayName }}⌄</button>
@@ -2530,7 +2542,7 @@ onUnmounted(() => {
           </span>
         </div>
         <div v-for="room in rooms" :key="room.id" class="office-room-row">
-          <button type="button" class="office-room-item" :class="{ 'is-active': room.id === activeRoomId || room.id === pendingRoomId }" @click="enterRoom(room)">{{ room.name }}<small>{{ room.protected ? '🔒' : '' }}</small></button>
+           <button type="button" class="office-room-item" :class="{ 'is-active': room.id === activeRoomId || room.id === pendingRoomId }" @click="enterRoom(room)"><span class="office-room-name">{{ room.name }}<small>{{ room.protected ? '🔒' : '' }}</small></span><strong v-if="roomUnreadCounts[room.id]" class="office-room-unread">{{ roomUnreadCounts[room.id] > 99 ? '99+' : roomUnreadCounts[room.id] }}</strong></button>
           <el-dropdown trigger="click">
             <button type="button" class="office-room-more">⋯</button>
             <template #dropdown>
