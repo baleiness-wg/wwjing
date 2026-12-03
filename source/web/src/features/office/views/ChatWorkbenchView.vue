@@ -1213,6 +1213,14 @@ function applySnapshot(snapshot) {
     hydrateImageAuthors();
   }
   roomAttributes.value = snapshot.attributes || {};
+  const persistedLatestEdit = roomAttributes.value?.office?.latestEdit;
+  if (persistedLatestEdit?.topicId && Number.isInteger(persistedLatestEdit.row) && Number.isInteger(persistedLatestEdit.column) && !isOwnEdit(persistedLatestEdit.clientId, persistedLatestEdit.user)) {
+    lastOtherEdit.value = { ...persistedLatestEdit, roomId: activeRoomId.value };
+    latestOtherEditByRoom[activeRoomId.value] = lastOtherEdit.value;
+  } else if (persistedLatestEdit?.topicId && isOwnEdit(persistedLatestEdit.clientId, persistedLatestEdit.user)) {
+    lastOtherEdit.value = null;
+    delete latestOtherEditByRoom[activeRoomId.value];
+  }
   const savedSelection = roomAttributes.value?.office?.hideSelections?.[activeTopicId.value] || [];
   Object.keys(hideSelection).forEach((key) => delete hideSelection[key]);
   savedSelection.forEach((cell) => { hideSelection[`${cell.row}:${cell.column}`] = true; });
@@ -1419,6 +1427,10 @@ function connect() {
         (message.cells || []).forEach((cell) => { hideSelection[`${cell.row}:${cell.column}`] = true; });
       }
     } else if (message.type === "cell:updated") {
+      if (message.latestEdit?.topicId && !isOwnEdit(message.latestEdit.clientId, message.latestEdit.user)) {
+        lastOtherEdit.value = { ...message.latestEdit, roomId: activeRoomId.value };
+        latestOtherEditByRoom[activeRoomId.value] = lastOtherEdit.value;
+      }
       const eventKey = `${message.row}:${message.column}`;
       const updateKey = `${message.topicId}:${eventKey}`;
       const wasNotified = message.editedAt && notifiedEdits.get(`${message.topicId}:${eventKey}`) === message.editedAt;

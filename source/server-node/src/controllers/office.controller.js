@@ -165,8 +165,18 @@ async function updateCell(req, res) {
         delete topic.cellEditedAt[authorKey];
       }
     }
+    room.attributes ||= {};
+    room.attributes.office ||= {};
+    room.attributes.office.latestEdit = {
+      topicId,
+      row,
+      column,
+      user: displayName,
+      clientId: req.auth.identityId || "",
+      editedAt: topic.cellEditedAt[authorKey] || Date.now()
+    };
   });
-  broadcast(room, { type: "cell:updated", topicId, row, column, value: topic.cells[row][column], user: displayName, clientId: req.auth.identityId, editedAt: topic.cellEditedAt[authorKey] || null, revision: room.revision });
+  broadcast(room, { type: "cell:updated", topicId, row, column, value: topic.cells[row][column], user: displayName, clientId: req.auth.identityId, editedAt: topic.cellEditedAt[authorKey] || null, latestEdit: room.attributes?.office?.latestEdit || null, revision: room.revision });
   return res.json({ ok: true, revision: room.revision });
   });
 }

@@ -16,7 +16,7 @@ async function initializeRoomStorage(store) {
     if (!data || typeof data.id !== "string" || !data.id || typeof data.name !== "string" || typeof data.password !== "string" || !Array.isArray(data.topics) || !Array.isArray(data.columnWidths) || loaded.has(data.id) || [...loaded.values()].some((room) => room.name === data.name)) {
       throw new Error("数据库中的房间数据无效");
     }
-    loaded.set(data.id, { ...data, attributes: data.attributes || { office: { hideSelections: {} } }, locks: {}, lockClients: new Map(), clients: new Set() });
+    loaded.set(data.id, { ...data, attributes: data.attributes || { office: { hideSelections: {}, latestEdit: null } }, locks: {}, lockClients: new Map(), clients: new Set() });
   }
   rooms.clear();
   for (const [id, room] of loaded) rooms.set(id, room);
@@ -99,7 +99,7 @@ function createRoom(roomId = "main", name = "默认房间", password = "", owner
     lockClients: new Map(),
     columnWidths: [...defaultColumnWidths],
     revision: 0,
-    attributes: { office: { hideSelections: {} } },
+    attributes: { office: { hideSelections: {}, latestEdit: null } },
     topics: [{
       id: "topic-1",
       name: "今日记录",
@@ -138,9 +138,10 @@ function getRoom(roomId = "main") {
   room.locks ||= {};
   if (!(room.lockClients instanceof Map)) room.lockClients = new Map();
   room.revision ||= 0;
-  room.attributes ||= { office: { hideSelections: {} } };
+  room.attributes ||= { office: { hideSelections: {}, latestEdit: null } };
   room.attributes.office ||= {};
   room.attributes.office.hideSelections ||= {};
+  if (room.attributes.office.latestEdit !== null && typeof room.attributes.office.latestEdit !== "object") room.attributes.office.latestEdit = null;
   room.columnWidths ||= [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
   room.columnWidths ||= [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
   room.topics.forEach((topic) => { topic.cellAuthors ||= {}; topic.cellEditedAt ||= {}; topic.images ||= []; topic.hiddenCells ||= {}; });
