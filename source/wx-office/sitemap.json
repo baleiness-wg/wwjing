@@ -1,0 +1,9 @@
+{
+  "desc": "wx-office 原生小程序",
+  "rules": [
+    {
+      "action": "allow",
+      "page": "*"
+    }
+  ]
+}
