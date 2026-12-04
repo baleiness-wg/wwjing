@@ -45,27 +45,27 @@ async function getAccessToken() {
   return tokenCache.value;
 }
 
-async function bindUser(userId, code) {
+async function bindIdentity(identityId, identityType, code) {
   const identity = await exchangeCode(code);
-  await pool.query(`INSERT INTO office_wechat_bindings (user_id, openid) VALUES ($1, $2)
-    ON CONFLICT (user_id) DO UPDATE SET openid = EXCLUDED.openid, updated_at = NOW()`, [String(userId), identity.openid]);
+  await pool.query(`INSERT INTO office_wechat_bindings (identity_id, identity_type, openid) VALUES ($1, $2, $3)
+    ON CONFLICT (identity_id) DO UPDATE SET identity_type = EXCLUDED.identity_type, openid = EXCLUDED.openid, updated_at = NOW()`, [String(identityId), identityType, identity.openid]);
   return { openid: identity.openid };
 }
 
-async function saveSubscription(userId, templateId, status) {
-  const result = await pool.query("SELECT openid FROM office_wechat_bindings WHERE user_id = $1", [String(userId)]);
+async function saveSubscription(identityId, identityType, templateId, status) {
+  const result = await pool.query("SELECT openid FROM office_wechat_bindings WHERE identity_id = $1", [String(identityId)]);
   const openid = result.rows[0]?.openid;
   if (!openid) throw new Error("请先绑定微信小程序身份");
-  await pool.query(`INSERT INTO office_wechat_subscriptions (user_id, openid, template_id, status)
-    VALUES ($1, $2, $3, $4) ON CONFLICT (user_id, template_id)
-    DO UPDATE SET openid = EXCLUDED.openid, status = EXCLUDED.status, updated_at = NOW()`, [String(userId), openid, templateId || config.wechat.templateId, status]);
+  await pool.query(`INSERT INTO office_wechat_subscriptions (identity_id, identity_type, openid, template_id, status)
+    VALUES ($1, $2, $3, $4, $5) ON CONFLICT (identity_id, template_id)
+    DO UPDATE SET openid = EXCLUDED.openid, identity_type = EXCLUDED.identity_type, status = EXCLUDED.status, updated_at = NOW()`, [String(identityId), identityType, openid, templateId || config.wechat.templateId, status]);
   return { openid, templateId: templateId || config.wechat.templateId, status };
 }
 
-async function notifyEdit({ userIds, roomName, author, position, content, page }) {
-  if (!configured() || !userIds?.length) return;
+async function notifyEdit({ identityIds, roomName, author, position, content, page }) {
+  if (!configured() || !identityIds?.length) return;
   const result = await pool.query(`SELECT DISTINCT openid, template_id FROM office_wechat_subscriptions
-    WHERE user_id = ANY($1::text[]) AND status = 'accept'`, [userIds.map(String)]);
+    WHERE identity_id = ANY($1::text[]) AND status = 'accept'`, [identityIds.map(String)]);
   if (!result.rows.length) return;
   const accessToken = await getAccessToken();
   const fields = config.wechat.fields;
@@ -87,4 +87,4 @@ async function notifyEdit({ userIds, roomName, author, position, content, page }
   }
 }
 
-module.exports = { configured, bindUser, saveSubscription, notifyEdit };
+module.exports = { configured, bindIdentity, saveSubscription, notifyEdit };
