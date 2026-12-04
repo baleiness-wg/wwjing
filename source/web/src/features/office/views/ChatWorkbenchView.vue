@@ -1087,8 +1087,8 @@ function markCellRead(key) {
 function beginCellEdit(row, column) {
   const key = cellKey(row, column);
   if (cellLocks.value[key] && cellLocks.value[key] !== currentDisplayName.value) return false;
-  // 进入编辑态即视为已查看当前单元格，立即清除未读边框。
-  markCellRead(key);
+  // 进入任意编辑态后视为正在查看房间内容，清除当前房间未读边框。
+  Object.keys(unreadCells.value).forEach((unreadKey) => delete unreadCells.value[unreadKey]);
   editingCell.value = key;
   editingOriginalValue.value = activeTopic.value?.cells?.[row]?.[column] || "";
   drafts[key] = editingOriginalValue.value;
@@ -1445,8 +1445,8 @@ function connect() {
       if (Number.isFinite(message.revision)) lastCellUpdateRevisions.set(updateKey, message.revision);
       if (message.editedAt) rememberEdit(message.topicId, eventKey, message.editedAt);
       else notifiedEdits.delete(`${message.topicId}:${eventKey}`);
-       const editingSameCell = editingCell.value === `${message.topicId}:${message.row}:${message.column}`;
-       if (!message.suppressUnread && !staleRealtimeUpdate && !duplicateUpdate && !editingSameCell && !isOwnEdit(message.clientId, message.user)) {
+       const isEditing = Boolean(editingCell.value);
+       if (!message.suppressUnread && !staleRealtimeUpdate && !duplicateUpdate && !isEditing && !isOwnEdit(message.clientId, message.user)) {
         lastOtherEdit.value = { roomId: activeRoomId.value, topicId: message.topicId, row: message.row, column: message.column, editedAt: message.editedAt };
         latestOtherEditByRoom[activeRoomId.value] = lastOtherEdit.value;
         notifyOffice(message, "已完成编辑");
@@ -1457,7 +1457,7 @@ function connect() {
       if (message.clientId === officeClientId && Object.prototype.hasOwnProperty.call(pendingLocalValues, localKey) && (Object.prototype.hasOwnProperty.call(drafts, localKey) || pendingLocalValues[localKey] !== message.value)) return;
       topic.cells[message.row] ||= [];
       topic.cells[message.row][message.column] = message.value;
-       if (!message.suppressUnread && !staleRealtimeUpdate && !duplicateUpdate && !editingSameCell && !isOwnEdit(message.clientId, message.user)) unreadCells.value[updateKey] = true;
+       if (!message.suppressUnread && !staleRealtimeUpdate && !duplicateUpdate && !isEditing && !isOwnEdit(message.clientId, message.user)) unreadCells.value[updateKey] = true;
       fitColumnWidth(message.column, false);
       topic.cellAuthors ||= {};
       topic.cellAuthorIds ||= {};

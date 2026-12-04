@@ -198,15 +198,14 @@ Page({
     this.renderSheet();
     if (message.latestEdit?.topicId || message.clientId !== getIdentity()?.id) { this.lastOtherEdit = message.latestEdit || { topicId: message.topicId, row: message.row, column: message.column, user: message.user }; }
     const cellKey = `${message.topicId}:${message.row}:${message.column}`;
-    const editingSameCell = this.editingCellKey === cellKey;
-    if (message.clientId !== getIdentity()?.id && !editingSameCell) { this.unreadCells[cellKey] = true; this.showNotice(`${message.user || "成员"} 更新了 ${this.columnLabel(message.column)}${message.row - 1}`); }
+    if (message.clientId !== getIdentity()?.id && !this.editingCellKey) { this.unreadCells[cellKey] = true; this.showNotice(`${message.user || "成员"} 更新了 ${this.columnLabel(message.column)}${message.row - 1}`); }
   },
   lockCell(event) {
     const row = Number(event.currentTarget.dataset.row);
     const column = Number(event.currentTarget.dataset.column);
     const key = `${this.activeTopic?.id}:${row}:${column}`;
     if (this.dataLocks?.[key] && this.dataLocks[key] !== this.data.displayName) return;
-    delete this.unreadCells[key];
+    this.unreadCells = {};
     this.pendingLocks[key] = true;
     this.editingCellKey = key;
     this.applyLock(key, this.data.displayName);
