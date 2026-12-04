@@ -62,13 +62,15 @@ router.post("/logout", limitWrites, async (req, res) => {
   res.json(guest);
 });
 router.post("/wechat/bind", limitWrites, async (req, res) => {
-  if (!req.auth.userId) return res.status(401).json({ message: "请先登录 Office 账号" });
-  const result = await wechatOffice.bindUser(req.auth.userId, req.body?.code);
+  const identityId = req.auth.userId ? `user:${req.auth.userId}` : `guest:${req.auth.guestId}`;
+  const identityType = req.auth.userId ? "user" : "guest";
+  const result = await wechatOffice.bindIdentity(identityId, identityType, req.body?.code);
   res.json({ ok: true, openid: result.openid });
 });
 router.post("/wechat/subscribe", limitWrites, async (req, res) => {
-  if (!req.auth.userId) return res.status(401).json({ message: "请先登录 Office 账号" });
-  const result = await wechatOffice.saveSubscription(req.auth.userId, req.body?.templateId, req.body?.status);
+  const identityId = req.auth.userId ? `user:${req.auth.userId}` : `guest:${req.auth.guestId}`;
+  const identityType = req.auth.userId ? "user" : "guest";
+  const result = await wechatOffice.saveSubscription(identityId, identityType, req.body?.templateId, req.body?.status);
   res.json({ ok: true, templateId: result.templateId, status: result.status });
 });
 router.get("/snapshot", officeController.snapshot);

@@ -72,7 +72,7 @@ function attachOfficeWebSocket(server) {
     const displayName = String(request.user.userId ? request.user.username : url.searchParams.get("displayName") || request.user.username || "用户").trim().slice(0, 40);
     const user = { id: String(request.user.sub), name: displayName || "用户" };
     client.officeUser = user;
-    client.officeUserId = request.user.userId ? String(request.user.userId) : "";
+    client.officeUserId = request.user.userId ? `user:${request.user.userId}` : `guest:${request.user.guestId || ""}`;
     client.officeClientId = request.user.identityId;
     const browser = url.searchParams.get("browser");
     const deviceType = url.searchParams.get("deviceType");
@@ -305,7 +305,7 @@ function attachOfficeWebSocket(server) {
              broadcast(room, { type: "chat:message", topicId: topic.id, message: editChat });
              client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: editChat }));
              wechatOffice.notifyEdit({
-               userIds: [...new Set([room.ownerId, ...[...room.clients].map((peer) => peer.officeUserId).filter(Boolean)])].filter((id) => id !== client.officeUserId),
+               identityIds: [...new Set([room.ownerId, ...[...room.clients].map((peer) => peer.officeUserId).filter(Boolean)])].filter((id) => id !== client.officeUserId),
                roomName: room.name,
                author: user.name,
                position: `${String.fromCharCode(65 + message.column)}${message.row - 1}`,
