@@ -1438,10 +1438,12 @@ function connect() {
       const duplicateUpdate = Number.isFinite(message.revision)
         ? lastCellUpdateRevisions.get(updateKey) === message.revision
         : Boolean(wasNotified);
+      // HTTP 快照可能先记住同一条编辑；只要实时消息的 revision 更新，就不能因此吞掉新通知。
+      const staleRealtimeUpdate = Number.isFinite(message.revision) && Number.isFinite(lastSnapshotRevision) && message.revision <= lastSnapshotRevision;
       if (Number.isFinite(message.revision)) lastCellUpdateRevisions.set(updateKey, message.revision);
       if (message.editedAt) rememberEdit(message.topicId, eventKey, message.editedAt);
       else notifiedEdits.delete(`${message.topicId}:${eventKey}`);
-      if (!message.suppressUnread && !wasNotified && !duplicateUpdate && !isOwnEdit(message.clientId, message.user)) {
+      if (!message.suppressUnread && !staleRealtimeUpdate && !duplicateUpdate && !isOwnEdit(message.clientId, message.user)) {
         lastOtherEdit.value = { roomId: activeRoomId.value, topicId: message.topicId, row: message.row, column: message.column, editedAt: message.editedAt };
         latestOtherEditByRoom[activeRoomId.value] = lastOtherEdit.value;
         notifyOffice(message, "已完成编辑");
@@ -1452,7 +1454,7 @@ function connect() {
       if (message.clientId === officeClientId && Object.prototype.hasOwnProperty.call(pendingLocalValues, localKey) && (Object.prototype.hasOwnProperty.call(drafts, localKey) || pendingLocalValues[localKey] !== message.value)) return;
       topic.cells[message.row] ||= [];
       topic.cells[message.row][message.column] = message.value;
-      if (!message.suppressUnread && !duplicateUpdate && !isOwnEdit(message.clientId, message.user)) unreadCells.value[updateKey] = true;
+      if (!message.suppressUnread && !staleRealtimeUpdate && !duplicateUpdate && !isOwnEdit(message.clientId, message.user)) unreadCells.value[updateKey] = true;
       fitColumnWidth(message.column, false);
       topic.cellAuthors ||= {};
       topic.cellAuthorIds ||= {};
