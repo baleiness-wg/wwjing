@@ -437,7 +437,7 @@ Page({
     this.noticeTimer = setTimeout(() => this.setData({ notice: "" }), 3000);
   },
   toggleActionMenu() { this.setData({ actionMenuVisible: !this.data.actionMenuVisible }); },
-  enableNotifications() {
+  enableNotifications(onSuccess) {
     const templateId = getApp().globalData.wechatTemplateId;
     if (!templateId) return this.showNotice("请先在 app.js 配置订阅消息模板 ID", true);
     wx.login({ success: (login) => {
@@ -448,6 +448,7 @@ Page({
         try {
           await request("/api/office/wechat/bind", { method: "POST", data: { code: login.code } });
           await request("/api/office/wechat/subscribe", { method: "POST", data: { roomId: this.data.roomId, templateId, status: "accept" } });
+          if (typeof onSuccess === "function") onSuccess();
           this.showNotice("微信消息通知已开启，请等待其他成员编辑后测试");
         } catch (error) { this.showNotice(error.message || "消息通知开启失败", true); }
       }, fail: (error) => this.showNotice(error.errMsg || "消息通知授权失败", true) });
@@ -463,8 +464,9 @@ Page({
       confirmText: "开启提醒",
       cancelText: "暂不开启",
       success: (result) => {
-        wx.setStorageSync(promptKey, "1");
-        if (result.confirm) this.enableNotifications();
+        if (result.confirm) {
+          this.enableNotifications(() => wx.setStorageSync(promptKey, "1"));
+        }
       }
     });
   },
