@@ -411,7 +411,7 @@ Page({
         if (status !== "accept") return this.showNotice(status === "reject" ? "你拒绝了消息通知，请在微信设置中重新开启" : `消息通知未开启：${status || "未知状态"}`, true);
         try {
           await request("/api/office/wechat/bind", { method: "POST", data: { code: login.code } });
-          await request("/api/office/wechat/subscribe", { method: "POST", data: { templateId, status: "accept" } });
+          await request("/api/office/wechat/subscribe", { method: "POST", data: { roomId: this.data.roomId, templateId, status: "accept" } });
           this.showNotice("微信消息通知已开启，请等待其他成员编辑后测试");
         } catch (error) { this.showNotice(error.message || "消息通知开启失败", true); }
       }, fail: (error) => this.showNotice(error.errMsg || "消息通知授权失败", true) });

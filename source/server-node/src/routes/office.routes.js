@@ -70,7 +70,7 @@ router.post("/wechat/bind", limitWrites, async (req, res) => {
 router.post("/wechat/subscribe", limitWrites, async (req, res) => {
   const identityId = req.auth.userId ? `user:${req.auth.userId}` : `guest:${req.auth.guestId}`;
   const identityType = req.auth.userId ? "user" : "guest";
-  const result = await wechatOffice.saveSubscription(identityId, identityType, req.body?.templateId, req.body?.status);
+  const result = await wechatOffice.saveSubscription(identityId, identityType, req.body?.roomId, req.body?.templateId, req.body?.status);
   res.json({ ok: true, templateId: result.templateId, status: result.status });
 });
 router.get("/snapshot", officeController.snapshot);

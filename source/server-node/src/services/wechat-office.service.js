@@ -52,20 +52,20 @@ async function bindIdentity(identityId, identityType, code) {
   return { openid: identity.openid };
 }
 
-async function saveSubscription(identityId, identityType, templateId, status) {
+async function saveSubscription(identityId, identityType, roomId, templateId, status) {
   const result = await pool.query("SELECT openid FROM office_wechat_bindings WHERE identity_id = $1", [String(identityId)]);
   const openid = result.rows[0]?.openid;
   if (!openid) throw new Error("请先绑定微信小程序身份");
-  await pool.query(`INSERT INTO office_wechat_subscriptions (identity_id, identity_type, openid, template_id, status)
-    VALUES ($1, $2, $3, $4, $5) ON CONFLICT (identity_id, template_id)
-    DO UPDATE SET openid = EXCLUDED.openid, identity_type = EXCLUDED.identity_type, status = EXCLUDED.status, updated_at = NOW()`, [String(identityId), identityType, openid, templateId || config.wechat.templateId, status]);
+  await pool.query(`INSERT INTO office_wechat_subscriptions (identity_id, identity_type, openid, template_id, status, room_id)
+    VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (identity_id, template_id)
+    DO UPDATE SET openid = EXCLUDED.openid, identity_type = EXCLUDED.identity_type, status = EXCLUDED.status, room_id = EXCLUDED.room_id, updated_at = NOW()`, [String(identityId), identityType, openid, templateId || config.wechat.templateId, status, roomId || null]);
   return { openid, templateId: templateId || config.wechat.templateId, status };
 }
 
-async function notifyEdit({ identityIds, roomName, author, position, content, page }) {
-  if (!configured() || !identityIds?.length) return;
+async function notifyEdit({ roomId, identityIds, roomName, author, position, content, page }) {
+  if (!configured()) return;
   const result = await pool.query(`SELECT DISTINCT openid, template_id FROM office_wechat_subscriptions
-    WHERE identity_id = ANY($1::text[]) AND status = 'accept'`, [identityIds.map(String)]);
+    WHERE room_id = $1 AND status = 'accept' AND ($2::text[] IS NULL OR identity_id = ANY($2::text[]))`, [roomId, identityIds?.length ? identityIds.map(String) : null]);
   if (!result.rows.length) return;
   const accessToken = await getAccessToken();
   const fields = config.wechat.fields;
