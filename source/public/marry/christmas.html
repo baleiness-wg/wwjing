@@ -9,11 +9,11 @@
     * { box-sizing: border-box; }
     html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
     body { font-family: "STLiti", "FZShuTi", "STKaiti", serif; }
-    canvas { display: block; width: 100%; height: 100%; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   </style>
 </head>
 <body>
-  <!-- BUILD_TIME: 2026/12/04 22:20 -->
+  <!-- BUILD_TIME: 2026/12/04 22:28 -->
   <canvas id="canvas"></canvas>
   <audio id="music" src="music.mp3" loop preload="auto" autoplay></audio>
   <script>
@@ -31,6 +31,13 @@
     let pixelRatio = 1;
     let angle = 0;
     let lastTime = performance.now();
+    let spinVelocity = .00027;
+    let pointerX = -1000;
+    let pointerY = -1000;
+    let dragging = false;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+    const pointerSparks = [];
     const music = document.getElementById('music');
 
     const random = (min, max) => min + Math.random() * (max - min);
@@ -161,6 +168,42 @@
       context.restore();
     }
 
+    function addPointerSparks(x, y, amount = 3) {
+      for (let index = 0; index < amount; index += 1) {
+        pointerSparks.push({
+          x: x + random(-18, 18),
+          y: y + random(-18, 18),
+          size: random(1, 3.5),
+          life: 1,
+          vx: random(-.45, .45),
+          vy: random(-.8, .15),
+          color: Math.random() > .5 ? '#ffd7ff' : '#9fe5ff'
+        });
+      }
+      if (pointerSparks.length > 130) pointerSparks.splice(0, pointerSparks.length - 130);
+    }
+
+    function drawPointerSparks() {
+      pointerSparks.forEach((spark) => {
+        spark.x += spark.vx;
+        spark.y += spark.vy;
+        spark.vy += .012;
+        spark.life -= .018;
+        context.beginPath();
+        context.globalAlpha = Math.max(0, spark.life);
+        context.fillStyle = spark.color;
+        context.shadowBlur = 10;
+        context.shadowColor = spark.color;
+        context.arc(spark.x, spark.y, spark.size, 0, TAU);
+        context.fill();
+      });
+      context.globalAlpha = 1;
+      context.shadowBlur = 0;
+      for (let index = pointerSparks.length - 1; index >= 0; index -= 1) {
+        if (pointerSparks[index].life <= 0) pointerSparks.splice(index, 1);
+      }
+    }
+
     function draw() {
       context.fillStyle = '#000';
       context.fillRect(0, 0, width, height);
@@ -181,6 +224,7 @@
         context.fill();
       });
       drawName();
+      drawPointerSparks();
       context.shadowBlur = 0;
       snowflakes.forEach((flake) => {
         flake.y += flake.speed * .016;
@@ -195,10 +239,50 @@
       context.shadowBlur = 0;
     }
 
+    function pointerPosition(event) {
+      const rect = canvas.getBoundingClientRect();
+      pointerX = event.clientX - rect.left;
+      pointerY = event.clientY - rect.top;
+    }
+
+    canvas.addEventListener('pointerdown', (event) => {
+      dragging = true;
+      lastPointerX = event.clientX;
+      lastPointerY = event.clientY;
+      canvas.setPointerCapture(event.pointerId);
+      pointerPosition(event);
+      addPointerSparks(pointerX, pointerY, 8);
+    });
+    canvas.addEventListener('pointermove', (event) => {
+      pointerPosition(event);
+      if (dragging) {
+        const deltaX = event.clientX - lastPointerX;
+        const deltaY = event.clientY - lastPointerY;
+        spinVelocity += deltaX * .000045;
+        spinVelocity = Math.max(-.035, Math.min(.035, spinVelocity));
+        if (Math.abs(deltaX) + Math.abs(deltaY) > 1) addPointerSparks(pointerX, pointerY, 5);
+        lastPointerX = event.clientX;
+        lastPointerY = event.clientY;
+      } else if (Math.random() < .18) {
+        addPointerSparks(pointerX, pointerY, 1);
+      }
+    });
+    canvas.addEventListener('pointerup', (event) => {
+      dragging = false;
+      canvas.releasePointerCapture(event.pointerId);
+    });
+    canvas.addEventListener('pointercancel', () => { dragging = false; });
+    canvas.addEventListener('pointerleave', () => {
+      pointerX = -1000;
+      pointerY = -1000;
+    });
+
     function animate(time) {
       const elapsed = Math.min(50, time - lastTime);
       lastTime = time;
-      angle += elapsed * .00027;
+      angle += elapsed * spinVelocity;
+      if (!dragging) spinVelocity *= Math.pow(.92, elapsed / 16.67);
+      if (Math.abs(spinVelocity) < .00008) spinVelocity = spinVelocity < 0 ? -.00008 : .00008;
       draw();
       requestAnimationFrame(animate);
     }
