@@ -178,7 +178,7 @@ async function updateCell(req, res) {
   });
   broadcast(room, { type: "cell:updated", topicId, row, column, value: topic.cells[row][column], user: displayName, clientId: req.auth.identityId, editedAt: topic.cellEditedAt[authorKey] || null, latestEdit: room.attributes?.office?.latestEdit || null, revision: room.revision });
   const editValue = nextValue.trim() ? nextValue : "清空内容";
-  const chat = { author: displayName, clientId: req.auth.identityId || "", text: `编辑了 ${String.fromCharCode(65 + column)}${row - 1}：${editValue}`, at: Date.now() };
+  const chat = { kind: "edit", topicId, row, column, value: nextValue, author: displayName, clientId: req.auth.identityId || "", text: `编辑了 ${String.fromCharCode(65 + column)}${row - 1}：${editValue}`, at: Date.now() };
   await commitRoom(room, () => { topic.messages.push(chat); });
   broadcast(room, { type: "chat:message", topicId, message: chat });
   return res.json({ ok: true, revision: room.revision });

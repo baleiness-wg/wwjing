@@ -5,7 +5,7 @@ const DEFAULT_WIDTHS = [180, 240, 240, 240, 180, 180, 180, 180];
 Page({
   data: {
     roomId: "", roomName: "未命名房间", password: "", displayName: "用户", loading: true,
-    connected: false, connectionText: "连接中", onlineCount: null, notice: "", sheetTitle: "Book1", activeTopicId: "", topics: [], members: [], membersVisible: false, hideMode: false, messages: [], chatDraft: "", chatCollapsed: false, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
+    connected: false, connectionText: "连接中", onlineCount: null, notice: "", sheetTitle: "Book1", activeTopicId: "", topics: [], members: [], membersVisible: false, hideMode: false, messages: [], chatDraft: "", chatCollapsed: false, chatHeight: 280, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
     headers: [], rows: [], columnWidths: DEFAULT_WIDTHS, sheetWidth: 0, scaledSheetWidth: 0, scaledSheetHeight: 0, statusText: "等待工作表", hasMoreRows: true, roomRailCollapsed: true, zoomScale: 1, zoomPercent: 100
   },
   socket: null,
@@ -148,7 +148,17 @@ Page({
     if (message.type === "topic:delete-rejected") { this.showNotice(message.message || "页面删除失败", true); return; }
     if (message.type === "cells:hidden") { this.applyHiddenMessage(message); return; }
     if (message.type === "cells:selection") { this.applySelectionMessage(message); return; }
-    if (message.type === "chat:message") { this.chatMessages ||= []; if (!this.chatMessages.some((item) => item.at === message.message.at && item.clientId === message.message.clientId && item.text === message.message.text)) this.chatMessages.push(message.message); this.setData({ messages: this.chatMessages, lastMessageId: `message-${this.chatMessages.length - 1}` }); return; }
+    if (message.type === "chat:message") {
+      this.chatMessages ||= [];
+      if (!this.chatMessages.some((item) => item.at === message.message.at && item.clientId === message.message.clientId && item.text === message.message.text)) this.chatMessages.push(message.message);
+      const nextHeight = Math.min(520, Math.max(180, 150 + this.chatMessages.length * 52));
+      this.setData({ messages: this.chatMessages, chatHeight: nextHeight, lastMessageId: `message-${this.chatMessages.length - 1}` });
+      if (message.message.kind === "edit" && message.message.clientId !== this.data.clientId) {
+        this.lastOtherEdit = message.message;
+        setTimeout(() => this.locateLatestEdit(), 80);
+      }
+      return;
+    }
   },
   applyLock(key, owner) {
     this.dataLocks = this.dataLocks || {};
@@ -166,7 +176,9 @@ Page({
     if (message.value) { topic.cellAuthors[key] = message.user; topic.cellEditedAt[key] = message.editedAt; } else delete topic.cellAuthors[key];
     this.renderSheet();
     if (message.latestEdit?.topicId || message.clientId !== getIdentity()?.id) { this.lastOtherEdit = message.latestEdit || { topicId: message.topicId, row: message.row, column: message.column, user: message.user }; }
-    if (message.clientId !== getIdentity()?.id) { this.unreadCells[`${message.topicId}:${message.row}:${message.column}`] = true; this.showNotice(`${message.user || "成员"} 更新了 ${this.columnLabel(message.column)}${message.row - 1}`); }
+    const cellKey = `${message.topicId}:${message.row}:${message.column}`;
+    const editingSameCell = this.editingCellKey === cellKey;
+    if (message.clientId !== getIdentity()?.id && !editingSameCell) { this.unreadCells[cellKey] = true; this.showNotice(`${message.user || "成员"} 更新了 ${this.columnLabel(message.column)}${message.row - 1}`); }
   },
   lockCell(event) {
     const row = Number(event.currentTarget.dataset.row);
@@ -175,6 +187,7 @@ Page({
     delete this.unreadCells[key];
     if (this.dataLocks?.[key] && this.dataLocks[key] !== this.data.displayName) return;
     this.pendingLocks[key] = true;
+    this.editingCellKey = key;
     this.applyLock(key, this.data.displayName);
     this.send({ type: "cell:lock", topicId: this.activeTopic.id, row, column });
   },
@@ -203,6 +216,7 @@ Page({
       await roomRequest("/api/office/cell", this.data.roomId, this.data.password, this.data.displayName, { method: "POST", data: { topicId, row, column, value } });
     } catch (error) { this.showNotice(error.message, true); }
     this.send({ type: "cell:unlock", topicId, row, column });
+    this.editingCellKey = "";
     this.applyLock(`${topicId}:${row}:${column}`, "");
   },
   loadMoreRows() { if (this.data.hasMoreRows) { this.rowLimit += 15; this.renderSheet(); } },

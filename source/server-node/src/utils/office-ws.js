@@ -298,7 +298,7 @@ function attachOfficeWebSocket(server) {
              const update = { ...message, type: "cell:updated", value: topic.cells[message.row][message.column], user: user.name, clientId: client.officeClientId, editedAt: topic.cellEditedAt?.[authorKey] || null, latestEdit, revision: room.revision };
              broadcast(room, update, client);
              const editValue = nextValue.trim() ? nextValue : "清空内容";
-             const editChat = { author: user.name, clientId: client.officeClientId || "", text: `编辑了 ${String.fromCharCode(65 + message.column)}${message.row - 1}：${editValue}`, at: Date.now() };
+             const editChat = { kind: "edit", topicId: message.topicId, row: message.row, column: message.column, value: nextValue, author: user.name, clientId: client.officeClientId || "", text: `编辑了 ${String.fromCharCode(65 + message.column)}${message.row - 1}：${editValue}`, at: Date.now() };
              await commitRoom(room, () => { topic.messages.push(editChat); });
              broadcast(room, { type: "chat:message", topicId: topic.id, message: editChat });
              client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: editChat }));
@@ -335,7 +335,7 @@ function attachOfficeWebSocket(server) {
            } else if (message.type === "chat:send") {
              const topic = room.topics.find((item) => item.id === message.topicId);
              if (!topic) return;
-             const chat = { author: user.name, clientId: client.officeClientId || "", text: String(message.text || "").slice(0, 2000), at: Date.now() };
+             const chat = { kind: "chat", author: user.name, clientId: client.officeClientId || "", text: String(message.text || "").slice(0, 2000), at: Date.now() };
              if (!chat.text) return;
              const latest = room.attributes?.office?.latestEdit;
              let filledCell = null;

@@ -1443,7 +1443,8 @@ function connect() {
       if (Number.isFinite(message.revision)) lastCellUpdateRevisions.set(updateKey, message.revision);
       if (message.editedAt) rememberEdit(message.topicId, eventKey, message.editedAt);
       else notifiedEdits.delete(`${message.topicId}:${eventKey}`);
-      if (!message.suppressUnread && !staleRealtimeUpdate && !duplicateUpdate && !isOwnEdit(message.clientId, message.user)) {
+       const editingSameCell = editingCell.value === `${message.topicId}:${message.row}:${message.column}`;
+       if (!message.suppressUnread && !staleRealtimeUpdate && !duplicateUpdate && !editingSameCell && !isOwnEdit(message.clientId, message.user)) {
         lastOtherEdit.value = { roomId: activeRoomId.value, topicId: message.topicId, row: message.row, column: message.column, editedAt: message.editedAt };
         latestOtherEditByRoom[activeRoomId.value] = lastOtherEdit.value;
         notifyOffice(message, "已完成编辑");
@@ -1454,7 +1455,7 @@ function connect() {
       if (message.clientId === officeClientId && Object.prototype.hasOwnProperty.call(pendingLocalValues, localKey) && (Object.prototype.hasOwnProperty.call(drafts, localKey) || pendingLocalValues[localKey] !== message.value)) return;
       topic.cells[message.row] ||= [];
       topic.cells[message.row][message.column] = message.value;
-      if (!message.suppressUnread && !staleRealtimeUpdate && !duplicateUpdate && !isOwnEdit(message.clientId, message.user)) unreadCells.value[updateKey] = true;
+       if (!message.suppressUnread && !staleRealtimeUpdate && !duplicateUpdate && !editingSameCell && !isOwnEdit(message.clientId, message.user)) unreadCells.value[updateKey] = true;
       fitColumnWidth(message.column, false);
       topic.cellAuthors ||= {};
       topic.cellAuthorIds ||= {};
