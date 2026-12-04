@@ -13,7 +13,7 @@
   </style>
 </head>
 <body>
-  <!-- BUILD_TIME: 2026/12/04 22:28 -->
+  <!-- BUILD_TIME: 2026/12/04 22:35 -->
   <canvas id="canvas"></canvas>
   <audio id="music" src="music.mp3" loop preload="auto" autoplay></audio>
   <script>
@@ -39,6 +39,18 @@
     let lastPointerY = 0;
     const pointerSparks = [];
     const music = document.getElementById('music');
+
+    function playMusicImmediately() {
+      music.muted = false;
+      music.volume = 1;
+      const playback = music.play();
+      if (playback) playback.catch(() => {});
+    }
+
+    // 页面脚本执行后立即尝试播放，不等待动画或用户操作。
+    playMusicImmediately();
+    document.addEventListener('DOMContentLoaded', playMusicImmediately, { once: true });
+    window.addEventListener('load', playMusicImmediately, { once: true });
 
     const random = (min, max) => min + Math.random() * (max - min);
 
@@ -295,16 +307,6 @@
     window.addEventListener('resize', resize);
     resize();
     snowflakes.forEach((flake) => resetSnowflake(flake, true));
-    const startMusic = () => {
-      music.play().catch(() => {});
-      window.removeEventListener('pointerdown', startMusic);
-      window.removeEventListener('touchstart', startMusic);
-      window.removeEventListener('keydown', startMusic);
-    };
-    window.addEventListener('pointerdown', startMusic, { passive: true });
-    window.addEventListener('touchstart', startMusic, { passive: true });
-    window.addEventListener('keydown', startMusic);
-    music.play().catch(() => {});
     requestAnimationFrame(animate);
   </script>
 </body>
