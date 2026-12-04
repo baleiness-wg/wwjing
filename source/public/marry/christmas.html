@@ -40,6 +40,10 @@
     let lastPointerX = 0;
     let lastPointerY = 0;
     const pointerSparks = [];
+    const fireworks = [];
+    let revealProgress = 0;
+    let revealFinished = false;
+    let revealClock = 0;
     const music = document.getElementById('music');
 
     const random = (min, max) => min + Math.random() * (max - min);
@@ -153,20 +157,53 @@
       if (!orbit) return;
       const size = Math.max(30, Math.min(94, orbit.scale * .82));
       const alpha = Math.max(.4, Math.min(1, 1.5 - orbit.depth / 18));
+      const pulse = .82 + Math.sin(performance.now() * .0042) * .18;
+      const halo = size * (1.15 + pulse * .28);
       context.save();
-      context.globalAlpha = alpha;
+      context.globalAlpha = alpha * pulse;
       context.font = `${size}px STLiti, FZShuTi, STKaiti, serif`;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
-      context.fillStyle = '#fff8ff';
-      context.shadowBlur = 9 + size * .18;
-      context.shadowColor = '#e5aaff';
+      context.globalCompositeOperation = 'lighter';
+
+      // 多层叠加制造粉蓝色的梦幻霓虹核心。
+      context.shadowBlur = halo * 1.8;
+      context.shadowColor = 'rgba(177, 142, 255, .9)';
+      context.fillStyle = 'rgba(255, 118, 246, .28)';
+      context.fillText('萱', orbit.x - size * .035, orbit.y);
+
+      context.shadowBlur = halo;
+      context.shadowColor = '#6bdcff';
+      context.fillStyle = 'rgba(119, 213, 255, .42)';
+      context.fillText('萱', orbit.x + size * .035, orbit.y - size * .02);
+
+      context.shadowBlur = 10 + size * .22;
+      context.shadowColor = '#ffb8ff';
+      context.fillStyle = '#fff7ff';
       context.fillText('萱', orbit.x, orbit.y);
-      context.shadowBlur = 22 + size * .22;
-      context.shadowColor = '#94c8ff';
-      context.strokeStyle = 'rgba(255,255,255,.62)';
-      context.lineWidth = Math.max(1, size * .018);
+
+      context.shadowBlur = 4 + size * .08;
+      context.shadowColor = '#ffffff';
+      context.strokeStyle = 'rgba(255,255,255,.92)';
+      context.lineWidth = Math.max(1, size * .025);
       context.strokeText('萱', orbit.x, orbit.y);
+      context.restore();
+
+      context.save();
+      context.globalCompositeOperation = 'lighter';
+      for (let index = 0; index < 8; index += 1) {
+        const sparkAngle = angle * 1.8 + index * TAU / 8;
+        const radius = size * (.66 + Math.sin(performance.now() * .003 + index) * .08);
+        const sparkX = orbit.x + Math.cos(sparkAngle) * radius;
+        const sparkY = orbit.y + Math.sin(sparkAngle) * radius;
+        context.globalAlpha = .35 + .35 * Math.sin(performance.now() * .004 + index);
+        context.fillStyle = index % 2 ? '#9fe5ff' : '#ffc4fa';
+        context.shadowBlur = 12;
+        context.shadowColor = context.fillStyle;
+        context.beginPath();
+        context.arc(sparkX, sparkY, index % 3 === 0 ? 2.4 : 1.2, 0, TAU);
+        context.fill();
+      }
       context.restore();
     }
 
@@ -206,11 +243,56 @@
       }
     }
 
+    function launchFirework(x, y, color) {
+      const burst = [];
+      for (let index = 0; index < 34; index += 1) {
+        const sparkAngle = index * TAU / 34 + random(-.08, .08);
+        const speed = random(1.2, 3.8);
+        burst.push({
+          x, y,
+          vx: Math.cos(sparkAngle) * speed,
+          vy: Math.sin(sparkAngle) * speed,
+          life: 1,
+          size: random(1, 2.8),
+          color
+        });
+      }
+      fireworks.push(burst);
+    }
+
+    function drawFireworks() {
+      context.save();
+      context.globalCompositeOperation = 'lighter';
+      fireworks.forEach((burst) => burst.forEach((spark) => {
+        spark.x += spark.vx;
+        spark.y += spark.vy;
+        spark.vy += .035;
+        spark.vx *= .985;
+        spark.life -= .018;
+        context.globalAlpha = Math.max(0, spark.life);
+        context.fillStyle = spark.color;
+        context.shadowBlur = 12;
+        context.shadowColor = spark.color;
+        context.beginPath();
+        context.arc(spark.x, spark.y, spark.size, 0, TAU);
+        context.fill();
+      }));
+      context.restore();
+      for (let index = fireworks.length - 1; index >= 0; index -= 1) {
+        fireworks[index] = fireworks[index].filter((spark) => spark.life > 0);
+        if (!fireworks[index].length) fireworks.splice(index, 1);
+      }
+    }
+
     function draw() {
       context.fillStyle = '#000';
       context.fillRect(0, 0, width, height);
       const projected = [];
       [...treePoints, ...groundPoints, ...starPoints, ...heartPoints].forEach((point) => {
+        if (!revealFinished) {
+          const pointProgress = point === groundPoints[0] || point.y < 0 ? 1 : point.y / TREE_HEIGHT;
+          if (pointProgress > revealProgress && point.y < TREE_HEIGHT + 1) return;
+        }
         const position = project(point);
         if (position) projected.push({ ...position, color: point.color });
       });
@@ -225,8 +307,9 @@
         context.arc(point.x, point.y, size, 0, TAU);
         context.fill();
       });
-      drawName();
+      if (revealProgress > .5) drawName();
       drawPointerSparks();
+      drawFireworks();
       context.shadowBlur = 0;
       snowflakes.forEach((flake) => {
         flake.y += flake.speed * .016;
@@ -282,6 +365,16 @@
     function animate(time) {
       const elapsed = Math.min(50, time - lastTime);
       lastTime = time;
+      revealClock += elapsed;
+      if (!revealFinished) {
+        revealProgress = Math.min(1, revealClock / 2600);
+        if (revealProgress >= 1) {
+          revealFinished = true;
+          launchFirework(width * .24, height * .28, '#ffb8f4');
+          launchFirework(width * .76, height * .22, '#9de7ff');
+          setTimeout(() => launchFirework(width * .5, height * .17, '#fff0a8'), 420);
+        }
+      }
       angle += elapsed * spinVelocity;
       if (!dragging) spinVelocity *= Math.pow(.92, elapsed / 16.67);
       if (Math.abs(spinVelocity) < .00008) spinVelocity = spinVelocity < 0 ? -.00008 : .00008;
