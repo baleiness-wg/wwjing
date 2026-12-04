@@ -41,7 +41,8 @@ Page({
       this.setData({ displayName, clientId: identity.account?.id || identity.id || "" });
       await this.reloadSnapshot();
       this.connect();
-      this.promptRoomNotificationsOnce();
+      // 默认恢复房间也必须在快照成功后触发授权提示，避免自动进入路径漏掉弹窗。
+      setTimeout(() => this.promptRoomNotificationsOnce(), 120);
     } catch (error) {
       this.showNotice(error.message, true);
       this.setData({ loading: false, connectionText: "连接失败" });
@@ -456,7 +457,8 @@ Page({
   },
   promptRoomNotificationsOnce() {
     const templateId = getApp().globalData.wechatTemplateId;
-    const promptKey = `office_wechat_prompted:${this.data.roomId}`;
+    // 使用版本化 key，修复旧版本曾错误记录“已提示”导致默认房间不再弹窗。
+    const promptKey = `office_wechat_prompted_v2:${this.data.roomId}`;
     if (!templateId || wx.getStorageSync(promptKey)) return;
     wx.showModal({
       title: "开启消息提醒",
