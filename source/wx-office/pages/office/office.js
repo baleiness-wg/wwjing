@@ -406,11 +406,13 @@ Page({
     if (!templateId) return this.showNotice("请先在 app.js 配置订阅消息模板 ID", true);
     wx.login({ success: (login) => {
       wx.requestSubscribeMessage({ tmplIds: [templateId], success: async (result) => {
-        if (result[templateId] !== "accept") return this.showNotice("你未授权消息通知", true);
+        console.log("Office subscription result", result);
+        const status = result[templateId];
+        if (status !== "accept") return this.showNotice(status === "reject" ? "你拒绝了消息通知，请在微信设置中重新开启" : `消息通知未开启：${status || "未知状态"}`, true);
         try {
           await request("/api/office/wechat/bind", { method: "POST", data: { code: login.code } });
           await request("/api/office/wechat/subscribe", { method: "POST", data: { templateId, status: "accept" } });
-          this.showNotice("微信消息通知已开启");
+          this.showNotice("微信消息通知已开启，请等待其他成员编辑后测试");
         } catch (error) { this.showNotice(error.message || "消息通知开启失败", true); }
       }, fail: (error) => this.showNotice(error.errMsg || "消息通知授权失败", true) });
     }, fail: (error) => this.showNotice(error.errMsg || "微信登录失败", true) });
