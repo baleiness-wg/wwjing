@@ -28,6 +28,7 @@ Page({
       password: decodeURIComponent(options.password || wx.getStorageSync(`office_room_password:${options.roomId}`) || ""),
       displayName
     });
+    this.notificationTarget = options?.topicId ? { topicId: options.topicId, row: Number(options.row), column: Number(options.column) } : null;
     this.start();
   },
   onUnload() { this.closeSocket(); },
@@ -67,6 +68,12 @@ Page({
     this.renderSheet();
     this.chatMessages = this.activeTopic?.messages || [];
     this.setData({ messages: this.chatMessages });
+    if (this.notificationTarget?.topicId) {
+      const target = this.notificationTarget;
+      this.lastOtherEdit = target;
+      this.notificationTarget = null;
+      setTimeout(() => this.locateLatestEdit(), 100);
+    }
   },
   renderSheet() {
     const topic = this.activeTopic;
@@ -394,6 +401,20 @@ Page({
     this.noticeTimer = setTimeout(() => this.setData({ notice: "" }), 3000);
   },
   toggleActionMenu() { this.setData({ actionMenuVisible: !this.data.actionMenuVisible }); },
+  enableNotifications() {
+    const templateId = getApp().globalData.wechatTemplateId;
+    if (!templateId) return this.showNotice("请先在 app.js 配置订阅消息模板 ID", true);
+    wx.login({ success: (login) => {
+      wx.requestSubscribeMessage({ tmplIds: [templateId], success: async (result) => {
+        if (result[templateId] !== "accept") return this.showNotice("你未授权消息通知", true);
+        try {
+          await request("/api/office/wechat/bind", { method: "POST", data: { code: login.code } });
+          await request("/api/office/wechat/subscribe", { method: "POST", data: { templateId, status: "accept" } });
+          this.showNotice("微信消息通知已开启");
+        } catch (error) { this.showNotice(error.message || "消息通知开启失败", true); }
+      }, fail: (error) => this.showNotice(error.errMsg || "消息通知授权失败", true) });
+    }, fail: (error) => this.showNotice(error.errMsg || "微信登录失败", true) });
+  },
   openAccount() {
     const hasSession = Boolean(wx.getStorageSync("office_session_v1")?.token);
     wx.showActionSheet({ itemList: [hasSession ? "退出登录" : "登录 Office"], success: async (result) => {

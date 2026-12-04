@@ -19,6 +19,18 @@ module.exports = {
     publicBaseUrl: process.env.OSS_PUBLIC_BASE_URL || "",
     signedUrlExpires: Number(process.env.OSS_SIGNED_URL_EXPIRES) || 900
   },
+  wechat: {
+    appId: process.env.WX_MINIPROGRAM_APPID || "",
+    appSecret: process.env.WX_MINIPROGRAM_SECRET || "",
+    templateId: process.env.WX_OFFICE_SUBSCRIBE_TEMPLATE_ID || "",
+    fields: {
+      source: process.env.WX_OFFICE_FIELD_SOURCE || "thing1",
+      room: process.env.WX_OFFICE_FIELD_ROOM || "thing7",
+      author: process.env.WX_OFFICE_FIELD_AUTHOR || "thing12",
+      content: process.env.WX_OFFICE_FIELD_CONTENT || "thing10",
+      time: process.env.WX_OFFICE_FIELD_TIME || "time6"
+    }
+  },
   database: {
     host: process.env.DB_HOST || "localhost",
     port: Number(process.env.DB_PORT) || 5432,

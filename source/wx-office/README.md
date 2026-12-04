@@ -28,6 +28,16 @@ globalData: {
 
 当前默认配置使用正式域名 `baleine.top`，HTTP 使用 `https://baleine.top`，WebSocket 使用 `wss://baleine.top`。如果正式域名变化，只需要同步修改 `app.js` 中的两个地址。
 
+## 微信订阅消息配置
+
+小程序端的“开启微信消息通知”需要先在 `app.js` 配置审核通过的订阅消息模板 ID：
+
+```js
+wechatTemplateId: "微信公众平台中的模板 ID"
+```
+
+服务端需要配置 `WX_MINIPROGRAM_APPID`、`WX_MINIPROGRAM_SECRET`、`WX_OFFICE_SUBSCRIBE_TEMPLATE_ID`，以及模板字段键名 `WX_OFFICE_FIELD_SOURCE`、`WX_OFFICE_FIELD_ROOM`、`WX_OFFICE_FIELD_AUTHOR`、`WX_OFFICE_FIELD_CONTENT`、`WX_OFFICE_FIELD_TIME`。你的模板对应配置为：`thing1` 消息来源、`thing7` 发布主体、`thing12` 发送人、`thing10` 消息内容、`time6` 发送时间。消息内容会自动组合为“单元格位置：具体内容”，例如“D25：需要补充说明”。
+
 体验版发布前，需要在微信公众平台配置：
 
 - `request` 合法域名：`https://baleine.top`

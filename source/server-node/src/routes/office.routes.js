@@ -7,6 +7,7 @@ const authService = require("../services/auth.service");
 const mainAuth = require("../middlewares/auth");
 const usersModel = require("../models/users.model");
 const { migrateGuestIdentity, withRoomOperation } = require("../services/room-manager");
+const wechatOffice = require("../services/wechat-office.service");
 
 const router = express.Router();
 const allowWrite = createRateLimiter({ limit: 120, windowMs: 10000 });
@@ -59,6 +60,16 @@ router.post("/logout", limitWrites, async (req, res) => {
   const guest = await withRoomOperation("office", () => logoutSession(req.auth.sessionHash));
   res.set("Cache-Control", "no-store");
   res.json(guest);
+});
+router.post("/wechat/bind", limitWrites, async (req, res) => {
+  if (!req.auth.userId) return res.status(401).json({ message: "请先登录 Office 账号" });
+  const result = await wechatOffice.bindUser(req.auth.userId, req.body?.code);
+  res.json({ ok: true, openid: result.openid });
+});
+router.post("/wechat/subscribe", limitWrites, async (req, res) => {
+  if (!req.auth.userId) return res.status(401).json({ message: "请先登录 Office 账号" });
+  const result = await wechatOffice.saveSubscription(req.auth.userId, req.body?.templateId, req.body?.status);
+  res.json({ ok: true, templateId: result.templateId, status: result.status });
 });
 router.get("/snapshot", officeController.snapshot);
 router.post("/cell", limitWrites, officeController.updateCell);
