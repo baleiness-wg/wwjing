@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#071526">
+  <title>张紫萱的圣诞树</title>
+  <style>
+    :root {
+      --night: #071526;
+      --pine: #0c403c;
+      --pine-light: #19705c;
+      --gold: #ffd76b;
+      --ice: #dbf8ff;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { min-height: 100%; }
+
+    body {
+      margin: 0;
+      overflow-x: hidden;
+      color: #fff;
+      background: radial-gradient(circle at 50% 30%, #163b59 0, var(--night) 47%, #030b15 100%);
+      font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+
+    .scene {
+      position: relative;
+      display: grid;
+      min-height: 100vh;
+      place-items: center;
+      overflow: hidden;
+      isolation: isolate;
+      padding: 48px 20px 34px;
+    }
+
+    .scene::before {
+      position: absolute;
+      content: "";
+      width: min(94vw, 700px);
+      height: min(94vw, 700px);
+      top: 10%;
+      border-radius: 50%;
+      background: #68c9e8;
+      filter: blur(90px);
+      opacity: .13;
+      z-index: -2;
+    }
+
+    .moon {
+      position: absolute;
+      top: 8vh;
+      right: 12vw;
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      background: #e9fcff;
+      box-shadow: 0 0 30px #aee8f5, 0 0 90px rgba(151, 235, 255, .4);
+      opacity: .9;
+      z-index: -1;
+    }
+
+    .moon::after {
+      content: "";
+      position: absolute;
+      width: 74px;
+      height: 74px;
+      left: -13px;
+      top: 8px;
+      border-radius: 50%;
+      background: #0b2035;
+    }
+
+    .snow { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+    .flake {
+      position: absolute;
+      top: -20px;
+      color: #e8fbff;
+      text-shadow: 0 0 8px #fff;
+      opacity: .75;
+      animation: fall linear infinite;
+    }
+
+    @keyframes fall {
+      to { transform: translate3d(80px, 110vh, 0) rotate(250deg); }
+    }
+
+    .card {
+      position: relative;
+      width: min(100%, 560px);
+      min-height: 680px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 30px 12px 20px;
+      border: 1px solid rgba(195, 239, 248, .16);
+      border-radius: 28px;
+      background: linear-gradient(145deg, rgba(20, 54, 72, .35), rgba(2, 15, 27, .23));
+      box-shadow: inset 0 1px rgba(255,255,255,.1), 0 24px 90px rgba(0,0,0,.26);
+      backdrop-filter: blur(5px);
+    }
+
+    .eyebrow {
+      margin: 0 0 7px;
+      color: #b6e4e6;
+      font-size: 12px;
+      letter-spacing: .38em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      color: #fff8d5;
+      font-family: "STKaiti", "KaiTi", serif;
+      font-size: clamp(42px, 12vw, 68px);
+      font-weight: 400;
+      letter-spacing: .12em;
+      text-indent: .12em;
+      text-shadow: 0 0 9px #ffe99b, 0 0 30px rgba(255, 202, 74, .55);
+    }
+
+    .subtitle { margin: 8px 0 20px; color: #bad8d9; font-size: 13px; letter-spacing: .18em; }
+
+    .tree-wrap { position: relative; width: min(90vw, 430px); height: 475px; }
+
+    .tree {
+      position: absolute;
+      left: 50%;
+      bottom: 42px;
+      width: 0;
+      height: 0;
+      border-left: 174px solid transparent;
+      border-right: 174px solid transparent;
+      border-bottom: 390px solid var(--pine);
+      transform: translateX(-50%);
+      filter: drop-shadow(0 14px 13px rgba(0,0,0,.45));
+    }
+
+    .tree::before, .tree::after {
+      position: absolute;
+      content: "";
+      left: -143px;
+      border-left: 143px solid transparent;
+      border-right: 143px solid transparent;
+      border-bottom: 210px solid var(--pine-light);
+      opacity: .74;
+    }
+
+    .tree::before { top: 75px; }
+    .tree::after { top: 162px; left: -118px; border-left-width: 118px; border-right-width: 118px; border-bottom-color: #0d584a; }
+
+    .trunk { position: absolute; bottom: 0; left: 50%; width: 46px; height: 76px; transform: translateX(-50%); background: linear-gradient(90deg, #5b2e1d, #9e5a2e, #492419); border-radius: 3px 3px 10px 10px; }
+
+    .star {
+      position: absolute;
+      top: 1px;
+      left: 50%;
+      z-index: 2;
+      color: #fff4aa;
+      font-size: 64px;
+      line-height: 1;
+      transform: translateX(-50%);
+      text-shadow: 0 0 8px #fff, 0 0 28px #ffd643, 0 0 60px #ffae36;
+      animation: glow 1.8s ease-in-out infinite alternate;
+    }
+
+    @keyframes glow { to { filter: brightness(1.35); transform: translateX(-50%) scale(1.08); } }
+
+    .lights { position: absolute; inset: 62px 0 55px; z-index: 2; }
+    .light { position: absolute; width: 11px; height: 11px; border-radius: 50%; background: var(--color); box-shadow: 0 0 5px var(--color), 0 0 15px var(--color); animation: blink var(--delay) ease-in-out infinite alternate; }
+    @keyframes blink { from { opacity: .38; transform: scale(.75); } to { opacity: 1; transform: scale(1.28); } }
+
+    .ornament { position: absolute; z-index: 3; color: #f66b67; font-size: 23px; text-shadow: 0 0 10px currentColor; }
+    .ornament.blue { color: #63d7fa; }
+    .ornament.gold { color: #ffd35b; }
+
+    .ground {
+      position: absolute;
+      bottom: 6px;
+      left: 50%;
+      width: 370px;
+      max-width: 86vw;
+      height: 28px;
+      border-radius: 50%;
+      background: #c9f8ff;
+      box-shadow: 0 0 24px #a6efff, 0 0 68px rgba(114, 226, 255, .52);
+      transform: translateX(-50%);
+      opacity: .75;
+    }
+
+    .hint { margin: -2px 0 0; color: rgba(222, 249, 251, .72); font-size: 12px; letter-spacing: .08em; }
+    .signature { margin-top: 20px; color: #ffe8a6; font-family: serif; font-size: 13px; letter-spacing: .18em; }
+    .light-button { position: absolute; inset: 0; cursor: pointer; border: 0; background: transparent; }
+    .burst { position: fixed; z-index: 8; pointer-events: none; animation: burst 900ms ease-out forwards; }
+    @keyframes burst { from { opacity: 1; transform: translate(0, 0) scale(1); } to { opacity: 0; transform: translate(var(--x), var(--y)) scale(.2); } }
+
+    @media (max-width: 480px) {
+      .scene { padding: 26px 10px 22px; }
+      .card { min-height: 620px; padding-top: 22px; border-radius: 22px; }
+      .tree-wrap { transform: scale(.83); transform-origin: top center; margin-bottom: -76px; }
+      .moon { right: 4vw; top: 4vh; transform: scale(.7); }
+    }
+  </style>
+</head>
+<body>
+  <!-- BUILD_TIME: 2026/12/04 21:48 -->
+  <main class="scene">
+    <div class="moon" aria-hidden="true"></div>
+    <div class="snow" id="snow" aria-hidden="true"></div>
+    <section class="card" aria-label="张紫萱的电子圣诞树">
+      <p class="eyebrow">A Little Christmas Wish</p>
+      <h1>张紫萱</h1>
+      <p class="subtitle">愿你每一个冬天，都有温柔相伴</p>
+      <div class="tree-wrap">
+        <div class="star" aria-hidden="true">★</div>
+        <div class="tree" aria-hidden="true"></div>
+        <div class="trunk" aria-hidden="true"></div>
+        <div class="lights" id="lights"></div>
+        <span class="ornament" style="left: 31%; top: 42%">●</span>
+        <span class="ornament blue" style="left: 59%; top: 47%">●</span>
+        <span class="ornament gold" style="left: 43%; top: 66%">●</span>
+        <span class="ornament blue" style="left: 22%; top: 72%">●</span>
+        <span class="ornament" style="left: 70%; top: 75%">●</span>
+        <div class="ground" aria-hidden="true"></div>
+        <button class="light-button" id="treeButton" aria-label="点击圣诞树许愿"></button>
+      </div>
+      <p class="hint">点击树上的灯，点亮一份祝福</p>
+      <p class="signature">MERRY CHRISTMAS · FOR ZIXUAN</p>
+    </section>
+  </main>
+  <script>
+    const lights = document.getElementById('lights');
+    const colors = ['#ff6b6b', '#68d9ff', '#ffd65e', '#e998ff', '#8affaa'];
+    const positions = [
+      [49, 3], [39, 12], [60, 16], [31, 25], [51, 27], [70, 31],
+      [24, 39], [43, 40], [62, 45], [80, 48], [16, 54], [35, 57],
+      [54, 62], [73, 65], [28, 73], [47, 76], [67, 80], [86, 82]
+    ];
+    positions.forEach(([left, top], index) => {
+      const light = document.createElement('span');
+      light.className = 'light';
+      light.style.left = `${left}%`;
+      light.style.top = `${top}%`;
+      light.style.setProperty('--color', colors[index % colors.length]);
+      light.style.setProperty('--delay', `${1.1 + (index % 5) * .28}s`);
+      lights.appendChild(light);
+    });
+
+    const snow = document.getElementById('snow');
+    for (let index = 0; index < 34; index += 1) {
+      const flake = document.createElement('span');
+      flake.className = 'flake';
+      flake.textContent = index % 4 === 0 ? '✦' : '·';
+      flake.style.left = `${Math.random() * 100}%`;
+      flake.style.fontSize = `${8 + Math.random() * 13}px`;
+      flake.style.animationDuration = `${7 + Math.random() * 10}s`;
+      flake.style.animationDelay = `${Math.random() * -14}s`;
+      snow.appendChild(flake);
+    }
+
+    document.getElementById('treeButton').addEventListener('click', (event) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      for (let index = 0; index < 18; index += 1) {
+        const spark = document.createElement('span');
+        spark.className = 'burst';
+        spark.textContent = index % 2 ? '✦' : '•';
+        spark.style.color = colors[index % colors.length];
+        spark.style.left = `${rect.left + rect.width / 2}px`;
+        spark.style.top = `${rect.top + rect.height / 2}px`;
+        spark.style.setProperty('--x', `${(Math.random() - .5) * 260}px`);
+        spark.style.setProperty('--y', `${(Math.random() - .5) * 260}px`);
+        document.body.appendChild(spark);
+        setTimeout(() => spark.remove(), 900);
+      }
+    });
+  </script>
+</body>
+</html>

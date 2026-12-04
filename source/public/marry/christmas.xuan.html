@@ -15,7 +15,7 @@
   </style>
 </head>
 <body>
-  <!-- BUILD_TIME: 2026/12/04 22:28 -->
+  <!-- BUILD_TIME: 2026/12/04 22:38 -->
   <canvas id="canvas"></canvas>
   <audio id="music" src="music.mp3" loop preload="auto" autoplay></audio>
   <script>
@@ -155,12 +155,15 @@
         z: 2.45 * Math.sin(angle * 1.15)
       });
       if (!orbit) return;
-      const size = Math.max(30, Math.min(94, orbit.scale * .82));
+      const nameProgress = Math.max(0, Math.min(1, (revealProgress - .18) / .82));
+      if (nameProgress <= 0) return;
+      const revealEase = nameProgress * nameProgress * (3 - 2 * nameProgress);
+      const size = Math.max(30, Math.min(94, orbit.scale * .82)) * (.72 + revealEase * .28);
       const alpha = Math.max(.4, Math.min(1, 1.5 - orbit.depth / 18));
       const pulse = .82 + Math.sin(performance.now() * .0042) * .18;
       const halo = size * (1.15 + pulse * .28);
       context.save();
-      context.globalAlpha = alpha * pulse;
+      context.globalAlpha = alpha * pulse * revealEase;
       context.font = `${size}px STLiti, FZShuTi, STKaiti, serif`;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
@@ -196,7 +199,7 @@
         const radius = size * (.66 + Math.sin(performance.now() * .003 + index) * .08);
         const sparkX = orbit.x + Math.cos(sparkAngle) * radius;
         const sparkY = orbit.y + Math.sin(sparkAngle) * radius;
-        context.globalAlpha = .35 + .35 * Math.sin(performance.now() * .004 + index);
+        context.globalAlpha = (.35 + .35 * Math.sin(performance.now() * .004 + index)) * revealEase;
         context.fillStyle = index % 2 ? '#9fe5ff' : '#ffc4fa';
         context.shadowBlur = 12;
         context.shadowColor = context.fillStyle;
@@ -307,7 +310,7 @@
         context.arc(point.x, point.y, size, 0, TAU);
         context.fill();
       });
-      if (revealProgress > .5) drawName();
+      drawName();
       drawPointerSparks();
       drawFireworks();
       context.shadowBlur = 0;

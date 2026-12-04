@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>萱</title>
+  <link rel="icon" type="image/svg+xml" href="./tree.svg">
+
+  <style>
+    :root { background: #000; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
+    body { font-family: "STLiti", "FZShuTi", "STKaiti", serif; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  </style>
+</head>
+<body>
+  <!-- BUILD_TIME: 2026/12/04 22:38 -->
+  <canvas id="canvas"></canvas>
+  <audio id="music" src="music.mp3" loop preload="auto" autoplay></audio>
+  <script>
+    const canvas = document.getElementById('canvas');
+    const context = canvas.getContext('2d');
+    const TAU = Math.PI * 2;
+    const TREE_HEIGHT = 12;
+    const treePoints = [];
+    const groundPoints = [];
+    const starPoints = [];
+    const heartPoints = [];
+    const snowflakes = [];
+    let width = 0;
+    let height = 0;
+    let pixelRatio = 1;
+    let angle = 0;
+    let lastTime = performance.now();
+    let spinVelocity = .00027;
+    let pointerX = -1000;
+    let pointerY = -1000;
+    let dragging = false;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+    const pointerSparks = [];
+    const fireworks = [];
+    let revealProgress = 0;
+    let revealFinished = false;
+    let revealClock = 0;
+    const music = document.getElementById('music');
+
+    const random = (min, max) => min + Math.random() * (max - min);
+
+    function makeTreePoints() {
+      const points = [];
+      const count = 3200;
+      const spiralCount = Math.floor(count * .7);
+      for (let index = 0; index < spiralCount; index += 1) {
+        const u = Math.random();
+        const h = u ** 1.6;
+        const y = TREE_HEIGHT * h + .2;
+        let radius = (1 - h) ** 1.1 * 3.2;
+        const wave = Math.max(0, Math.sin((h * 5.8 + .15) * TAU));
+        radius *= 1 + .65 * wave;
+        const theta = u * 9 * TAU + random(-.22, .22);
+        const middleLight = Math.max(.15, 1 - Math.abs(h - .55) * 1.5);
+        const green = Math.min(255, 155 + Math.floor(90 * middleLight) + random(-15, 20));
+        const blue = Math.min(255, 185 + Math.floor(70 * middleLight) + random(-15, 35));
+        points.push({
+          x: Math.cos(theta) * radius * random(.85, 1.08),
+          y,
+          z: Math.sin(theta) * radius * random(.85, 1.08),
+          color: Math.random() < .08 ? '#fff1aa' : `rgb(255,${green},${blue})`
+        });
+      }
+      for (let index = spiralCount; index < count; index += 1) {
+        const h = Math.random() ** 1.9;
+        const y = TREE_HEIGHT * h + .2 + random(-.08, .08);
+        let radius = (1 - h) ** 1.1 * 4.3;
+        radius *= Math.sqrt(Math.random());
+        const theta = Math.random() * TAU;
+        points.push({
+          x: Math.cos(theta) * radius + random(-.08, .08),
+          y,
+          z: Math.sin(theta) * radius + random(-.08, .08),
+          color: `rgb(255,${Math.floor(random(165, 225))},${Math.floor(random(190, 250))})`
+        });
+      }
+      return points;
+    }
+
+    function makeGroundPoints() {
+      const points = [];
+      const rings = [4.6, 6, 7.4, 8.8, 10.2, 11.4];
+      for (let index = 0; index < 600; index += 1) {
+        const radius = random(rings[Math.floor(Math.random() * rings.length)] - .3, rings[Math.floor(Math.random() * rings.length)] + .3);
+        const theta = Math.random() * TAU;
+        const color = Math.floor(random(190, 255));
+        points.push({ x: Math.cos(theta) * radius, y: -.25, z: Math.sin(theta) * radius, color: `rgb(${color},${color},255)` });
+      }
+      return points;
+    }
+
+    function makeStarPoints() {
+      return Array.from({ length: 270 }, () => {
+        const color = Math.floor(random(215, 255));
+        return { x: random(-18, 18), y: random(3, 18), z: random(-18, 18), color: `rgb(${color},${color},255)` };
+      });
+    }
+
+    function makeHeartPoints() {
+      const points = [];
+      while (points.length < 230) {
+        const x = random(-1.3, 1.3);
+        const y = random(-1.4, 1.4);
+        const shape = (x * x + y * y - 1) ** 3 - x * x * y ** 3;
+        if (shape <= 0) {
+          const factor = Math.max(.35, 1.15 - .5 * Math.hypot(x, y));
+          points.push({ x: x * .72, y: TREE_HEIGHT + (y + 1) * .45, z: random(-.18, .18), color: `rgb(255,${Math.floor(130 * factor + 80)},${Math.floor(190 * factor + 70)})` });
+        }
+      }
+      return points;
+    }
+
+    function resetSnowflake(flake, initial = false) {
+      flake.x = random(0, width);
+      flake.y = initial ? random(-height, -10) : random(-80, -10);
+      flake.radius = random(5, 12);
+      flake.speed = random(30, 45);
+    }
+
+    function resize() {
+      pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width * pixelRatio;
+      canvas.height = height * pixelRatio;
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    }
+
+    function project(point) {
+      const cosAngle = Math.cos(angle);
+      const sinAngle = Math.sin(angle);
+      const rotatedX = point.x * cosAngle - point.z * sinAngle;
+      const rotatedZ = point.x * sinAngle + point.z * cosAngle;
+      const pitch = -.25;
+      const pitchedY = point.y * Math.cos(pitch) - rotatedZ * Math.sin(pitch);
+      const depth = point.y * Math.sin(pitch) + rotatedZ * Math.cos(pitch) + 13;
+      if (depth <= .1) return null;
+      const scale = (height * .63) / depth;
+      return { x: width / 2 + rotatedX * scale, y: height / 2 - (pitchedY - 6) * scale, depth, scale };
+    }
+
+    function drawName() {
+      const orbit = project({
+        x: 2.45 * Math.cos(angle * 1.15),
+        y: 6.7 + Math.sin(angle * 1.8) * .18,
+        z: 2.45 * Math.sin(angle * 1.15)
+      });
+      if (!orbit) return;
+      const size = Math.max(30, Math.min(94, orbit.scale * .82));
+      const alpha = Math.max(.4, Math.min(1, 1.5 - orbit.depth / 18));
+      const pulse = .82 + Math.sin(performance.now() * .0042) * .18;
+      const halo = size * (1.15 + pulse * .28);
+      context.save();
+      context.globalAlpha = alpha * pulse;
+      context.font = `${size}px STLiti, FZShuTi, STKaiti, serif`;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.globalCompositeOperation = 'lighter';
+
+      // 多层叠加制造粉蓝色的梦幻霓虹核心。
+      context.shadowBlur = halo * 1.8;
+      context.shadowColor = 'rgba(177, 142, 255, .9)';
+      context.fillStyle = 'rgba(255, 118, 246, .28)';
+      context.fillText('萱', orbit.x - size * .035, orbit.y);
+
+      context.shadowBlur = halo;
+      context.shadowColor = '#6bdcff';
+      context.fillStyle = 'rgba(119, 213, 255, .42)';
+      context.fillText('萱', orbit.x + size * .035, orbit.y - size * .02);
+
+      context.shadowBlur = 10 + size * .22;
+      context.shadowColor = '#ffb8ff';
+      context.fillStyle = '#fff7ff';
+      context.fillText('萱', orbit.x, orbit.y);
+
+      context.shadowBlur = 4 + size * .08;
+      context.shadowColor = '#ffffff';
+      context.strokeStyle = 'rgba(255,255,255,.92)';
+      context.lineWidth = Math.max(1, size * .025);
+      context.strokeText('萱', orbit.x, orbit.y);
+      context.restore();
+
+      context.save();
+      context.globalCompositeOperation = 'lighter';
+      for (let index = 0; index < 8; index += 1) {
+        const sparkAngle = angle * 1.8 + index * TAU / 8;
+        const radius = size * (.66 + Math.sin(performance.now() * .003 + index) * .08);
+        const sparkX = orbit.x + Math.cos(sparkAngle) * radius;
+        const sparkY = orbit.y + Math.sin(sparkAngle) * radius;
+        context.globalAlpha = .35 + .35 * Math.sin(performance.now() * .004 + index);
+        context.fillStyle = index % 2 ? '#9fe5ff' : '#ffc4fa';
+        context.shadowBlur = 12;
+        context.shadowColor = context.fillStyle;
+        context.beginPath();
+        context.arc(sparkX, sparkY, index % 3 === 0 ? 2.4 : 1.2, 0, TAU);
+        context.fill();
+      }
+      context.restore();
+    }
+
+    function addPointerSparks(x, y, amount = 3) {
+      for (let index = 0; index < amount; index += 1) {
+        pointerSparks.push({
+          x: x + random(-18, 18),
+          y: y + random(-18, 18),
+          size: random(1, 3.5),
+          life: 1,
+          vx: random(-.45, .45),
+          vy: random(-.8, .15),
+          color: Math.random() > .5 ? '#ffd7ff' : '#9fe5ff'
+        });
+      }
+      if (pointerSparks.length > 130) pointerSparks.splice(0, pointerSparks.length - 130);
+    }
+
+    function drawPointerSparks() {
+      pointerSparks.forEach((spark) => {
+        spark.x += spark.vx;
+        spark.y += spark.vy;
+        spark.vy += .012;
+        spark.life -= .018;
+        context.beginPath();
+        context.globalAlpha = Math.max(0, spark.life);
+        context.fillStyle = spark.color;
+        context.shadowBlur = 10;
+        context.shadowColor = spark.color;
+        context.arc(spark.x, spark.y, spark.size, 0, TAU);
+        context.fill();
+      });
+      context.globalAlpha = 1;
+      context.shadowBlur = 0;
+      for (let index = pointerSparks.length - 1; index >= 0; index -= 1) {
+        if (pointerSparks[index].life <= 0) pointerSparks.splice(index, 1);
+      }
+    }
+
+    function launchFirework(x, y, color) {
+      const burst = [];
+      for (let index = 0; index < 34; index += 1) {
+        const sparkAngle = index * TAU / 34 + random(-.08, .08);
+        const speed = random(1.2, 3.8);
+        burst.push({
+          x, y,
+          vx: Math.cos(sparkAngle) * speed,
+          vy: Math.sin(sparkAngle) * speed,
+          life: 1,
+          size: random(1, 2.8),
+          color
+        });
+      }
+      fireworks.push(burst);
+    }
+
+    function drawFireworks() {
+      context.save();
+      context.globalCompositeOperation = 'lighter';
+      fireworks.forEach((burst) => burst.forEach((spark) => {
+        spark.x += spark.vx;
+        spark.y += spark.vy;
+        spark.vy += .035;
+        spark.vx *= .985;
+        spark.life -= .018;
+        context.globalAlpha = Math.max(0, spark.life);
+        context.fillStyle = spark.color;
+        context.shadowBlur = 12;
+        context.shadowColor = spark.color;
+        context.beginPath();
+        context.arc(spark.x, spark.y, spark.size, 0, TAU);
+        context.fill();
+      }));
+      context.restore();
+      for (let index = fireworks.length - 1; index >= 0; index -= 1) {
+        fireworks[index] = fireworks[index].filter((spark) => spark.life > 0);
+        if (!fireworks[index].length) fireworks.splice(index, 1);
+      }
+    }
+
+    function draw() {
+      context.fillStyle = '#000';
+      context.fillRect(0, 0, width, height);
+      const projected = [];
+      [...treePoints, ...groundPoints, ...starPoints, ...heartPoints].forEach((point) => {
+        if (!revealFinished) {
+          const pointProgress = point === groundPoints[0] || point.y < 0 ? 1 : point.y / TREE_HEIGHT;
+          if (pointProgress > revealProgress && point.y < TREE_HEIGHT + 1) return;
+        }
+        const position = project(point);
+        if (position) projected.push({ ...position, color: point.color });
+      });
+      projected.sort((first, second) => second.depth - first.depth);
+      projected.forEach((point) => {
+        if (point.x < -5 || point.x > width + 5 || point.y < -5 || point.y > height + 5) return;
+        const size = Math.max(1, Math.floor(3.6 - point.depth * .13));
+        context.beginPath();
+        context.fillStyle = point.color;
+        context.shadowBlur = size > 2 ? 5 : 0;
+        context.shadowColor = point.color;
+        context.arc(point.x, point.y, size, 0, TAU);
+        context.fill();
+      });
+      if (revealProgress > .5) drawName();
+      drawPointerSparks();
+      drawFireworks();
+      context.shadowBlur = 0;
+      snowflakes.forEach((flake) => {
+        flake.y += flake.speed * .016;
+        if (flake.y > height + 30) resetSnowflake(flake);
+        context.beginPath();
+        context.fillStyle = 'rgba(255,255,255,.9)';
+        context.shadowBlur = flake.radius;
+        context.shadowColor = '#fff';
+        context.arc(flake.x, flake.y, flake.radius * .42, 0, TAU);
+        context.fill();
+      });
+      context.shadowBlur = 0;
+    }
+
+    function pointerPosition(event) {
+      const rect = canvas.getBoundingClientRect();
+      pointerX = event.clientX - rect.left;
+      pointerY = event.clientY - rect.top;
+    }
+
+    canvas.addEventListener('pointerdown', (event) => {
+      dragging = true;
+      lastPointerX = event.clientX;
+      lastPointerY = event.clientY;
+      canvas.setPointerCapture(event.pointerId);
+      pointerPosition(event);
+      addPointerSparks(pointerX, pointerY, 8);
+    });
+    canvas.addEventListener('pointermove', (event) => {
+      pointerPosition(event);
+      if (dragging) {
+        const deltaX = event.clientX - lastPointerX;
+        const deltaY = event.clientY - lastPointerY;
+        spinVelocity += deltaX * .000045;
+        spinVelocity = Math.max(-.035, Math.min(.035, spinVelocity));
+        if (Math.abs(deltaX) + Math.abs(deltaY) > 1) addPointerSparks(pointerX, pointerY, 5);
+        lastPointerX = event.clientX;
+        lastPointerY = event.clientY;
+      } else if (Math.random() < .18) {
+        addPointerSparks(pointerX, pointerY, 1);
+      }
+    });
+    canvas.addEventListener('pointerup', (event) => {
+      dragging = false;
+      canvas.releasePointerCapture(event.pointerId);
+    });
+    canvas.addEventListener('pointercancel', () => { dragging = false; });
+    canvas.addEventListener('pointerleave', () => {
+      pointerX = -1000;
+      pointerY = -1000;
+    });
+
+    function animate(time) {
+      const elapsed = Math.min(50, time - lastTime);
+      lastTime = time;
+      revealClock += elapsed;
+      if (!revealFinished) {
+        revealProgress = Math.min(1, revealClock / 2600);
+        if (revealProgress >= 1) {
+          revealFinished = true;
+          launchFirework(width * .24, height * .28, '#ffb8f4');
+          launchFirework(width * .76, height * .22, '#9de7ff');
+          setTimeout(() => launchFirework(width * .5, height * .17, '#fff0a8'), 420);
+        }
+      }
+      angle += elapsed * spinVelocity;
+      if (!dragging) spinVelocity *= Math.pow(.92, elapsed / 16.67);
+      if (Math.abs(spinVelocity) < .00008) spinVelocity = spinVelocity < 0 ? -.00008 : .00008;
+      draw();
+      requestAnimationFrame(animate);
+    }
+
+    treePoints.push(...makeTreePoints());
+    groundPoints.push(...makeGroundPoints());
+    starPoints.push(...makeStarPoints());
+    heartPoints.push(...makeHeartPoints());
+    for (let index = 0; index < 10; index += 1) snowflakes.push({});
+    window.addEventListener('resize', resize);
+    resize();
+    snowflakes.forEach((flake) => resetSnowflake(flake, true));
+    const startMusic = () => {
+      music.play().catch(() => {});
+      window.removeEventListener('pointerdown', startMusic);
+      window.removeEventListener('touchstart', startMusic);
+      window.removeEventListener('keydown', startMusic);
+    };
+    window.addEventListener('pointerdown', startMusic, { passive: true });
+    window.addEventListener('touchstart', startMusic, { passive: true });
+    window.addEventListener('keydown', startMusic);
+    music.play().catch(() => {});
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
