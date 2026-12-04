@@ -7,6 +7,8 @@
 .connection { color: #a16b20; font-size: 21rpx; }
 .connection.online { color: #25834a; }
 .online-count { margin-left: 18rpx; color: #7b8490; font-size: 21rpx; }
+.office-user { margin-left: 18rpx; color: #444; font-size: 22rpx; }
+.mobile-menu-icon { display: inline-flex; align-items: center; justify-content: center; width: 44rpx; height: 44rpx; margin-left: 14rpx; color: #526b60; font-size: 30rpx; }
 .members-popover { position: absolute; z-index: 10; top: 76rpx; right: 100rpx; width: 430rpx; padding: 18rpx; box-sizing: border-box; background: #fff; border: 1rpx solid #d5d5d5; box-shadow: 0 4rpx 14rpx rgba(0, 0, 0, .12); }
 .members-title { display: block; margin-bottom: 8rpx; color: #304c3e; font-weight: 600; }
 .members-empty { display: block; color: #788780; font-size: 21rpx; }
@@ -32,6 +34,7 @@
 .sheet-toolbar { display: flex; align-items: center; gap: 24rpx; min-height: 76rpx; padding: 0 16rpx; border-bottom: 1rpx solid #d4d4d4; }
 .sheet-tab { color: #4f5965; font-size: 23rpx; }
 .sheet-toolbar button { margin: 0 4rpx; color: #444; background: #fff; border: 1rpx solid #cfcfcf; border-radius: 0; font-size: 22rpx; }
+.sheet-tools-desktop { display: flex; }
 .save-state { margin-left: auto; color: #7b8490; font-size: 19rpx; }
 .zoom-tools { display: flex; align-items: center; gap: 6rpx; color: #666; white-space: nowrap; }
 .zoom-tools button { min-width: 42rpx; padding: 0; }
@@ -80,6 +83,9 @@
 .chat-input { display: flex; gap: 10rpx; padding: 10rpx 14rpx; border-top: 1rpx solid #e3ebe6; background: #fff; }
 .chat-input input { flex: 1; height: 58rpx; padding: 0 12rpx; border: 1rpx solid #d5e4d9; font-size: 21rpx; }
 .chat-input button { margin: 0; color: #fff; background: #217346; }
+.action-menu-mask { position: fixed; z-index: 30; top: 0; right: 0; bottom: 0; left: 0; background: transparent; }
+.action-menu { position: absolute; top: 76rpx; right: 20rpx; width: 360rpx; padding: 8rpx 0; background: #fff; border: 1rpx solid #d0d0d0; box-shadow: 0 6rpx 18rpx rgba(0, 0, 0, .14); }
+.action-menu text { display: block; padding: 20rpx 24rpx; color: #4f5965; border-bottom: 1rpx solid #edf1ed; font-size: 23rpx; }
 .add-tab { height: 52rpx; padding: 0 18rpx; color: #217346; font-size: 30rpx; line-height: 52rpx; }
 .modal-mask { position: fixed; z-index: 20; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .35); }
 .modal { width: 660rpx; padding: 32rpx; box-sizing: border-box; background: #fff; border: 1rpx solid #d0d0d0; }

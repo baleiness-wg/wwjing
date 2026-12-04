@@ -10,6 +10,7 @@ Page({
       if (!options?.dialog) this.enterLastRoom();
     }).catch((error) => this.showResult(error.message, true));
     if (options?.dialog === "enter" && options.roomName) setTimeout(() => this.openSearchDialog(), 100);
+    if (options?.dialog === "account") setTimeout(() => this.openAccountDialog(), 100);
   },
   onShow() { this.loadLocalRooms(); },
   loadLocalRooms() { this.setData({ rooms: wx.getStorageSync("office_joined_rooms") || [] }); },
