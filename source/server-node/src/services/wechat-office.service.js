@@ -66,7 +66,10 @@ async function notifyEdit({ roomId, identityIds, roomName, author, position, con
   if (!configured()) return;
   const result = await pool.query(`SELECT DISTINCT openid, template_id FROM office_wechat_subscriptions
     WHERE room_id = $1 AND status = 'accept' AND ($2::text[] IS NULL OR identity_id = ANY($2::text[]))`, [roomId, identityIds?.length ? identityIds.map(String) : null]);
-  if (!result.rows.length) return;
+  if (!result.rows.length) {
+    console.info("微信订阅消息没有匹配收件人", { roomId, identityCount: identityIds?.length || 0 });
+    return;
+  }
   const accessToken = await getAccessToken();
   const fields = config.wechat.fields;
   for (const recipient of result.rows) {
@@ -83,7 +86,8 @@ async function notifyEdit({ roomId, identityIds, roomName, author, position, con
       }
     };
     const response = await requestJson(`https://api.weixin.qq.com/cgi-bin/message/subscribe/send?access_token=${encodeURIComponent(accessToken)}`, { method: "POST" }, JSON.stringify(payload));
-    if (response.errcode && response.errcode !== 0) console.warn("微信订阅消息发送失败", { openid: recipient.openid, errcode: response.errcode, errmsg: response.errmsg });
+    if (response.errcode && response.errcode !== 0) console.warn("微信订阅消息发送失败", { roomId, openid: recipient.openid, templateId: recipient.template_id, errcode: response.errcode, errmsg: response.errmsg });
+    else console.info("微信订阅消息发送成功", { roomId, openid: recipient.openid, templateId: recipient.template_id });
   }
 }
 
