@@ -6,14 +6,19 @@ let tokenCache = null;
 
 function requestJson(url, options = {}, body = null) {
   return new Promise((resolve, reject) => {
-    const request = https.request(url, { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } }, (response) => {
+    const requestHeaders = { "Content-Type": "application/json", "User-Agent": "wwjing-office/1.0", ...(options.headers || {}) };
+    if (body) requestHeaders["Content-Length"] = Buffer.byteLength(body);
+    const request = https.request(url, { ...options, headers: requestHeaders }, (response) => {
       let text = "";
       response.setEncoding("utf8");
       response.on("data", (chunk) => { text += chunk; });
       response.on("end", () => {
         let data;
         try { data = JSON.parse(text || "{}"); } catch { return reject(new Error("微信接口返回了无效 JSON")); }
-        if (response.statusCode < 200 || response.statusCode >= 300) return reject(new Error(`微信接口 HTTP ${response.statusCode}`));
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          const reason = data.errmsg ? ` ${data.errmsg}` : ` ${text.slice(0, 300)}`;
+          return reject(new Error(`微信接口 HTTP ${response.statusCode}${reason}`));
+        }
         resolve(data);
       });
     });
