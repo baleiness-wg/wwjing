@@ -38,6 +38,8 @@ wechatTemplateId: "微信公众平台中的模板 ID"
 
 服务端需要配置 `WX_MINIPROGRAM_APPID`、`WX_MINIPROGRAM_SECRET`、`WX_OFFICE_SUBSCRIBE_TEMPLATE_ID`，以及模板字段键名 `WX_OFFICE_FIELD_SOURCE`、`WX_OFFICE_FIELD_ROOM`、`WX_OFFICE_FIELD_AUTHOR`、`WX_OFFICE_FIELD_CONTENT`、`WX_OFFICE_FIELD_TIME`。你的模板对应配置为：`thing1` 消息来源、`thing7` 发布主体、`thing12` 发送人、`thing10` 消息内容、`time6` 发送时间。消息内容会自动组合为“单元格位置：具体内容”，例如“D25：需要补充说明”。游客和登录用户都可以绑定微信并订阅通知。
 
+微信卡片消息不是在点击“开启通知”时发送，而是在授权成功后，由其他成员成功编辑同一房间时发送。一次性订阅消息每次发送都会消耗授权额度；取消授权、微信订阅消息总开关关闭、模板字段不匹配或没有重新绑定当前房间时，都不会收到卡片。
+
 体验版发布前，需要在微信公众平台配置：
 
 - `request` 合法域名：`https://baleine.top`
