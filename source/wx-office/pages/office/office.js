@@ -331,7 +331,12 @@ Page({
     this.setData({ chatHeight });
   },
   endChatResize() { this.chatResizeStartY = 0; },
-  sendChat() { const text = this.data.chatDraft.trim(); if (!text || !this.activeTopic) return; this.send({ type: "chat:send", topicId: this.activeTopic.id, text }); this.setData({ chatDraft: "" }); },
+  async sendChat() {
+    const text = this.data.chatDraft.trim();
+    if (!text || !this.activeTopic) return;
+    try { await roomRequest("/api/office/chat", this.data.roomId, this.data.password, this.data.displayName, { method: "POST", data: { topicId: this.activeTopic.id, text } }); this.setData({ chatDraft: "" }); }
+    catch (error) { this.showNotice(error.message || "消息发送失败，请检查房间连接", true); }
+  },
   formatMembers(members) {
     const counts = {};
     members.forEach((member) => { counts[member.name] = (counts[member.name] || 0) + 1; });

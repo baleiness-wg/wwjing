@@ -75,6 +75,7 @@ router.post("/wechat/subscribe", limitWrites, async (req, res) => {
 });
 router.get("/snapshot", officeController.snapshot);
 router.post("/cell", limitWrites, officeController.updateCell);
+router.post("/chat", limitWrites, officeController.sendChat);
 router.post("/lock", limitWrites, officeController.updateLock);
 
 module.exports = router;
