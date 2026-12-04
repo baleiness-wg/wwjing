@@ -15,7 +15,7 @@
   <view wx:if="{{loading}}" class="loading">正在加载工作表…</view>
 
   <view class="workbench-shell">
-    <view wx:if="{{!roomRailCollapsed}}" class="room-rail"><view class="room-rail-head"><text>我的房间</text><view><text bindtap="openSearchDialog">⌕</text><text bindtap="openCreateDialog">＋</text><text class="collapse-button" bindtap="toggleRoomRail">‹</text></view></view><view class="current-room">{{roomName}}</view></view>
+    <view wx:if="{{!roomRailCollapsed}}" class="room-rail"><view class="room-rail-head"><text>我的房间</text><view><text bindtap="openSearchDialog">⌕</text><text bindtap="openCreateDialog">＋</text><text class="collapse-button" bindtap="toggleRoomRail">‹</text></view></view><block wx:for="{{savedRooms}}" wx:key="id"><view class="room-item {{item.id === roomId ? 'room-item-active' : ''}}" data-index="{{index}}" bindtap="switchSavedRoom"><text>{{item.name}}</text><text class="room-item-more">⋯</text></view></block></view>
     <view wx:else class="collapsed-room-rail"><text bindtap="toggleRoomRail">›</text></view>
     <view class="sheet-panel">
       <view class="sheet-toolbar"><text class="sheet-tab">▦ 工作表</text><view class="sheet-tools-desktop"><button size="mini" bindtap="initializeSheet">初始化</button><button size="mini" bindtap="locateLatestEdit">定位最新编辑</button><button size="mini" class="{{hideMode ? 'tool-active' : ''}}" bindtap="toggleHideMode">{{hideMode ? '取消选择' : '选择隐藏'}}</button><button size="mini" bindtap="toggleSelectedHidden">{{selectedHidden ? '恢复选择' : '隐藏选择'}}</button></view><view class="zoom-tools"><button size="mini" bindtap="zoomOut">−</button><text>{{zoomPercent}}%</text><button size="mini" bindtap="zoomIn">＋</button></view><text class="save-state">{{statusText}}</text></view>

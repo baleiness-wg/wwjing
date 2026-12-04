@@ -1087,6 +1087,8 @@ function markCellRead(key) {
 function beginCellEdit(row, column) {
   const key = cellKey(row, column);
   if (cellLocks.value[key] && cellLocks.value[key] !== currentDisplayName.value) return false;
+  // 进入编辑态即视为已查看当前单元格，立即清除未读边框。
+  markCellRead(key);
   editingCell.value = key;
   editingOriginalValue.value = activeTopic.value?.cells?.[row]?.[column] || "";
   drafts[key] = editingOriginalValue.value;

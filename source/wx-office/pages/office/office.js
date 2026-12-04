@@ -5,7 +5,7 @@ const DEFAULT_WIDTHS = [180, 240, 240, 240, 180, 180, 180, 180];
 Page({
   data: {
     roomId: "", roomName: "未命名房间", password: "", displayName: "用户", loading: true,
-    connected: false, connectionText: "连接中", onlineCount: null, notice: "", sheetTitle: "Book1", activeTopicId: "", topics: [], members: [], membersVisible: false, actionMenuVisible: false, hideMode: false, messages: [], chatDraft: "", chatCollapsed: false, chatHeight: 280, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
+    connected: false, connectionText: "连接中", onlineCount: null, notice: "", sheetTitle: "Book1", activeTopicId: "", topics: [], savedRooms: [], members: [], membersVisible: false, actionMenuVisible: false, hideMode: false, messages: [], chatDraft: "", chatCollapsed: false, chatHeight: 280, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
     headers: [], rows: [], columnWidths: DEFAULT_WIDTHS, sheetWidth: 0, scaledSheetWidth: 0, scaledSheetHeight: 0, statusText: "等待工作表", hasMoreRows: true, roomRailCollapsed: true, zoomScale: 1, zoomPercent: 100
   },
   socket: null,
@@ -23,6 +23,7 @@ Page({
     this.setData({
       roomId: options.roomId || wx.getStorageSync("office_active_room"),
       clientId: getIdentity()?.id || "",
+      savedRooms: wx.getStorageSync("office_joined_rooms") || [],
       roomName: decodeURIComponent(options.roomName || "未命名房间"),
       password: decodeURIComponent(options.password || wx.getStorageSync(`office_room_password:${options.roomId}`) || ""),
       displayName
@@ -132,6 +133,16 @@ Page({
     if (this.socket) { this.socket.close(); this.socket = null; }
     if (!this.data.roomId) this.pendingSocketMessages = [];
   },
+  switchSavedRoom(event) {
+    const room = this.data.savedRooms[Number(event.currentTarget.dataset.index)];
+    if (!room || room.id === this.data.roomId) return;
+    this.closeSocket();
+    this.topics = [];
+    this.activeTopic = null;
+    wx.setStorageSync("office_active_room", room.id);
+    this.setData({ roomId: room.id, roomName: room.name, password: room.password || wx.getStorageSync(`office_room_password:${room.id}`) || "", loading: true, connected: false, connectionText: "进入中", topics: [], rows: [], messages: [] });
+    this.start();
+  },
   send(message) {
     if (this.socket && this.data.connected) {
       this.socket.send({ data: JSON.stringify(message) });
@@ -194,8 +205,8 @@ Page({
     const row = Number(event.currentTarget.dataset.row);
     const column = Number(event.currentTarget.dataset.column);
     const key = `${this.activeTopic?.id}:${row}:${column}`;
-    delete this.unreadCells[key];
     if (this.dataLocks?.[key] && this.dataLocks[key] !== this.data.displayName) return;
+    delete this.unreadCells[key];
     this.pendingLocks[key] = true;
     this.editingCellKey = key;
     this.applyLock(key, this.data.displayName);
@@ -334,7 +345,12 @@ Page({
       rooms.unshift({ id: result.room.id, name: result.room.name, protected: result.room.protected, password });
       wx.setStorageSync("office_joined_rooms", rooms.slice(0, 30));
       wx.setStorageSync(`office_room_password:${result.room.id}`, password);
-      wx.navigateTo({ url: `/pages/office/office?roomId=${encodeURIComponent(result.room.id)}&roomName=${encodeURIComponent(result.room.name)}&password=${encodeURIComponent(password)}` });
+      this.closeSocket();
+      this.setData({ roomId: result.room.id, roomName: result.room.name, password, loading: true, connected: false, connectionText: "进入中", savedRooms: rooms.slice(0, 30), dialogVisible: false, topics: [], rows: [], messages: [] });
+      this.topics = [];
+      this.activeTopic = null;
+      wx.setStorageSync("office_active_room", result.room.id);
+      this.start();
       this.setData({ dialogVisible: false });
     } catch (error) { this.setData({ dialogMessage: error.message }); }
     finally { this.setData({ dialogLoading: false }); }
@@ -379,6 +395,28 @@ Page({
     this.noticeTimer = setTimeout(() => this.setData({ notice: "" }), 3000);
   },
   toggleActionMenu() { this.setData({ actionMenuVisible: !this.data.actionMenuVisible }); },
-  openAccount() { wx.navigateTo({ url: "/pages/index/index?dialog=account" }); },
+  openAccount() {
+    const hasSession = Boolean(wx.getStorageSync("office_session_v1")?.token);
+    wx.showActionSheet({ itemList: [hasSession ? "退出登录" : "登录 Office"], success: async (result) => {
+      if (hasSession) {
+        try { await request("/api/office/logout", { method: "POST" }); wx.removeStorageSync("office_session_v1"); this.showNotice("已退出登录"); }
+        catch (error) { this.showNotice(error.message || "退出失败", true); }
+        return;
+      }
+      const username = await this.promptAccountField("登录 Office", "用户名");
+      if (!username) return;
+      const password = await this.promptAccountField("登录 Office", "密码", true);
+      if (!password) return;
+      try {
+        const result = await request("/api/office/login", { method: "POST", data: { username, password } });
+        wx.setStorageSync("office_session_v1", { token: result.token });
+        this.setData({ displayName: result.user.username });
+        this.showNotice("登录成功");
+      } catch (error) { this.showNotice(error.message || "登录失败", true); }
+    } });
+  },
+  promptAccountField(title, placeholder, password = false) {
+    return new Promise((resolve) => wx.showModal({ title, editable: true, password, placeholderText: placeholder, success: (result) => resolve(result.confirm ? result.content.trim() : "") }));
+  },
   leaveRoom() { this.closeSocket(); wx.navigateBack(); }
 });
