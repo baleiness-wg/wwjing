@@ -5,7 +5,7 @@ const DEFAULT_WIDTHS = [180, 240, 240, 240, 180, 180, 180, 180];
 Page({
   data: {
     roomId: "", roomName: "未命名房间", password: "", displayName: "用户", loading: true,
-    connected: false, connectionText: "连接中", onlineCount: null, notice: "", sheetTitle: "Book1", activeTopicId: "", topics: [], members: [], membersVisible: false, hideMode: false, messages: [], chatDraft: "", chatCollapsed: false, chatHeight: 280, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
+    connected: false, connectionText: "连接中", onlineCount: null, notice: "", sheetTitle: "Book1", activeTopicId: "", topics: [], members: [], membersVisible: false, actionMenuVisible: false, hideMode: false, messages: [], chatDraft: "", chatCollapsed: false, chatHeight: 280, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
     headers: [], rows: [], columnWidths: DEFAULT_WIDTHS, sheetWidth: 0, scaledSheetWidth: 0, scaledSheetHeight: 0, statusText: "等待工作表", hasMoreRows: true, roomRailCollapsed: true, zoomScale: 1, zoomPercent: 100
   },
   socket: null,
@@ -378,5 +378,7 @@ Page({
     this.setData({ notice: error ? `提示：${notice}` : notice });
     this.noticeTimer = setTimeout(() => this.setData({ notice: "" }), 3000);
   },
+  toggleActionMenu() { this.setData({ actionMenuVisible: !this.data.actionMenuVisible }); },
+  openAccount() { wx.navigateTo({ url: "/pages/index/index?dialog=account" }); },
   leaveRoom() { this.closeSocket(); wx.navigateBack(); }
 });
