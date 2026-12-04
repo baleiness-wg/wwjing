@@ -41,6 +41,7 @@ Page({
       this.setData({ displayName, clientId: identity.account?.id || identity.id || "" });
       await this.reloadSnapshot();
       this.connect();
+      this.promptRoomNotificationsOnce();
     } catch (error) {
       this.showNotice(error.message, true);
       this.setData({ loading: false, connectionText: "连接失败" });
@@ -143,12 +144,47 @@ Page({
   switchSavedRoom(event) {
     const room = this.data.savedRooms[Number(event.currentTarget.dataset.index)];
     if (!room || room.id === this.data.roomId) return;
-    this.closeSocket();
-    this.topics = [];
-    this.activeTopic = null;
-    wx.setStorageSync("office_active_room", room.id);
-    this.setData({ roomId: room.id, roomName: room.name, password: room.password || wx.getStorageSync(`office_room_password:${room.id}`) || "", loading: true, connected: false, connectionText: "进入中", topics: [], rows: [], messages: [] });
-    this.start();
+    this.confirmNotificationBeforeLeaving(() => {
+      this.closeSocket();
+      this.topics = [];
+      this.activeTopic = null;
+      wx.setStorageSync("office_active_room", room.id);
+      this.setData({ roomId: room.id, roomName: room.name, password: room.password || wx.getStorageSync(`office_room_password:${room.id}`) || "", loading: true, connected: false, connectionText: "进入中", topics: [], rows: [], messages: [] });
+      this.start();
+    });
+  },
+  confirmNotificationBeforeLeaving(continueLeaving) {
+    const templateId = getApp().globalData.wechatTemplateId;
+    if (!templateId) return continueLeaving();
+    wx.showModal({
+      title: "消息提醒",
+      content: "消息提醒为一次性，退出房间前请确认开启下次消息提醒",
+      confirmText: "开启提醒",
+      cancelText: "暂不开启",
+      success: (result) => {
+        if (!result.confirm) return continueLeaving();
+        wx.login({
+          success: (login) => wx.requestSubscribeMessage({
+            tmplIds: [templateId],
+            success: async (subscription) => {
+              if (subscription[templateId] !== "accept") {
+                this.showNotice("未开启下次消息提醒", true);
+                return continueLeaving();
+              }
+              try {
+                await request("/api/office/wechat/bind", { method: "POST", data: { code: login.code } });
+                await request("/api/office/wechat/subscribe", { method: "POST", data: { roomId: this.data.roomId, templateId, status: "accept" } });
+              } catch (error) {
+                this.showNotice(error.message || "消息提醒开启失败", true);
+              }
+              continueLeaving();
+            },
+            fail: () => continueLeaving()
+          }),
+          fail: () => continueLeaving()
+        });
+      }
+    });
   },
   send(message) {
     if (this.socket && this.data.connected) {
@@ -416,6 +452,21 @@ Page({
         } catch (error) { this.showNotice(error.message || "消息通知开启失败", true); }
       }, fail: (error) => this.showNotice(error.errMsg || "消息通知授权失败", true) });
     }, fail: (error) => this.showNotice(error.errMsg || "微信登录失败", true) });
+  },
+  promptRoomNotificationsOnce() {
+    const templateId = getApp().globalData.wechatTemplateId;
+    const promptKey = `office_wechat_prompted:${this.data.roomId}`;
+    if (!templateId || wx.getStorageSync(promptKey)) return;
+    wx.showModal({
+      title: "开启消息提醒",
+      content: "消息提醒为一次性，开启后退出小程序也可以接收本房间下一次编辑提醒。",
+      confirmText: "开启提醒",
+      cancelText: "暂不开启",
+      success: (result) => {
+        wx.setStorageSync(promptKey, "1");
+        if (result.confirm) this.enableNotifications();
+      }
+    });
   },
   openAccount() {
     const hasSession = Boolean(wx.getStorageSync("office_session_v1")?.token);

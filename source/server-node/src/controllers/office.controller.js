@@ -184,7 +184,7 @@ async function updateCell(req, res) {
   broadcast(room, { type: "chat:message", topicId, message: chat });
   wechatOffice.notifyEdit({
     roomId: room.id,
-    identityIds: [...new Set([room.ownerId || "", ...[...room.clients].map((client) => client.officeUserId).filter(Boolean)])].filter((id) => id && id !== (req.auth.userId ? `user:${req.auth.userId}` : `guest:${req.auth.guestId || ""}`)),
+    excludeIdentityIds: [...new Set([req.auth.userId ? `user:${req.auth.userId}` : `guest:${req.auth.guestId || ""}`, ...[...room.clients].map((client) => client.officeUserId).filter(Boolean)])],
     roomName: room.name,
     author: displayName,
     position: `${String.fromCharCode(65 + column)}${row - 1}`,

@@ -306,7 +306,7 @@ function attachOfficeWebSocket(server) {
              client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: editChat }));
              wechatOffice.notifyEdit({
                roomId: room.id,
-               identityIds: [...new Set([room.ownerId || "", ...[...room.clients].map((peer) => peer.officeUserId).filter(Boolean)])].filter((id) => id && id !== client.officeUserId),
+               excludeIdentityIds: [...new Set([...room.clients].map((peer) => peer.officeUserId).filter(Boolean))],
                roomName: room.name,
                author: user.name,
                position: `${String.fromCharCode(65 + message.column)}${message.row - 1}`,

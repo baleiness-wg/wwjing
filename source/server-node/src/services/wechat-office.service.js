@@ -67,12 +67,12 @@ async function saveSubscription(identityId, identityType, roomId, templateId, st
   return { openid, templateId: templateId || config.wechat.templateId, status };
 }
 
-async function notifyEdit({ roomId, identityIds, roomName, author, position, content, page }) {
+async function notifyEdit({ roomId, excludeIdentityIds, roomName, author, position, content, page }) {
   if (!configured()) return;
   const result = await pool.query(`SELECT DISTINCT openid, template_id FROM office_wechat_subscriptions
-    WHERE room_id = $1 AND status = 'accept' AND ($2::text[] IS NULL OR identity_id = ANY($2::text[]))`, [roomId, identityIds?.length ? identityIds.map(String) : null]);
+    WHERE room_id = $1 AND status = 'accept' AND ($2::text[] IS NULL OR NOT (identity_id = ANY($2::text[])))`, [roomId, excludeIdentityIds?.length ? excludeIdentityIds.map(String) : null]);
   if (!result.rows.length) {
-    console.info("微信订阅消息没有匹配收件人", { roomId, identityCount: identityIds?.length || 0 });
+    console.info("微信订阅消息没有匹配收件人", { roomId, excludedCount: excludeIdentityIds?.length || 0 });
     return;
   }
   const accessToken = await getAccessToken();

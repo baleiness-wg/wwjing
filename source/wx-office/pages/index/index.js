@@ -65,7 +65,7 @@ Page({
     } catch (error) { this.setData({ dialogMessage: error.message }); }
     finally { this.setData({ dialogLoading: false }); }
   },
-  openRoom(room, password) { wx.setStorageSync("office_active_room", room.id); wx.redirectTo({ url: `/pages/office/office?roomId=${encodeURIComponent(room.id)}&roomName=${encodeURIComponent(room.name)}&password=${encodeURIComponent(password || "")}` }); this.setData({ dialogVisible: false }); },
+  openRoom(room, password) { wx.setStorageSync("office_active_room", room.id); wx.navigateTo({ url: `/pages/office/office?roomId=${encodeURIComponent(room.id)}&roomName=${encodeURIComponent(room.name)}&password=${encodeURIComponent(password || "")}` }); this.setData({ dialogVisible: false }); },
   regenerateGuestName() {
     const displayName = createGuestName(wx.getStorageSync("office_guest_identity_v1"));
     this.setData({ displayName });
@@ -107,7 +107,7 @@ Page({
       this.saveRoom(result.room, this.data.password);
       wx.setStorageSync(`office_room_password:${result.room.id}`, this.data.password);
       wx.setStorageSync("office_active_room", result.room.id);
-      wx.redirectTo({ url: `/pages/office/office?roomId=${encodeURIComponent(result.room.id)}&roomName=${encodeURIComponent(result.room.name)}&password=${encodeURIComponent(this.data.password)}` });
+      wx.navigateTo({ url: `/pages/office/office?roomId=${encodeURIComponent(result.room.id)}&roomName=${encodeURIComponent(result.room.name)}&password=${encodeURIComponent(this.data.password)}` });
     } catch (error) { this.showResult(error.message, true); this.setData({ loading: false }); }
   },
   async createRoom() {
@@ -119,7 +119,7 @@ Page({
       this.saveRoom(result.room, this.data.createPassword);
       wx.setStorageSync(`office_room_password:${result.room.id}`, this.data.createPassword);
       wx.setStorageSync("office_active_room", result.room.id);
-      wx.redirectTo({ url: `/pages/office/office?roomId=${encodeURIComponent(result.room.id)}&roomName=${encodeURIComponent(result.room.name)}&password=${encodeURIComponent(this.data.createPassword)}` });
+      wx.navigateTo({ url: `/pages/office/office?roomId=${encodeURIComponent(result.room.id)}&roomName=${encodeURIComponent(result.room.name)}&password=${encodeURIComponent(this.data.createPassword)}` });
     } catch (error) { this.showResult(error.message, true); }
     finally { this.setData({ creating: false }); }
   },
