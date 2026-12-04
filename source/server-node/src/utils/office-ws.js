@@ -297,6 +297,10 @@ function attachOfficeWebSocket(server) {
              const latestEdit = room.attributes?.office?.latestEdit || null;
              const update = { ...message, type: "cell:updated", value: topic.cells[message.row][message.column], user: user.name, clientId: client.officeClientId, editedAt: topic.cellEditedAt?.[authorKey] || null, latestEdit, revision: room.revision };
              broadcast(room, update, client);
+             const editChat = { author: user.name, clientId: client.officeClientId || "", text: `编辑了 ${String.fromCharCode(65 + message.column)}${message.row - 1}`, at: Date.now() };
+             await commitRoom(room, () => { topic.messages.push(editChat); });
+             broadcast(room, { type: "chat:message", topicId: topic.id, message: editChat });
+             client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: editChat }));
              client.send(JSON.stringify({ type: "cell:update:ack", requestId: message.requestId, latestEdit, revision: room.revision }));
           } else if (message.type === "cell:draft") {
             if (!validCell(message.row, message.column)) return;
@@ -327,14 +331,43 @@ function attachOfficeWebSocket(server) {
             const removed = { type: "image:removed", topicId: topic.id, id, authorKey, clearAuthor, revision: room.revision };
             broadcast(room, removed, client);
             client.send(JSON.stringify(removed));
-          } else if (message.type === "chat:send") {
-            const topic = room.topics.find((item) => item.id === message.topicId);
-            if (!topic) return;
-            const chat = { author: user.name, text: String(message.text || "").slice(0, 2000), at: Date.now() };
-            if (!chat.text) return;
-            await commitRoom(room, () => { topic.messages.push(chat); });
-            broadcast(room, { type: "chat:message", topicId: topic.id, message: chat });
-          }
+           } else if (message.type === "chat:send") {
+             const topic = room.topics.find((item) => item.id === message.topicId);
+             if (!topic) return;
+             const chat = { author: user.name, clientId: client.officeClientId || "", text: String(message.text || "").slice(0, 2000), at: Date.now() };
+             if (!chat.text) return;
+             const latest = room.attributes?.office?.latestEdit;
+             let filledCell = null;
+             await commitRoom(room, () => {
+               topic.messages.push(chat);
+               // 聊天输入作为最新编辑的下一条同列内容，便于连续记录协作结果。
+               if (latest?.topicId === topic.id && validCell(Number(latest.row) + 1, latest.column)) {
+                 const row = Number(latest.row) + 1;
+                 const column = Number(latest.column);
+                 topic.cells[row] ||= [];
+                 topic.cells[row][column] = chat.text;
+                 topic.cellAuthors ||= {};
+                 topic.cellAuthorIds ||= {};
+                 topic.cellEditedAt ||= {};
+                 const key = `${row}:${column}`;
+                 topic.cellAuthors[key] = user.name;
+                 topic.cellAuthorIds[key] = client.officeClientId || "";
+                 topic.cellEditedAt[key] = Date.now();
+                 room.revision = (room.revision || 0) + 1;
+                 room.attributes ||= {};
+                 room.attributes.office ||= {};
+                 room.attributes.office.latestEdit = { topicId: topic.id, row, column, user: user.name, clientId: client.officeClientId || "", editedAt: topic.cellEditedAt[key] };
+                 filledCell = { topicId: topic.id, row, column, value: chat.text, user: user.name, clientId: client.officeClientId || "", editedAt: topic.cellEditedAt[key], latestEdit: room.attributes.office.latestEdit, revision: room.revision };
+               }
+             });
+             if (filledCell) {
+               broadcast(room, { type: "cell:updated", ...filledCell });
+               // 发送者不在 broadcast 的接收范围内，也要收到本次聊天填充的单元格更新。
+               client.send(JSON.stringify({ type: "cell:updated", ...filledCell }));
+             }
+             broadcast(room, { type: "chat:message", topicId: topic.id, message: chat });
+             client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: chat }));
+           }
         });
       } catch (error) {
         console.error("房间数据持久化失败", error);

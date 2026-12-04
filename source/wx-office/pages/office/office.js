@@ -5,8 +5,8 @@ const DEFAULT_WIDTHS = [180, 240, 240, 240, 180, 180, 180, 180];
 Page({
   data: {
     roomId: "", roomName: "未命名房间", password: "", displayName: "用户", loading: true,
-    connected: false, connectionText: "连接中", onlineCount: null, notice: "", sheetTitle: "Book1", activeTopicId: "", topics: [], scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
-    headers: [], rows: [], columnWidths: DEFAULT_WIDTHS, sheetWidth: 0, scaledSheetWidth: 0, scaledSheetHeight: 0, statusText: "等待工作表", hasMoreRows: true, roomRailCollapsed: false, zoomScale: 1, zoomPercent: 100
+    connected: false, connectionText: "连接中", onlineCount: null, notice: "", sheetTitle: "Book1", activeTopicId: "", topics: [], members: [], membersVisible: false, hideMode: false, messages: [], chatDraft: "", chatCollapsed: false, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
+    headers: [], rows: [], columnWidths: DEFAULT_WIDTHS, sheetWidth: 0, scaledSheetWidth: 0, scaledSheetHeight: 0, statusText: "等待工作表", hasMoreRows: true, roomRailCollapsed: true, zoomScale: 1, zoomPercent: 100
   },
   socket: null,
   socketTimer: null,
@@ -21,6 +21,7 @@ Page({
     const displayName = wx.getStorageSync("office_display_name") || app.globalData.displayName || `游客${getIdentity()?.id?.slice(0, 8) || ""}`;
     this.setData({
       roomId: options.roomId || wx.getStorageSync("office_active_room"),
+      clientId: getIdentity()?.id || "",
       roomName: decodeURIComponent(options.roomName || "未命名房间"),
       password: decodeURIComponent(options.password || wx.getStorageSync(`office_room_password:${options.roomId}`) || ""),
       displayName
@@ -34,7 +35,7 @@ Page({
       const identity = await ensureGuest();
       const displayName = identity.account?.username || wx.getStorageSync("office_display_name") || `游客${String(identity.id).replace(/[^0-9]/g, "").slice(-6).padStart(6, "0")}`;
       wx.setStorageSync("office_display_name", displayName);
-      this.setData({ displayName });
+      this.setData({ displayName, clientId: identity.account?.id || identity.id || "" });
       await this.reloadSnapshot();
       this.connect();
     } catch (error) {
@@ -51,14 +52,19 @@ Page({
     } catch (error) { this.showNotice(error.message, true); throw error; }
   },
   applySnapshot(snapshot) {
+    this.snapshotAttributes = snapshot.attributes || {};
     this.topics = Array.isArray(snapshot.topics) ? snapshot.topics : [];
     this.activeTopic = this.topics.find((topic) => topic.id === this.data.activeTopicId) || this.topics[this.topics.length - 1] || null;
     const persistedLatestEdit = snapshot.attributes?.office?.latestEdit;
     if (persistedLatestEdit?.topicId && Number.isInteger(persistedLatestEdit.row) && Number.isInteger(persistedLatestEdit.column)) this.lastOtherEdit = persistedLatestEdit;
     this.dataLocks = { ...(snapshot.locks || {}) };
+    this.hideSelections = {};
+    (snapshot.attributes?.office?.hideSelections?.[this.activeTopic?.id] || []).forEach((cell) => { this.hideSelections[`${cell.row}:${cell.column}`] = true; });
     const widths = Array.isArray(snapshot.columnWidths) && snapshot.columnWidths.length ? snapshot.columnWidths : DEFAULT_WIDTHS;
-    this.setData({ topics: this.topics, activeTopicId: this.activeTopic?.id || "", onlineCount: Number.isFinite(snapshot.online) ? snapshot.online : null, columnWidths: widths.map((item) => Math.max(120, Number(item) || 180)) });
+    this.setData({ topics: this.topics, activeTopicId: this.activeTopic?.id || "", onlineCount: Number.isFinite(snapshot.online) ? snapshot.online : null, members: this.formatMembers(snapshot.members || []), columnWidths: widths.map((item) => Math.max(120, Number(item) || 180)) });
     this.renderSheet();
+    this.chatMessages = this.activeTopic?.messages || [];
+    this.setData({ messages: this.chatMessages });
   },
   renderSheet() {
     const topic = this.activeTopic;
@@ -76,8 +82,11 @@ Page({
         const key = `${topic.id}:${row}:${column}`;
         const author = topic.cellAuthors?.[`${row}:${column}`] || "";
         const unread = Boolean(this.unreadCells[`${topic.id}:${row}:${column}`]);
+        const cellKey = `${row}:${column}`;
+        const hidden = Boolean(topic.hiddenCells?.[cellKey]);
+        const selected = Boolean(this.data.hideMode && this.hideSelections?.[cellKey]);
         const lockOwner = this.dataLocks?.[key] || "";
-        cellItems.push({ row, column, value: source[column] || "", author, ownAuthor: author === this.data.displayName, unread, locked: Boolean(lockOwner), lockedByOther: Boolean(lockOwner && lockOwner !== this.data.displayName), width: widths[column] });
+        cellItems.push({ row, column, value: source[column] || "", author, ownAuthor: author === this.data.displayName, unread, hidden, selected, locked: Boolean(lockOwner), lockedByOther: Boolean(lockOwner && lockOwner !== this.data.displayName), width: widths[column] });
       }
       rows.push({ rowIndex: row, displayRow: row - 1, cells: cellItems });
     }
@@ -124,7 +133,7 @@ Page({
   },
   handleSocketMessage(message) {
     if (message.type === "snapshot") { this.applySnapshot(message); return; }
-    if (message.type === "presence") { this.setData({ onlineCount: message.count }); return; }
+    if (message.type === "presence") { this.setData({ onlineCount: message.count, members: this.formatMembers(message.members || []) }); return; }
     if (message.type === "cell:editing") { this.setData({}); this.applyLock(message.key, message.user); return; }
     if (message.type === "cell:editing-end") { this.applyLock(message.key, ""); return; }
     if (message.type === "cell:lock-rejected") { this.showNotice(`单元格正在被 ${message.user || "其他用户"} 编辑`, true); return; }
@@ -133,6 +142,13 @@ Page({
     if (message.type === "cell:update:rejected") { this.showNotice(`保存失败，单元格正在被 ${message.user || "其他用户"} 编辑`, true); this.reloadSnapshot().catch(() => {}); return; }
     if (message.type === "office:save-error") { this.showNotice(message.message || "保存失败", true); }
     if (message.type === "sheet:initialized") { this.activeTopic = message.topic; this.topics = this.topics.map((topic) => topic.id === message.topic.id ? message.topic : topic); this.renderSheet(); this.showNotice("当前页面已初始化"); }
+    if (message.type === "topic:created") { if (!this.topics.some((topic) => topic.id === message.topic.id)) this.topics.push(message.topic); this.activeTopic = message.topic; this.setData({ topics: this.topics, activeTopicId: message.topic.id }); this.renderSheet(); return; }
+    if (message.type === "topic:renamed") { const topic = this.topics.find((item) => item.id === message.topicId); if (topic) { topic.name = message.name; this.setData({ topics: this.topics }); } return; }
+    if (message.type === "topic:deleted") { this.topics = this.topics.filter((topic) => topic.id !== message.topicId); if (this.activeTopic?.id === message.topicId) this.activeTopic = this.topics[0]; this.setData({ topics: this.topics, activeTopicId: this.activeTopic?.id || "" }); this.renderSheet(); return; }
+    if (message.type === "topic:delete-rejected") { this.showNotice(message.message || "页面删除失败", true); return; }
+    if (message.type === "cells:hidden") { this.applyHiddenMessage(message); return; }
+    if (message.type === "cells:selection") { this.applySelectionMessage(message); return; }
+    if (message.type === "chat:message") { this.chatMessages ||= []; if (!this.chatMessages.some((item) => item.at === message.message.at && item.clientId === message.message.clientId && item.text === message.message.text)) this.chatMessages.push(message.message); this.setData({ messages: this.chatMessages, lastMessageId: `message-${this.chatMessages.length - 1}` }); return; }
   },
   applyLock(key, owner) {
     this.dataLocks = this.dataLocks || {};
@@ -190,13 +206,68 @@ Page({
     this.applyLock(`${topicId}:${row}:${column}`, "");
   },
   loadMoreRows() { if (this.data.hasMoreRows) { this.rowLimit += 15; this.renderSheet(); } },
+  toggleHideMode() { this.setData({ hideMode: !this.data.hideMode }, () => this.renderSheet()); },
+  selectHideCell(event) {
+    if (!this.data.hideMode) return;
+    const key = `${event.currentTarget.dataset.row}:${event.currentTarget.dataset.column}`;
+    this.hideSelections ||= {};
+    if (this.hideSelections[key]) delete this.hideSelections[key]; else this.hideSelections[key] = true;
+    this.send({ type: "cells:selection", topicId: this.activeTopic.id, cells: Object.keys(this.hideSelections).map((value) => { const [row, column] = value.split(":").map(Number); return { row, column }; }) });
+    this.renderSheet();
+  },
+  toggleSelectedHidden() {
+    const cells = Object.keys(this.hideSelections || {}).map((value) => { const [row, column] = value.split(":").map(Number); return { row, column }; });
+    if (!cells.length) return this.showNotice("请先进入选择模式并选择单元格", true);
+    const hidden = cells.some((cell) => !this.activeTopic.hiddenCells?.[`${cell.row}:${cell.column}`]);
+    this.send({ type: "cells:hide", topicId: this.activeTopic.id, cells, hidden });
+  },
+  applyHiddenMessage(message) { const topic = this.topics.find((item) => item.id === message.topicId); if (!topic) return; topic.hiddenCells ||= {}; (message.cells || []).forEach((cell) => { const key = `${cell.row}:${cell.column}`; if (message.hidden === false) delete topic.hiddenCells[key]; else topic.hiddenCells[key] = true; }); this.renderSheet(); },
+  applySelectionMessage(message) { if (message.topicId !== this.activeTopic?.id) return; this.hideSelections = {}; (message.cells || []).forEach((cell) => { this.hideSelections[`${cell.row}:${cell.column}`] = true; }); this.renderSheet(); },
+  onChatInput(event) { this.setData({ chatDraft: event.detail.value }); },
+  toggleChat() { this.setData({ chatCollapsed: !this.data.chatCollapsed }); },
+  sendChat() { const text = this.data.chatDraft.trim(); if (!text || !this.activeTopic) return; this.send({ type: "chat:send", topicId: this.activeTopic.id, text }); this.setData({ chatDraft: "" }); },
+  formatMembers(members) {
+    const counts = {};
+    members.forEach((member) => { counts[member.name] = (counts[member.name] || 0) + 1; });
+    const indices = {};
+    return members.map((member) => {
+      indices[member.name] = (indices[member.name] || 0) + 1;
+      const suffix = counts[member.name] > 1 ? `（${indices[member.name]}）` : "";
+      const me = member.clientId && member.clientId === getIdentity()?.id ? "（我）" : "";
+      const deviceType = { desktop: "电脑", phone: "手机", tablet: "平板", unknown: "未知设备" }[member.deviceType] || "未知设备";
+      return { ...member, label: `${member.name}${suffix}${me}`, deviceLabel: `${member.browser || "未知浏览器"} · ${deviceType}` };
+    });
+  },
+  toggleMembers() { this.setData({ membersVisible: !this.data.membersVisible }); },
+  addTopic() {
+    const date = new Date();
+    const prefix = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const count = this.topics.filter((topic) => topic.name?.startsWith(prefix)).length + 1;
+    this.send({ type: "topic:create", name: `${prefix}-${count}` });
+  },
+  topicMenu(event) {
+    const topic = this.topics.find((item) => item.id === event.currentTarget.dataset.topicId);
+    if (!topic) return;
+    wx.showActionSheet({ itemList: ["重命名页面", "删除页面"], success: (result) => result.tapIndex === 0 ? this.renameTopic(topic) : this.deleteTopic(topic) });
+  },
+  renameTopic(topic) {
+    wx.showModal({ title: "重命名页面", editable: true, content: topic.name, success: (result) => { const name = result.content?.trim(); if (result.confirm && name) this.send({ type: "topic:rename", topicId: topic.id, name }); } });
+  },
+  deleteTopic(topic) {
+    if (this.topics.length <= 1) return this.showNotice("至少需要保留一个页面", true);
+    wx.showModal({ title: "删除页面", content: `确定删除“${topic.name}”吗？`, success: (result) => { if (result.confirm) this.send({ type: "topic:delete", topicId: topic.id }); } });
+  },
   switchTopic(event) {
     const topic = this.topics.find((item) => item.id === event.currentTarget.dataset.topicId);
     if (!topic) return;
     this.activeTopic = topic;
+    this.hideSelections = {};
+    (this.snapshotAttributes?.office?.hideSelections?.[topic.id] || []).forEach((cell) => { this.hideSelections[`${cell.row}:${cell.column}`] = true; });
     this.rowLimit = 15;
     this.setData({ activeTopicId: topic.id, scrollIntoView: "" });
     this.renderSheet();
+    this.chatMessages = topic.messages || [];
+    this.setData({ messages: this.chatMessages });
   },
   zoomOut() { this.setZoom(this.data.zoomScale - 0.1); },
   zoomIn() { this.setZoom(this.data.zoomScale + 0.1); },
