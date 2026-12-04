@@ -297,7 +297,8 @@ function attachOfficeWebSocket(server) {
              const latestEdit = room.attributes?.office?.latestEdit || null;
              const update = { ...message, type: "cell:updated", value: topic.cells[message.row][message.column], user: user.name, clientId: client.officeClientId, editedAt: topic.cellEditedAt?.[authorKey] || null, latestEdit, revision: room.revision };
              broadcast(room, update, client);
-             const editChat = { author: user.name, clientId: client.officeClientId || "", text: `编辑了 ${String.fromCharCode(65 + message.column)}${message.row - 1}`, at: Date.now() };
+             const editValue = nextValue.trim() ? nextValue : "清空内容";
+             const editChat = { author: user.name, clientId: client.officeClientId || "", text: `编辑了 ${String.fromCharCode(65 + message.column)}${message.row - 1}：${editValue}`, at: Date.now() };
              await commitRoom(room, () => { topic.messages.push(editChat); });
              broadcast(room, { type: "chat:message", topicId: topic.id, message: editChat });
              client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: editChat }));
