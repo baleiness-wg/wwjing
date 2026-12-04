@@ -3,6 +3,7 @@ const multer = require("multer");
 const { verifyRoom, broadcast, countOnlineUsers, commitRoom, withRoomOperation, snapshotTopics, getRoom } = require("../services/room-manager");
 const { validCell } = require("../utils/write-limits");
 const oss = require("../services/oss.service");
+const wechatOffice = require("../services/wechat-office.service");
 
 const ALLOWED_IMAGE = /^image\/(jpeg|jpg|png|webp|gif)$/i;
 const MAX_IMAGES_PER_TOPIC = 60;
@@ -181,6 +182,14 @@ async function updateCell(req, res) {
   const chat = { kind: "edit", topicId, row, column, value: nextValue, author: displayName, clientId: req.auth.identityId || "", text: `编辑了 ${String.fromCharCode(65 + column)}${row - 1}：${editValue}`, at: Date.now() };
   await commitRoom(room, () => { topic.messages.push(chat); });
   broadcast(room, { type: "chat:message", topicId, message: chat });
+  wechatOffice.notifyEdit({
+    userIds: [...new Set([room.ownerId, ...[...room.clients].map((client) => client.officeUserId).filter(Boolean)])].filter((id) => id !== String(req.auth.userId || "")),
+    roomName: room.name,
+    author: displayName,
+    position: `${String.fromCharCode(65 + column)}${row - 1}`,
+    content: editValue,
+    page: `pages/office/office?roomId=${encodeURIComponent(room.id)}&topicId=${encodeURIComponent(topicId)}&row=${row}&column=${column}`
+  }).catch((error) => console.warn("微信编辑订阅消息发送失败", error.message));
   return res.json({ ok: true, revision: room.revision });
   });
 }

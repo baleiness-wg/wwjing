@@ -3,6 +3,7 @@ const { verifyIdentity } = require("../services/guest-service");
 const { verifyRoom, getRoom, broadcast, removeClient, listOnlineUsers, initializeTopic, defaultColumnWidths, renameClientAuthors, commitRoom, withRoomOperation, snapshotTopics } = require("../services/room-manager");
 const { validCell, createRateLimiter } = require("./write-limits");
 const oss = require("../services/oss.service");
+const wechatOffice = require("../services/wechat-office.service");
 
 // 身份复查周期：连接时验证一次，之后每分钟复查，避免每条消息都查询数据库。
 const IDENTITY_CHECK_INTERVAL = 60000;
@@ -71,6 +72,7 @@ function attachOfficeWebSocket(server) {
     const displayName = String(request.user.userId ? request.user.username : url.searchParams.get("displayName") || request.user.username || "用户").trim().slice(0, 40);
     const user = { id: String(request.user.sub), name: displayName || "用户" };
     client.officeUser = user;
+    client.officeUserId = request.user.userId ? String(request.user.userId) : "";
     client.officeClientId = request.user.identityId;
     const browser = url.searchParams.get("browser");
     const deviceType = url.searchParams.get("deviceType");
@@ -302,6 +304,14 @@ function attachOfficeWebSocket(server) {
              await commitRoom(room, () => { topic.messages.push(editChat); });
              broadcast(room, { type: "chat:message", topicId: topic.id, message: editChat });
              client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: editChat }));
+             wechatOffice.notifyEdit({
+               userIds: [...new Set([room.ownerId, ...[...room.clients].map((peer) => peer.officeUserId).filter(Boolean)])].filter((id) => id !== client.officeUserId),
+               roomName: room.name,
+               author: user.name,
+               position: `${String.fromCharCode(65 + message.column)}${message.row - 1}`,
+               content: editValue,
+               page: `pages/office/office?roomId=${encodeURIComponent(room.id)}&topicId=${encodeURIComponent(message.topicId)}&row=${message.row}&column=${message.column}`
+             }).catch((error) => console.warn("微信编辑订阅消息发送失败", error.message));
              client.send(JSON.stringify({ type: "cell:update:ack", requestId: message.requestId, latestEdit, revision: room.revision }));
           } else if (message.type === "cell:draft") {
             if (!validCell(message.row, message.column)) return;
