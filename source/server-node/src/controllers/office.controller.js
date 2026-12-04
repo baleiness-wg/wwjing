@@ -182,15 +182,20 @@ async function updateCell(req, res) {
   const chat = { kind: "edit", topicId, row, column, value: nextValue, author: displayName, clientId: req.auth.identityId || "", text: `编辑了 ${String.fromCharCode(65 + column)}${row - 1}：${editValue}`, at: Date.now() };
   await commitRoom(room, () => { topic.messages.push(chat); });
   broadcast(room, { type: "chat:message", topicId, message: chat });
-  wechatOffice.notifyEdit({
-    roomId: room.id,
-    excludeIdentityIds: [...new Set([req.auth.userId ? `user:${req.auth.userId}` : `guest:${req.auth.guestId || ""}`, ...[...room.clients].map((client) => client.officeUserId).filter(Boolean)])],
-    roomName: room.name,
-    author: displayName,
-    position: `${String.fromCharCode(65 + column)}${row - 1}`,
-    content: editValue,
-    page: `pages/office/office?roomId=${encodeURIComponent(room.id)}&topicId=${encodeURIComponent(topicId)}&row=${row}&column=${column}`
-  }).catch((error) => console.warn("微信编辑订阅消息发送失败", error.message));
+  const currentIdentity = req.auth.userId ? `user:${req.auth.userId}` : `guest:${req.auth.guestId || ""}`;
+  const onlineIdentities = new Set([...room.clients].map((client) => client.officeUserId).filter(Boolean));
+  // HTTP 兜底可能紧跟 WebSocket 写入执行；在线身份不应因兜底请求消耗一次性订阅额度。
+  if (!onlineIdentities.has(currentIdentity)) {
+    wechatOffice.notifyEdit({
+      roomId: room.id,
+      excludeIdentityIds: [...onlineIdentities],
+      roomName: room.name,
+      author: displayName,
+      position: `${String.fromCharCode(65 + column)}${row - 1}`,
+      content: editValue,
+      page: `pages/office/office?roomId=${encodeURIComponent(room.id)}&topicId=${encodeURIComponent(topicId)}&row=${row}&column=${column}`
+    }).catch((error) => console.warn("微信编辑订阅消息发送失败", error.message));
+  }
   return res.json({ ok: true, revision: room.revision });
   });
 }
