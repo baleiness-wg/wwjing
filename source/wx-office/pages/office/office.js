@@ -249,6 +249,18 @@ Page({
   applySelectionMessage(message) { if (message.topicId !== this.activeTopic?.id) return; this.hideSelections = {}; (message.cells || []).forEach((cell) => { this.hideSelections[`${cell.row}:${cell.column}`] = true; }); this.renderSheet(); },
   onChatInput(event) { this.setData({ chatDraft: event.detail.value }); },
   toggleChat() { this.setData({ chatCollapsed: !this.data.chatCollapsed }); },
+  startChatResize(event) {
+    if (this.data.chatCollapsed) return;
+    this.chatResizeStartY = event.touches[0].clientY;
+    this.chatResizeStartHeight = this.data.chatHeight;
+  },
+  moveChatResize(event) {
+    if (!this.chatResizeStartY) return;
+    const delta = this.chatResizeStartY - event.touches[0].clientY;
+    const chatHeight = Math.max(160, Math.min(700, this.chatResizeStartHeight + delta * 2));
+    this.setData({ chatHeight });
+  },
+  endChatResize() { this.chatResizeStartY = 0; },
   sendChat() { const text = this.data.chatDraft.trim(); if (!text || !this.activeTopic) return; this.send({ type: "chat:send", topicId: this.activeTopic.id, text }); this.setData({ chatDraft: "" }); },
   formatMembers(members) {
     const counts = {};

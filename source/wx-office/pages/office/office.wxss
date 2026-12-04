@@ -68,6 +68,8 @@
 .chat-panel { display: flex; flex: 0 0 340rpx; min-height: 240rpx; flex-direction: column; border-top: 1rpx solid #d5d5d5; background: #f8fbf9; }
 .chat-panel[style] { flex: 0 0 auto; }
 .chat-panel.chat-collapsed { flex-basis: 54rpx; min-height: 54rpx; }
+.chat-resize-handle { height: 18rpx; flex: 0 0 18rpx; background: #e7eeea; border-top: 1rpx solid #d5e4d9; border-bottom: 1rpx solid #d5e4d9; }
+.chat-resize-handle::after { display: block; width: 70rpx; height: 5rpx; margin: 6rpx auto 0; content: ""; background: #91a19c; border-radius: 999rpx; }
 .chat-heading { display: flex; justify-content: space-between; padding: 14rpx 18rpx; color: #35554a; border-bottom: 1rpx solid #e3ebe6; font-size: 22rpx; }
 .chat-messages { flex: 1; min-height: 100rpx; padding: 12rpx 18rpx; box-sizing: border-box; }
 .chat-message { padding: 8rpx 0; font-size: 21rpx; }
