@@ -183,7 +183,7 @@ async function updateCell(req, res) {
   await commitRoom(room, () => { topic.messages.push(chat); });
   broadcast(room, { type: "chat:message", topicId, message: chat });
   wechatOffice.notifyEdit({
-    identityIds: [...new Set([room.ownerId, ...[...room.clients].map((client) => client.officeUserId).filter(Boolean)])].filter((id) => id !== (req.auth.userId ? `user:${req.auth.userId}` : `guest:${req.auth.guestId || ""}`)),
+    identityIds: [...new Set([room.ownerId || "", ...[...room.clients].map((client) => client.officeUserId).filter(Boolean)])].filter((id) => id && id !== (req.auth.userId ? `user:${req.auth.userId}` : `guest:${req.auth.guestId || ""}`)),
     roomName: room.name,
     author: displayName,
     position: `${String.fromCharCode(65 + column)}${row - 1}`,
