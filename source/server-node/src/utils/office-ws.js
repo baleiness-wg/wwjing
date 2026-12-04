@@ -348,6 +348,7 @@ function attachOfficeWebSocket(server) {
              if (!topic) return;
              const chat = { kind: "chat", author: user.name, clientId: client.officeClientId || "", text: String(message.text || "").slice(0, 2000), at: Date.now() };
              if (!chat.text) return;
+             console.info("Office chat received", { roomId: room.id, topicId: topic.id, clientId: client.officeClientId, textLength: chat.text.length });
              const latest = room.attributes?.office?.latestEdit;
              let filledCell = null;
              await commitRoom(room, () => {

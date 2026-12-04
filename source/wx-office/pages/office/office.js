@@ -10,6 +10,9 @@ Page({
   },
   socket: null,
   socketTimer: null,
+  reconnectTimer: null,
+  reconnectDelay: 1000,
+  closingSocket: false,
   pendingSocketMessages: [],
   topics: [],
   activeTopic: null,
@@ -31,7 +34,8 @@ Page({
     this.notificationTarget = options?.topicId ? { topicId: options.topicId, row: Number(options.row), column: Number(options.column) } : null;
     this.start();
   },
-  onUnload() { this.closeSocket(); },
+  onShow() { if (this.data.roomId && !this.data.connected) this.connect(); },
+  onUnload() { this.closingSocket = true; this.closeSocket(); },
   onPullDownRefresh() { this.reloadSnapshot().finally(() => wx.stopPullDownRefresh()); },
   async start() {
     try {
@@ -111,6 +115,9 @@ Page({
     this.socket = connectRoomSocket(this.data.roomId, this.data.password, this.data.displayName, {
       onOpen: () => {
         clearTimeout(this.socketTimer);
+        clearTimeout(this.reconnectTimer);
+        this.reconnectDelay = 1000;
+        this.closingSocket = false;
         const pending = this.pendingSocketMessages.splice(0);
         pending.forEach((message) => this.socket?.send({ data: JSON.stringify(message) }));
         this.setData({ connected: true, connectionText: "已连接" }, () => this.renderSheet());
@@ -122,6 +129,7 @@ Page({
         const reason = event?.reason ? ` ${event.reason}` : "";
         console.error("Office WebSocket 已关闭", event);
         this.setData({ connected: false, connectionText: `连接断开${code}${reason}` }, () => this.renderSheet());
+        if (!this.closingSocket) this.scheduleReconnect();
       },
       onError: (error) => {
         console.error("Office WebSocket 连接失败", error);
@@ -139,8 +147,16 @@ Page({
   closeSocket() {
     clearTimeout(this.socketTimer);
     this.socketTimer = null;
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
     if (this.socket) { this.socket.close(); this.socket = null; }
     if (!this.data.roomId) this.pendingSocketMessages = [];
+  },
+  scheduleReconnect() {
+    if (this.reconnectTimer || this.closingSocket || !this.data.roomId) return;
+    const delay = this.reconnectDelay;
+    this.reconnectDelay = Math.min(this.reconnectDelay * 2, 10000);
+    this.reconnectTimer = setTimeout(() => { this.reconnectTimer = null; this.connect(); }, delay);
   },
   switchSavedRoom(event) {
     const room = this.data.savedRooms[Number(event.currentTarget.dataset.index)];
