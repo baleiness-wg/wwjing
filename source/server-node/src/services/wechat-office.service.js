@@ -52,8 +52,24 @@ async function getAccessToken() {
 
 async function bindIdentity(identityId, identityType, code) {
   const identity = await exchangeCode(code);
-  await pool.query(`INSERT INTO office_wechat_bindings (identity_id, identity_type, openid) VALUES ($1, $2, $3)
-    ON CONFLICT (identity_id) DO UPDATE SET identity_type = EXCLUDED.identity_type, openid = EXCLUDED.openid, updated_at = NOW()`, [String(identityId), identityType, identity.openid]);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    // 一个微信用户只能绑定当前身份；身份变化时迁移旧绑定和订阅记录，避免 openid 唯一键冲突。
+    const old = await client.query("SELECT identity_id FROM office_wechat_bindings WHERE openid = $1 AND identity_id <> $2", [identity.openid, String(identityId)]);
+    for (const row of old.rows) {
+      await client.query("DELETE FROM office_wechat_subscriptions WHERE identity_id = $1", [row.identity_id]);
+      await client.query("DELETE FROM office_wechat_bindings WHERE identity_id = $1", [row.identity_id]);
+    }
+    await client.query(`INSERT INTO office_wechat_bindings (identity_id, identity_type, openid) VALUES ($1, $2, $3)
+      ON CONFLICT (identity_id) DO UPDATE SET identity_type = EXCLUDED.identity_type, openid = EXCLUDED.openid, updated_at = NOW()`, [String(identityId), identityType, identity.openid]);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
   return { openid: identity.openid };
 }
 
