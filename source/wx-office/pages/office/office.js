@@ -10,6 +10,7 @@ Page({
   },
   socket: null,
   socketTimer: null,
+  pendingSocketMessages: [],
   topics: [],
   activeTopic: null,
   rowLimit: 15,
@@ -100,6 +101,8 @@ Page({
     this.socket = connectRoomSocket(this.data.roomId, this.data.password, this.data.displayName, {
       onOpen: () => {
         clearTimeout(this.socketTimer);
+        const pending = this.pendingSocketMessages.splice(0);
+        pending.forEach((message) => this.socket?.send({ data: JSON.stringify(message) }));
         this.setData({ connected: true, connectionText: "已连接" }, () => this.renderSheet());
       },
       onMessage: (message) => this.handleSocketMessage(message),
@@ -127,9 +130,16 @@ Page({
     clearTimeout(this.socketTimer);
     this.socketTimer = null;
     if (this.socket) { this.socket.close(); this.socket = null; }
+    if (!this.data.roomId) this.pendingSocketMessages = [];
   },
   send(message) {
-    if (this.socket && this.data.connected) this.socket.send({ data: JSON.stringify(message) });
+    if (this.socket && this.data.connected) {
+      this.socket.send({ data: JSON.stringify(message) });
+      return true;
+    }
+    // 首条聊天可能早于 WebSocket onOpen，排队到连接成功后发送，避免静默丢失。
+    if (this.pendingSocketMessages.length < 50) this.pendingSocketMessages.push(message);
+    return false;
   },
   handleSocketMessage(message) {
     if (message.type === "snapshot") { this.applySnapshot(message); return; }
