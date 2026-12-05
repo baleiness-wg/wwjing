@@ -8,7 +8,7 @@
     <view class="titlebar-right"><text class="connection {{connected ? 'online' : ''}}">● {{connectionText}}</text><text class="online-count" bindtap="toggleMembers">在线{{onlineCount === null ? '—' : onlineCount}}人</text><text class="office-user" bindtap="openAccount">{{accountName || displayName || '游客'}}⌄</text></view>
   </view>
 
-  <view class="ribbon"><button class="ribbon-button" bindtap="initializeSheet">初始化</button><button class="ribbon-button active" bindtap="locateLatestEdit">定位最新编辑</button><text class="ribbon-menu-spacer"></text><text class="mobile-menu-icon" bindtap="toggleActionMenu">☰</text></view>
+  <view class="ribbon"><button class="ribbon-button" bindtap="initializeSheet">初始化</button><button class="ribbon-button" bindtap="locateLatestEdit">定位最新编辑</button><text class="ribbon-menu-spacer"></text><text class="mobile-menu-icon" bindtap="toggleActionMenu">☰</text></view>
 
   <view wx:if="{{notice}}" class="notice">{{notice}}</view>
   <view wx:if="{{membersVisible}}" class="members-popover"><text class="members-title">当前房间在线人员</text><text wx:if="{{!members.length}}" class="members-empty">暂无在线人员详情</text><block wx:for="{{members}}" wx:key="clientId"><view class="member-row"><text>{{item.label}}</text><text class="member-device">{{item.deviceLabel}}</text></view></block></view>
