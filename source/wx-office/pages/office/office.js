@@ -5,8 +5,8 @@ const DEFAULT_WIDTHS = [180, 240, 240, 240, 180, 180, 180, 180];
 Page({
   data: {
     roomId: "", roomName: "未命名房间", password: "", displayName: "用户", accountName: "", loading: false, emptyState: true,
-    connected: false, connectionText: "连接中", onlineCount: null, notice: "", sheetTitle: "Book1", activeTopicId: "", topics: [], savedRooms: [], members: [], membersVisible: false, actionMenuVisible: false, hideMode: false, messages: [], chatDraft: "", chatCollapsed: false, chatHeight: 280, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
-    headers: [], rows: [], columnWidths: DEFAULT_WIDTHS, sheetWidth: 0, scaledSheetWidth: 0, scaledSheetHeight: 0, statusText: "等待工作表", hasMoreRows: true, roomRailCollapsed: true, zoomScale: 1, zoomPercent: 100
+    connected: false, connectionText: "连接中", onlineCount: null, notice: "", noticeError: false, sheetTitle: "Book1", activeTopicId: "", topics: [], savedRooms: [], members: [], membersVisible: false, actionMenuVisible: false, hideMode: false, messages: [], chatDraft: "", chatCollapsed: false, chatHeight: 280, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
+    headers: [], rows: [], columnWidths: DEFAULT_WIDTHS, titleWidth: 0, sheetWidth: 0, scaledSheetWidth: 0, scaledSheetHeight: 0, statusText: "等待工作表", hasMoreRows: true, roomRailCollapsed: true, zoomScale: 1, zoomPercent: 100
   },
   socket: null,
   socketTimer: null,
@@ -167,7 +167,7 @@ Page({
     }
     const sheetWidth = widths.reduce((total, width) => total + width, 80);
     const sheetHeight = Math.max(160, rows.length * 56 + 150);
-    this.setData({ sheetTitle: cells[0]?.[0] || topic.name || "Book1", headers: Array.from({ length: columnCount }, (_, index) => headers[index] || `列${String.fromCharCode(65 + index)}`), rows, sheetWidth, scaledSheetWidth: Math.ceil(sheetWidth * this.data.zoomScale), scaledSheetHeight: Math.ceil(sheetHeight * this.data.zoomScale), statusText: `${Math.max(0, cells.length - 2)} 行 · ${columnCount} 列 · ${this.data.connected ? "实时协作" : "离线缓存"}` });
+    this.setData({ sheetTitle: cells[0]?.[0] || topic.name || "Book1", headers: Array.from({ length: columnCount }, (_, index) => headers[index] || `列${String.fromCharCode(65 + index)}`), rows, titleWidth: Math.max(0, sheetWidth - 80), sheetWidth, scaledSheetWidth: Math.ceil(sheetWidth * this.data.zoomScale), scaledSheetHeight: Math.ceil(sheetHeight * this.data.zoomScale), statusText: `${Math.max(0, cells.length - 2)} 行 · ${columnCount} 列 · ${this.data.connected ? "实时协作" : "离线缓存"}` });
   },
   connect() {
     this.closeSocket();
@@ -544,7 +544,7 @@ Page({
   columnLabel(index) { return String.fromCharCode(65 + index); },
   showNotice(notice, error = false) {
     clearTimeout(this.noticeTimer);
-    this.setData({ notice: error ? `提示：${notice}` : notice });
+    this.setData({ notice: error ? `提示：${notice}` : notice, noticeError: error });
     this.noticeTimer = setTimeout(() => this.setData({ notice: "" }), 3000);
   },
   toggleActionMenu() { this.setData({ actionMenuVisible: !this.data.actionMenuVisible }); },
