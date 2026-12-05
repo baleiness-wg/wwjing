@@ -299,6 +299,26 @@ Page({
       }
       return;
     }
+    if (message.type === "user:renamed") {
+      const oldClientId = message.clientId;
+      const nextClientId = message.newClientId || oldClientId;
+      this.topics.forEach((topic) => {
+        Object.keys(topic.cellAuthorIds || {}).forEach((key) => {
+          if (topic.cellAuthorIds[key] === oldClientId) {
+            topic.cellAuthorIds[key] = nextClientId;
+            topic.cellAuthors[key] = message.name;
+          }
+        });
+        (topic.messages || []).forEach((item) => {
+          if (item.clientId === oldClientId) { item.clientId = nextClientId; item.author = message.name; }
+        });
+      });
+      this.chatMessages = this.chatMessages || [];
+      this.chatMessages.forEach((item) => { if (item.clientId === oldClientId) { item.clientId = nextClientId; item.author = message.name; } });
+      this.setData({ topics: this.topics, messages: this.chatMessages });
+      this.renderSheet();
+      return;
+    }
   },
   applyLock(key, owner) {
     this.dataLocks = this.dataLocks || {};
@@ -581,9 +601,26 @@ Page({
       const password = await this.promptAccountField("登录 Office", "密码", true);
       if (!password) return;
       try {
+        const previousClientId = this.data.clientId;
         const result = await request("/api/office/login", { method: "POST", data: { username, password } });
         wx.setStorageSync("office_session_v1", { token: result.token });
-        this.setData({ displayName: result.user.username });
+        const clientId = `user:${result.user.id}`;
+        this.setData({ displayName: result.user.username, accountName: result.user.username, clientId });
+        this.topics.forEach((topic) => {
+          Object.keys(topic.cellAuthorIds || {}).forEach((key) => {
+            if (topic.cellAuthorIds[key] === previousClientId || topic.cellAuthorIds[key] === `guest:${previousClientId}`) {
+              topic.cellAuthorIds[key] = clientId;
+              topic.cellAuthors[key] = result.user.username;
+            }
+          });
+          (topic.messages || []).forEach((item) => {
+            if (item.clientId === previousClientId || item.clientId === `guest:${previousClientId}`) { item.clientId = clientId; item.author = result.user.username; }
+          });
+        });
+        this.chatMessages?.forEach((item) => {
+          if (item.clientId === previousClientId || item.clientId === `guest:${previousClientId}`) { item.clientId = clientId; item.author = result.user.username; }
+        });
+        this.renderSheet();
         this.showNotice("登录成功");
       } catch (error) { this.showNotice(error.message || "登录失败", true); }
     } });
