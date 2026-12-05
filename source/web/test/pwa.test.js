@@ -17,7 +17,7 @@ test("PWA 清单和图标可从部署子路径解析", () => {
   assert.equal(officeManifest.icons[0].src, "office-excel.svg");
   assert.equal(officeManifest.icons[0].type, "image/svg+xml");
   assert.equal(manifest.display, "standalone");
-  assert.equal(manifest.icons[0].src, "../whale.svg");
+  assert.equal(manifest.icons[0].src, "whale.svg");
   assert.equal(manifest.icons[0].type, "image/svg+xml");
   const html = readFileSync(new URL("../src/apps/index.html", import.meta.url), "utf8");
   assert.match(html, /whaleland-manifest\.webmanifest/);

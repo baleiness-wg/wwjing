@@ -234,7 +234,7 @@ async function sendChat(req, res) {
         room.attributes ||= {};
         room.attributes.office ||= {};
         room.attributes.office.latestEdit = { topicId, row, column, user: author, clientId: identityId, editedAt: topic.cellEditedAt[key] };
-        filledCell = { topicId, row, column, value: text, user: author, clientId: identityId, editedAt: topic.cellEditedAt[key], latestEdit: room.attributes.office.latestEdit, revision: room.revision };
+        filledCell = { source: "chat", topicId, row, column, value: text, user: author, clientId: identityId, editedAt: topic.cellEditedAt[key], latestEdit: room.attributes.office.latestEdit, revision: room.revision };
       }
     });
     if (filledCell) broadcast(room, { type: "cell:updated", ...filledCell });

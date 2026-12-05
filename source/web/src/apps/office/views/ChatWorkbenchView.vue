@@ -206,6 +206,7 @@ let titleFlashTimer;
 let titleFlashIndex = 0;
 let hasUnreadOfficeNotice = false;
 const selectedCell = ref("A1");
+const locatedLatestCell = ref("");
 const socket = ref(null);
 const columnWidths = ref([58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)]);
 const resizingColumn = ref(null);
@@ -1446,7 +1447,7 @@ function connect() {
       if (message.editedAt) rememberEdit(message.topicId, eventKey, message.editedAt);
       else notifiedEdits.delete(`${message.topicId}:${eventKey}`);
        const isEditing = Boolean(editingCell.value);
-       if (!message.suppressUnread && !staleRealtimeUpdate && !duplicateUpdate && !isEditing && !isOwnEdit(message.clientId, message.user)) {
+       if (!message.suppressUnread && (message.source === "chat" || !staleRealtimeUpdate) && !duplicateUpdate && !isEditing && !isOwnEdit(message.clientId, message.user)) {
         lastOtherEdit.value = { roomId: activeRoomId.value, topicId: message.topicId, row: message.row, column: message.column, editedAt: message.editedAt };
         latestOtherEditByRoom[activeRoomId.value] = lastOtherEdit.value;
         notifyOffice(message, "已完成编辑");
@@ -1457,7 +1458,7 @@ function connect() {
       if (message.clientId === officeClientId && Object.prototype.hasOwnProperty.call(pendingLocalValues, localKey) && (Object.prototype.hasOwnProperty.call(drafts, localKey) || pendingLocalValues[localKey] !== message.value)) return;
       topic.cells[message.row] ||= [];
       topic.cells[message.row][message.column] = message.value;
-       if (!message.suppressUnread && !staleRealtimeUpdate && !duplicateUpdate && !isEditing && !isOwnEdit(message.clientId, message.user)) unreadCells.value[updateKey] = true;
+       if (!message.suppressUnread && (message.source === "chat" || !staleRealtimeUpdate) && !duplicateUpdate && !isEditing && !isOwnEdit(message.clientId, message.user)) unreadCells.value[updateKey] = true;
       fitColumnWidth(message.column, false);
       topic.cellAuthors ||= {};
       topic.cellAuthorIds ||= {};
@@ -1656,10 +1657,12 @@ function locateLatestOtherEdit() {
   const target = latestOtherEditByRoom[activeRoomId.value] || lastOtherEdit.value;
   if (!target || target.topicId !== activeTopicId.value) {
     if (target) selectTopic(topics.value.find((topic) => topic.id === target.topicId));
-    else return ElMessage.info("暂无其他人的最新编辑");
+    else return ElMessage.info("暂无最新编辑");
   }
   nextTick(() => {
     visibleRowCount.value = Math.max(visibleRowCount.value, target.row - 1);
+    locatedLatestCell.value = `${target.topicId}:${target.row}:${target.column}`;
+    fitColumnWidth(target.column, false);
     const cell = document.querySelector(`.workbench-sheet td[data-office-row="${target.row}"][data-office-column="${target.column}"]`);
     cell?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
     if (cell) selectedCell.value = `${String.fromCharCode(65 + target.column)}${target.row + 1}`;
@@ -2692,7 +2695,7 @@ onUnmounted(() => {
             <tbody>
               <tr v-for="(row, rowIndex) in rows" :key="rowIndex" :style="{ height: `${rowHeights[rowIndex + 2] || 28}px` }">
                 <td class="row-number">{{ rowIndex + 3 }}</td>
-                <td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :data-office-row="rowIndex + 2" :data-office-column="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`, 'is-hide-selected': hideMode && hideSelection[`${rowIndex + 2}:${cellIndex}`] }" @click="selectCell(rowIndex + 2, cellIndex); toggleHiddenCell(rowIndex + 2, cellIndex)">
+                 <td v-for="(_, cellIndex) in sheetColumns" :key="cellIndex" :data-office-row="rowIndex + 2" :data-office-column="cellIndex" :class="{ 'is-selected': selectedCell === `${String.fromCharCode(65 + cellIndex)}${rowIndex + 3}`, 'is-latest-located': locatedLatestCell === `${activeTopicId}:${rowIndex + 2}:${cellIndex}`, 'is-hide-selected': hideMode && hideSelection[`${rowIndex + 2}:${cellIndex}`] }" @click="selectCell(rowIndex + 2, cellIndex); toggleHiddenCell(rowIndex + 2, cellIndex)">
                   <template v-if="cellAuthor(rowIndex, cellIndex)">
                     <span class="cell-author">{{ cellAuthor(rowIndex, cellIndex) }}</span>
                     <span class="cell-edited-at">{{ formatEditedAt(cellEditedAt(rowIndex, cellIndex)) }}：</span>
