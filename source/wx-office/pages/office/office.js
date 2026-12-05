@@ -4,7 +4,7 @@ const DEFAULT_WIDTHS = [180, 240, 240, 240, 180, 180, 180, 180];
 
 Page({
   data: {
-    roomId: "", roomName: "未命名房间", password: "", displayName: "用户", loading: false, emptyState: true,
+    roomId: "", roomName: "未命名房间", password: "", displayName: "用户", accountName: "", loading: false, emptyState: true,
     connected: false, connectionText: "连接中", onlineCount: null, notice: "", sheetTitle: "Book1", activeTopicId: "", topics: [], savedRooms: [], members: [], membersVisible: false, actionMenuVisible: false, hideMode: false, messages: [], chatDraft: "", chatCollapsed: false, chatHeight: 280, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
     headers: [], rows: [], columnWidths: DEFAULT_WIDTHS, sheetWidth: 0, scaledSheetWidth: 0, scaledSheetHeight: 0, statusText: "等待工作表", hasMoreRows: true, roomRailCollapsed: true, zoomScale: 1, zoomPercent: 100
   },
@@ -48,7 +48,7 @@ Page({
       const identity = await ensureGuest();
       const displayName = identity.account?.username || wx.getStorageSync("office_display_name") || `游客${String(identity.id).replace(/[^0-9]/g, "").slice(-6).padStart(6, "0")}`;
       wx.setStorageSync("office_display_name", displayName);
-      this.setData({ displayName, clientId: identity.account?.id || identity.id || "" });
+      this.setData({ displayName, accountName: identity.account?.username || "", clientId: identity.account?.id ? `user:${identity.account.id}` : `guest:${identity.id || ""}` });
       await this.reloadSnapshot();
       this.connect();
     } catch (error) {
@@ -557,7 +557,7 @@ Page({
           const guestName = guest?.id ? `游客${String(guest.id).replace(/[^0-9]/g, "").slice(-6).padStart(6, "0")}` : `游客${Math.floor(Math.random() * 900000 + 100000)}`;
           wx.setStorageSync("office_display_name", guestName);
           this.closeSocket();
-          this.setData({ displayName: guestName, clientId: guest?.id || "", connected: false, connectionText: "重新连接中" });
+          this.setData({ displayName: guestName, accountName: "", clientId: guest?.id ? `guest:${guest.id}` : "", connected: false, connectionText: "重新连接中" });
           await ensureGuest();
           this.connect();
           this.showNotice("已退出登录，当前使用游客身份");

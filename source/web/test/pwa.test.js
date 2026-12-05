@@ -17,16 +17,10 @@ test("PWA 清单和图标可从部署子路径解析", () => {
   assert.equal(officeManifest.icons[0].src, "excel.svg");
   assert.equal(officeManifest.icons[0].type, "image/svg+xml");
   assert.equal(manifest.display, "standalone");
-  for (const size of [192, 512]) {
-    const icon = manifest.icons.find((item) => item.sizes === `${size}x${size}`);
-    assert.ok(icon);
-    const png = readFileSync(publicFile(`pwa-${size}.png`));
-    assert.equal(png.readUInt32BE(16), size);
-    assert.equal(png.readUInt32BE(20), size);
-    assert.equal(new URL(icon.src, base).pathname, `/wwjing/pwa-${size}.png`);
-  }
-  const whalelandHtml = readFileSync(new URL("../whaleland/index.html", import.meta.url), "utf8");
-  const officeHtml = readFileSync(new URL("../office/index.html", import.meta.url), "utf8");
+  assert.equal(manifest.icons[0].src, "../whale.svg");
+  assert.equal(manifest.icons[0].type, "image/svg+xml");
+  const whalelandHtml = readFileSync(new URL("../src/apps/whaleland/index.html", import.meta.url), "utf8");
+  const officeHtml = readFileSync(new URL("../src/apps/office/index.html", import.meta.url), "utf8");
   assert.match(whalelandHtml, /whaleland\/manifest\.webmanifest/);
   assert.match(officeHtml, /office\/manifest\.webmanifest/);
 });

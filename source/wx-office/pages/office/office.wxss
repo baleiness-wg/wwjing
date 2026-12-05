@@ -9,6 +9,7 @@
 .online-count { margin-left: 18rpx; color: #7b8490; font-size: 21rpx; }
 .office-user { margin-left: 18rpx; color: #444; font-size: 22rpx; }
 .mobile-menu-icon { display: inline-flex; align-items: center; justify-content: center; width: 44rpx; height: 44rpx; margin-left: 14rpx; color: #526b60; font-size: 30rpx; }
+.ribbon-menu-spacer { flex: 1; }
 .members-popover { position: absolute; z-index: 10; top: 76rpx; right: 100rpx; width: 430rpx; padding: 18rpx; box-sizing: border-box; background: #fff; border: 1rpx solid #d5d5d5; box-shadow: 0 4rpx 14rpx rgba(0, 0, 0, .12); }
 .members-title { display: block; margin-bottom: 8rpx; color: #304c3e; font-weight: 600; }
 .members-empty { display: block; color: #788780; font-size: 21rpx; }
@@ -40,7 +41,7 @@
 .sheet-toolbar { display: flex; align-items: center; gap: 24rpx; min-height: 76rpx; padding: 0 16rpx; border-bottom: 1rpx solid #d4d4d4; }
 .sheet-tab { color: #4f5965; font-size: 23rpx; }
 .sheet-toolbar button { margin: 0 4rpx; color: #444; background: #fff; border: 1rpx solid #cfcfcf; border-radius: 0; font-size: 22rpx; }
-.sheet-tools-desktop { display: flex; }
+.sheet-tools-desktop { display: none; }
 .save-state { margin-left: auto; color: #7b8490; font-size: 19rpx; }
 .zoom-tools { display: flex; align-items: center; gap: 6rpx; color: #666; white-space: nowrap; }
 .zoom-tools button { min-width: 42rpx; padding: 0; }
