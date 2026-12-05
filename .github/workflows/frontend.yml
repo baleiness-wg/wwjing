@@ -87,12 +87,20 @@ jobs:
             target=/home/baleine/development/nginx/html/wwjing
             staging=/home/baleine/development/nginx/html/wwjing.next
 
+            echo "Checking uploaded artifact"
             test -f /tmp/web-dist.tar.gz
             rm -rf "$staging"
             mkdir -p "$staging" "$target"
             tar -xzf /tmp/web-dist.tar.gz -C "$staging"
+            echo "Staged files:"
+            find "$staging" -maxdepth 2 -type f | sort
+
+            test -f "$staging/index.html"
+            test -d "$staging/assets"
             find "$target" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
             cp -a "$staging"/. "$target"/
             rm -rf "$staging" /tmp/web-dist.tar.gz
-            test -f "$target/office/index.html"
-            test -f "$target/whaleland/index.html"
+            test -f "$target/index.html"
+            test -d "$target/assets"
+            echo "Published frontend files:"
+            find "$target" -maxdepth 2 -type f | sort
