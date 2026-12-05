@@ -12,6 +12,8 @@ export default defineConfig({
   publicDir: resolve(rootDir, "public"),
   plugins: [vue()],
   build: {
+    outDir: resolve(rootDir, "dist"),
+    emptyOutDir: true,
     rollupOptions: {
       input: {
         whaleland: resolve(appsDir, "whaleland/index.html"),

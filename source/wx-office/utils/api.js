@@ -13,7 +13,7 @@ function getIdentity() {
 
 function createGuestName(identity) {
   const source = String(identity?.id || Math.floor(Math.random() * 900000 + 100000));
-  return `游客${source.replace(/[^0-9]/g, "").slice(-6).padStart(6, "0")}`;
+  return `游客${source.replace(/[^0-9]/g, "").slice(-4).padStart(4, "0")}`;
 }
 
 function identityHeaders() {
