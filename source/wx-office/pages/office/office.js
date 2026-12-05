@@ -72,8 +72,10 @@ Page({
     const widths = Array.isArray(snapshot.columnWidths) && snapshot.columnWidths.length ? snapshot.columnWidths : DEFAULT_WIDTHS;
     this.setData({ topics: this.topics, activeTopicId: this.activeTopic?.id || "", onlineCount: Number.isFinite(snapshot.online) ? snapshot.online : null, members: this.formatMembers(snapshot.members || []), columnWidths: widths.map((item) => Math.max(120, Number(item) || 180)) });
     this.renderSheet();
-    this.chatMessages = this.activeTopic?.messages || [];
-    this.setData({ messages: this.chatMessages });
+    this.chatMessages = this.topics.flatMap((topic) => (topic.messages || []).map((message) => ({ ...message, topicId: message.topicId || topic.id })))
+      .sort((left, right) => Number(left.at || 0) - Number(right.at || 0));
+    const lastMessageId = this.chatMessages.length ? `message-${this.chatMessages.length - 1}` : "";
+    this.setData({ messages: this.chatMessages, chatHeight: Math.min(520, Math.max(180, 150 + this.chatMessages.length * 52)), lastMessageId });
     if (this.notificationTarget?.topicId) {
       const target = this.notificationTarget;
       this.lastOtherEdit = target;
@@ -166,7 +168,7 @@ Page({
       this.topics = [];
       this.activeTopic = null;
       wx.setStorageSync("office_active_room", room.id);
-      this.setData({ roomId: room.id, roomName: room.name, password: room.password || wx.getStorageSync(`office_room_password:${room.id}`) || "", loading: true, connected: false, connectionText: "进入中", topics: [], rows: [], messages: [] });
+      this.setData({ roomId: room.id, roomName: room.name, password: room.password || wx.getStorageSync(`office_room_password:${room.id}`) || "", loading: true, connected: false, connectionText: "进入中", topics: [], rows: [], messages: [], lastMessageId: "" });
       this.start();
     });
   },
@@ -377,8 +379,9 @@ Page({
     this.rowLimit = 15;
     this.setData({ activeTopicId: topic.id, scrollIntoView: "" });
     this.renderSheet();
-    this.chatMessages = topic.messages || [];
-    this.setData({ messages: this.chatMessages });
+    this.activeTopic = topic;
+    // 聊天记录属于房间，不随工作表 Tab 切换。
+    this.setData({ activeTopicId: topic.id });
   },
   zoomOut() { this.setZoom(this.data.zoomScale - 0.1); },
   zoomIn() { this.setZoom(this.data.zoomScale + 0.1); },
@@ -478,18 +481,15 @@ Page({
   },
   promptRoomNotificationsOnce() {
     const templateId = getApp().globalData.wechatTemplateId;
-    // 使用版本化 key，修复旧版本曾错误记录“已提示”导致默认房间不再弹窗。
-    const promptKey = `office_wechat_prompted_v2:${this.data.roomId}`;
-    if (!templateId || wx.getStorageSync(promptKey)) return;
+    // 一次性订阅额度会被消耗，不能用本地“已提示”标记永久跳过授权入口。
+    if (!templateId) return;
     wx.showModal({
       title: "开启消息提醒",
       content: "消息提醒为一次性，开启后退出小程序也可以接收本房间下一次编辑提醒。",
       confirmText: "开启提醒",
       cancelText: "暂不开启",
       success: (result) => {
-        if (result.confirm) {
-          this.enableNotifications(() => wx.setStorageSync(promptKey, "1"));
-        }
+        if (result.confirm) this.enableNotifications();
       }
     });
   },
