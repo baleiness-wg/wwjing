@@ -19,10 +19,9 @@ test("PWA 清单和图标可从部署子路径解析", () => {
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.icons[0].src, "../whale.svg");
   assert.equal(manifest.icons[0].type, "image/svg+xml");
-  const whalelandHtml = readFileSync(new URL("../src/apps/whaleland/index.html", import.meta.url), "utf8");
-  const officeHtml = readFileSync(new URL("../src/apps/office/index.html", import.meta.url), "utf8");
-  assert.match(whalelandHtml, /whaleland\/manifest\.webmanifest/);
-  assert.match(officeHtml, /office\/manifest\.webmanifest/);
+  const html = readFileSync(new URL("../src/apps/index.html", import.meta.url), "utf8");
+  assert.match(html, /whaleland\/manifest\.webmanifest/);
+  assert.match(html, /src="\/main\.js"/);
 });
 
 test("Service Worker 只处理应用导航，断网返回提示", async () => {
