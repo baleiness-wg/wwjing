@@ -6,7 +6,7 @@ Page({
   data: {
     roomId: "", roomName: "未命名房间", password: "", displayName: "用户", accountName: "", loading: false, emptyState: true,
     connected: false, connectionText: "连接中", onlineCount: null, notice: "", noticeError: false, sheetTitle: "Book1", activeTopicId: "", topics: [], savedRooms: [], members: [], membersVisible: false, actionMenuVisible: false, hideMode: false, messages: [], chatDraft: "", chatCollapsed: false, chatHeight: 920, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
-    headers: [], rows: [], columnWidths: DEFAULT_WIDTHS, titleWidth: 0, sheetWidth: 0, scaledSheetWidth: 0, scaledSheetHeight: 0, statusText: "等待工作表", hasMoreRows: true, roomRailCollapsed: true, zoomScale: 0.8, zoomPercent: 80
+    headers: [], rows: [], columnWidths: DEFAULT_WIDTHS, titleWidth: 0, sheetWidth: 0, scaledSheetWidth: 0, scaledSheetHeight: 0, statusText: "等待工作表", hasMoreRows: true, roomRailCollapsed: true, zoomScale: 1, zoomPercent: 100
   },
   socket: null,
   socketTimer: null,
@@ -156,13 +156,14 @@ Page({
       for (let column = 0; column < columnCount; column += 1) {
         const key = `${topic.id}:${row}:${column}`;
         const author = topic.cellAuthors?.[`${row}:${column}`] || "";
+        const editedAt = topic.cellEditedAt?.[`${row}:${column}`] || null;
         const unread = Boolean(this.unreadCells[`${topic.id}:${row}:${column}`]);
         const cellKey = `${row}:${column}`;
         const hidden = Boolean(topic.hiddenCells?.[cellKey]);
         const selected = Boolean(this.data.hideMode && this.hideSelections?.[cellKey]);
         const located = Boolean(this.locatedLatestCell === `${topic.id}:${row}:${column}`);
         const lockOwner = this.dataLocks?.[key] || "";
-        cellItems.push({ row, column, value: source[column] || "", author, ownAuthor: author === this.data.displayName, unread, hidden, selected, located, locked: Boolean(lockOwner), lockedByOther: Boolean(lockOwner && lockOwner !== this.data.displayName), width: widths[column] });
+        cellItems.push({ row, column, value: source[column] || "", author, editedAt: this.formatCellTime(editedAt), ownAuthor: author === this.data.displayName, unread, hidden, selected, located, locked: Boolean(lockOwner), lockedByOther: Boolean(lockOwner && lockOwner !== this.data.displayName), width: widths[column] });
       }
       rows.push({ rowIndex: row, displayRow: row - 1, cells: cellItems });
     }
@@ -421,6 +422,13 @@ Page({
     const time = Number(value);
     if (!Number.isFinite(time)) return "";
     const date = new Date(time);
+    const pad = (number) => String(number).padStart(2, "0");
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  },
+  formatCellTime(value) {
+    if (!value) return "";
+    const date = new Date(Number(value));
+    if (Number.isNaN(date.getTime())) return "";
     const pad = (number) => String(number).padStart(2, "0");
     return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
   },

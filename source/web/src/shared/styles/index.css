@@ -543,7 +543,7 @@ h3 { margin-bottom: 10px; color: #263d40; font-size: 17px; }
 .workbench-sheet td.is-locked { background: #f7f7f7; }
 .workbench-sheet td.is-locked input { cursor: not-allowed; }
 .workbench-sheet td.is-selected { outline: 1px solid #b7cfc3; outline-offset: -1px; }
-.workbench-sheet td.is-latest-located { outline: 2px solid #4f9d7c; outline-offset: -2px; box-shadow: inset 0 0 0 1px #d7eee3; }
+.workbench-sheet td.is-latest-located { outline: 1px solid #555; outline-offset: -1px; box-shadow: none; }
 .is-imported-sheet .sheet-title-cell,
 .is-imported-sheet .sheet-header th { background: transparent; color: inherit; }
 .is-imported-sheet .workbench-sheet td,
