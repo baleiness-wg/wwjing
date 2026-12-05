@@ -38,9 +38,9 @@ function contextKey(context) {
 
 function messageParts(content) {
   const items = props.context.items || [];
-  const normalized = content.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)\s*\[\[bookmark:([^\]]+)\]\]/gi, "[[$3]]");
+  const normalized = content.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)\s*\[\[(?:bookmark:)?([^\]]+)\]\]/gi, "[[$2]]");
   const parts = [];
-  const pattern = /\[\[bookmark:([^\]]+)\]\]|\[([^\]]+)\]\((https?:\/\/[^\s]+)\)|(https?:\/\/[^\s]+)/gi;
+  const pattern = /\[\[(?:bookmark:)?([^\]]+)\]\]|\[([^\]]+)\]\((https?:\/\/[^\s]+)\)|(https?:\/\/[^\s]+)/gi;
   let cursor = 0;
   let match;
   while ((match = pattern.exec(normalized))) {

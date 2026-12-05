@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../utils/cover_url_cleaner.dart';
 
-class BookmarkCover extends StatelessWidget {
+class BookmarkCover extends StatefulWidget {
   const BookmarkCover({
     super.key,
     required this.sourceUrl,
@@ -21,17 +21,32 @@ class BookmarkCover extends StatelessWidget {
   final VoidCallback? onImageError;
 
   @override
+  State<BookmarkCover> createState() => _BookmarkCoverState();
+}
+
+class _BookmarkCoverState extends State<BookmarkCover> {
+  String? _reportedUrl;
+
+  @override
+  void didUpdateWidget(covariant BookmarkCover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (cleanCoverUrl(oldWidget.coverUrl) != cleanCoverUrl(widget.coverUrl)) {
+      _reportedUrl = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final uri = Uri.tryParse(sourceUrl.trim());
-    final host = sourceHost?.trim().isNotEmpty == true
-        ? sourceHost!.trim()
+    final uri = Uri.tryParse(widget.sourceUrl.trim());
+    final host = widget.sourceHost?.trim().isNotEmpty == true
+        ? widget.sourceHost!.trim()
         : uri?.host.isNotEmpty == true
         ? uri!.host
         : '未知来源';
     final placeholder = Container(
       key: const Key('bookmark-cover-placeholder'),
-      width: width,
-      height: height,
+      width: widget.width,
+      height: widget.height,
       alignment: Alignment.center,
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
@@ -46,7 +61,7 @@ class BookmarkCover extends StatelessWidget {
         style: Theme.of(context).textTheme.labelSmall,
       ),
     );
-    final cleaned = cleanCoverUrl(coverUrl);
+    final cleaned = cleanCoverUrl(widget.coverUrl);
     final imageUri = Uri.tryParse(cleaned ?? '');
     if (imageUri == null ||
         !imageUri.hasAuthority ||
@@ -65,12 +80,16 @@ class BookmarkCover extends StatelessWidget {
           if (isBili) 'Referer': 'https://www.bilibili.com/',
         },
         key: const Key('bookmark-cover-image'),
-        width: width,
-        height: height,
+        width: widget.width,
+        height: widget.height,
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) {
           WidgetsBinding.instance.addPostFrameCallback(
-            (_) => onImageError?.call(),
+            (_) {
+              if (_reportedUrl == imageUri.toString()) return;
+              _reportedUrl = imageUri.toString();
+              widget.onImageError?.call();
+            },
           );
           return placeholder;
         },
