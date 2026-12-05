@@ -18,6 +18,8 @@
 .back-button { margin: 0; color: #4f5965; background: #f0f2f5; }
 .ribbon { display: flex; align-items: center; gap: 2rpx; height: 72rpx; padding: 0 16rpx; overflow: hidden; color: #444; background: #fff; border-bottom: 1rpx solid #cfcfcf; white-space: nowrap; font-size: 24rpx; }
 .ribbon .active { padding: 12rpx 20rpx; color: #222; background: #e7e7e7; font-weight: 600; }
+.ribbon-button { height: 52rpx; margin: 0 4rpx; padding: 0 18rpx; color: #444; background: #fff; border: 1rpx solid #bbb; border-radius: 2rpx; font-size: 22rpx; line-height: 52rpx; }
+.ribbon-button.active { color: #222; background: #e7e7e7; border-color: #999; font-weight: 600; }
 .ribbon .separator { width: 1rpx; height: 40rpx; margin: 0 12rpx; background: #d0d0d0; }
 .notice { padding: 16rpx 24rpx; color: #2b5f9e; background: #edf5ff; font-size: 24rpx; }
 .loading { padding: 80rpx 24rpx; color: #7b8490; text-align: center; }
@@ -83,7 +85,9 @@
 .chat-heading { display: flex; justify-content: space-between; padding: 14rpx 18rpx; color: #35554a; border-bottom: 1rpx solid #e3ebe6; font-size: 22rpx; }
 .chat-messages { flex: 1; min-height: 100rpx; padding: 12rpx 18rpx; box-sizing: border-box; }
 .chat-message { padding: 8rpx 0; font-size: 21rpx; }
+.chat-meta { display: flex; align-items: baseline; gap: 10rpx; }
 .chat-author { margin-right: 10rpx; color: #769287; font-weight: 600; }
+.chat-time { color: #9aa5a1; font-size: 18rpx; }
 .chat-text { color: #4a6159; }
 .message-own .chat-author, .message-own .chat-text { color: #217346; }
 .message-other .chat-author, .message-other .chat-text { color: #54728a; }

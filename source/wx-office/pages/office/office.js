@@ -24,16 +24,19 @@ Page({
   onLoad(options) {
     const app = getApp();
     const displayName = wx.getStorageSync("office_display_name") || app.globalData.displayName || `游客${getIdentity()?.id?.slice(0, 8) || ""}`;
+    const savedRooms = wx.getStorageSync("office_joined_rooms") || [];
+    const savedRoom = savedRooms.find((room) => room.id === wx.getStorageSync("office_active_room")) || savedRooms[0] || null;
+    const roomId = options.roomId || savedRoom?.id || "";
     this.setData({
-      roomId: options.roomId || wx.getStorageSync("office_active_room") || "",
+      roomId,
       clientId: getIdentity()?.id || "",
-      savedRooms: wx.getStorageSync("office_joined_rooms") || [],
-      roomName: decodeURIComponent(options.roomName || "未命名房间"),
-      password: decodeURIComponent(options.password || wx.getStorageSync(`office_room_password:${options.roomId}`) || ""),
+      savedRooms,
+      roomName: decodeURIComponent(options.roomName || savedRoom?.name || "未命名房间"),
+      password: decodeURIComponent(options.password || savedRoom?.password || wx.getStorageSync(`office_room_password:${roomId}`) || ""),
       displayName
     });
     this.notificationTarget = options?.topicId ? { topicId: options.topicId, row: Number(options.row), column: Number(options.column) } : null;
-    if (options.roomId || wx.getStorageSync("office_active_room")) this.start();
+    if (roomId) this.start();
     else this.prepareEmptyState();
   },
   onShow() {
@@ -48,12 +51,13 @@ Page({
       const identity = await ensureGuest();
       const displayName = identity.account?.username || wx.getStorageSync("office_display_name") || `游客${String(identity.id).replace(/[^0-9]/g, "").slice(-4).padStart(4, "0")}`;
       wx.setStorageSync("office_display_name", displayName);
-      this.setData({ emptyState: false, displayName, accountName: identity.account?.username || "", clientId: identity.account?.id ? `user:${identity.account.id}` : `guest:${identity.id || ""}` });
+      this.setData({ displayName, accountName: identity.account?.username || "", clientId: identity.account?.id ? `user:${identity.account.id}` : `guest:${identity.id || ""}` });
       await this.reloadSnapshot();
+      this.setData({ emptyState: false });
       this.connect();
     } catch (error) {
       this.showNotice(error.message, true);
-      this.setData({ loading: false, connectionText: "连接失败" });
+      this.setData({ loading: false, emptyState: true, connectionText: "连接失败" });
     }
   },
   async prepareEmptyState() {
@@ -120,7 +124,7 @@ Page({
     const widths = Array.isArray(snapshot.columnWidths) && snapshot.columnWidths.length ? snapshot.columnWidths : DEFAULT_WIDTHS;
     this.setData({ topics: this.topics, activeTopicId: this.activeTopic?.id || "", onlineCount: Number.isFinite(snapshot.online) ? snapshot.online : null, members: this.formatMembers(snapshot.members || []), columnWidths: widths.map((item) => Math.max(120, Number(item) || 180)) });
     this.renderSheet();
-    this.chatMessages = this.topics.flatMap((topic) => (topic.messages || []).map((message) => ({ ...message, topicId: message.topicId || topic.id })))
+    this.chatMessages = this.topics.flatMap((topic) => (topic.messages || []).map((message) => ({ ...message, topicId: message.topicId || topic.id, timeLabel: this.formatChatTime(message.at) })))
       .sort((left, right) => Number(left.at || 0) - Number(right.at || 0));
     const lastMessageId = this.chatMessages.length ? `message-${this.chatMessages.length - 1}` : "";
     this.setData({ messages: this.chatMessages, chatHeight: Math.min(520, Math.max(180, 150 + this.chatMessages.length * 52)), lastMessageId });
@@ -286,7 +290,7 @@ Page({
     if (message.type === "cells:selection") { this.applySelectionMessage(message); return; }
     if (message.type === "chat:message") {
       this.chatMessages ||= [];
-      if (!this.chatMessages.some((item) => item.at === message.message.at && item.clientId === message.message.clientId && item.text === message.message.text)) this.chatMessages.push(message.message);
+      if (!this.chatMessages.some((item) => item.at === message.message.at && item.clientId === message.message.clientId && item.text === message.message.text)) this.chatMessages.push({ ...message.message, timeLabel: this.formatChatTime(message.message.at) });
       const nextHeight = Math.min(520, Math.max(180, 150 + this.chatMessages.length * 52));
       this.setData({ messages: this.chatMessages, chatHeight: nextHeight, lastMessageId: `message-${this.chatMessages.length - 1}` });
       if (message.message.kind === "edit" && message.message.clientId !== this.data.clientId) {
@@ -373,6 +377,13 @@ Page({
   applyHiddenMessage(message) { const topic = this.topics.find((item) => item.id === message.topicId); if (!topic) return; topic.hiddenCells ||= {}; (message.cells || []).forEach((cell) => { const key = `${cell.row}:${cell.column}`; if (message.hidden === false) delete topic.hiddenCells[key]; else topic.hiddenCells[key] = true; }); this.renderSheet(); },
   applySelectionMessage(message) { if (message.topicId !== this.activeTopic?.id) return; this.hideSelections = {}; (message.cells || []).forEach((cell) => { this.hideSelections[`${cell.row}:${cell.column}`] = true; }); this.renderSheet(); },
   onChatInput(event) { this.setData({ chatDraft: event.detail.value }); },
+  formatChatTime(value) {
+    const time = Number(value);
+    if (!Number.isFinite(time)) return "";
+    const date = new Date(time);
+    const pad = (number) => String(number).padStart(2, "0");
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  },
   toggleChat() { this.setData({ chatCollapsed: !this.data.chatCollapsed }); },
   startChatResize(event) {
     if (this.data.chatCollapsed) return;
@@ -480,7 +491,7 @@ Page({
     wx.showModal({ title: "初始化当前页面", content: "将清除当前页面内容并恢复标准表格，是否继续？", success: (result) => { if (!result.confirm) return; this.send({ type: "sheet:initialize", topicId: this.activeTopic.id, requestId: `wx-init-${Date.now()}` }); this.showNotice("已发送初始化请求"); } });
   },
   locateLatestEdit() {
-    if (!this.lastOtherEdit) return this.showNotice("暂无其他人的最新编辑");
+    if (!this.lastOtherEdit) return this.showNotice("暂无最新编辑");
     const target = this.lastOtherEdit;
     const topic = this.topics.find((item) => item.id === target.topicId);
     if (!topic) return this.showNotice("最新编辑所在工作表已不存在", true);
