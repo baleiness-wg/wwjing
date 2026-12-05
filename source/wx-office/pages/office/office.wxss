@@ -55,22 +55,22 @@
 .sheet-scroll { display: block; flex: 1; width: 100%; height: 0; min-height: 0; }
 .sheet-zoom { position: relative; min-width: 100%; min-height: 100%; }
 .sheet { padding-bottom: 120rpx; }
-.sheet-row { display: flex; min-height: 56rpx; border-bottom: 1rpx solid #111; }
+.sheet-row { display: flex; min-height: 45rpx; border-bottom: 1rpx solid #111; }
 .title-row { min-height: 56rpx; height: 56rpx; background: #e7f2eb; }
 .header-row { background: #e7f2eb; }
 .row-number { display: flex; flex: 0 0 68rpx; align-items: center; justify-content: center; color: #777; background: #f2f2f2; border-right: 1rpx solid #111; font-size: 20rpx; }
 .sheet-cell { position: relative; flex: 0 0 auto; box-sizing: border-box; padding: 6rpx 14rpx; border-right: 1rpx solid #e1e5e9; }
 .title-cell { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; overflow: hidden; font-size: 28rpx; font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .header-cell { color: #4f5965; font-weight: 600; }
-.data-cell { min-height: 56rpx; padding: 4rpx 10rpx 24rpx; }
+.data-cell { display: flex; align-items: center; min-height: 45rpx; padding: 2rpx 8rpx; }
 .data-cell.locked { background: #f2f4f6; }
 .data-cell.unread { box-shadow: inset 0 0 0 2rpx #777; background: #fff; }
 .data-cell.hide-selected { outline: 2rpx solid #888; outline-offset: -2rpx; }
 .data-cell.latest-located { outline: 3rpx solid #217346; outline-offset: -3rpx; }
 .data-cell.hidden-cell .cell-input { color: #888; font-style: italic; }
-.cell-input { width: 100%; min-height: 48rpx; color: #20242b; font-size: 26rpx; }
+.cell-input { min-width: 0; min-height: 38rpx; flex: 1; color: #20242b; font-size: 22rpx; }
 .cell-input[disabled] { color: #7b8490; }
-.author { position: absolute; right: 12rpx; bottom: 5rpx; color: #5b86a8; font-size: 18rpx; }
+.author { position: static; max-width: 42%; margin-right: 6rpx; order: -1; overflow: hidden; color: #5b86a8; font-size: 16rpx; text-overflow: ellipsis; white-space: nowrap; }
 .author.own { color: #25834a; }
 .bottom-bar { display: flex; align-items: center; min-height: 34rpx; padding: 2rpx 12rpx calc(2rpx + env(safe-area-inset-bottom)); background: #fff; border-top: 1rpx solid #d4d4d4; }
 .status { min-width: 0; flex: 1; overflow: hidden; color: #7b8490; font-size: 20rpx; text-overflow: ellipsis; white-space: nowrap; }
@@ -83,13 +83,13 @@
 .sheet-tab-item { display: block; max-width: 280rpx; height: 52rpx; overflow: hidden; padding: 0 22rpx; text-overflow: ellipsis; white-space: nowrap; line-height: 52rpx; }
 .sheet-tab-item.active-tab { color: #333; background: #fff; border: 1rpx solid #cfcfcf; border-bottom: 0; font-weight: 600; }
 .tool-active { color: #217346 !important; background: #e7f2eb !important; }
-.chat-panel { display: flex; flex: 0 0 340rpx; min-height: 240rpx; flex-direction: column; border-top: 1rpx solid #d5d5d5; background: #f8fbf9; }
+.chat-panel { display: flex; flex: 0 0 75vh; height: 75vh; min-height: 0; flex-direction: column; border-top: 1rpx solid #d5d5d5; background: #f8fbf9; }
 .chat-panel[style] { flex: 0 0 auto; }
-.chat-panel.chat-collapsed { flex-basis: 54rpx; min-height: 54rpx; }
+.chat-panel.chat-collapsed { flex-basis: 54rpx; height: 54rpx; min-height: 54rpx; }
 .chat-resize-handle { height: 18rpx; flex: 0 0 18rpx; background: #e7eeea; border-top: 1rpx solid #d5e4d9; border-bottom: 1rpx solid #d5e4d9; }
 .chat-resize-handle::after { display: block; width: 70rpx; height: 5rpx; margin: 6rpx auto 0; content: ""; background: #91a19c; border-radius: 999rpx; }
 .chat-heading { display: flex; justify-content: space-between; padding: 14rpx 18rpx; color: #35554a; border-bottom: 1rpx solid #e3ebe6; font-size: 22rpx; }
-.chat-messages { flex: 1; min-height: 100rpx; padding: 12rpx 18rpx; box-sizing: border-box; }
+.chat-messages { flex: 1; min-height: 240rpx; padding: 12rpx 18rpx; box-sizing: border-box; }
 .chat-message { padding: 8rpx 0; font-size: 21rpx; }
 .chat-meta { display: flex; align-items: baseline; gap: 10rpx; }
 .chat-author { margin-right: 10rpx; color: #769287; font-weight: 600; }

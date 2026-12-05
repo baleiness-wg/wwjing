@@ -618,7 +618,8 @@ function fitColumnWidth(index, broadcast = true) {
   let longest = 0;
   const measured = new Set(values);
   measured.forEach((value) => { longest = Math.max(longest, context.measureText(value).width); });
-  const textWidth = Math.min(360, Math.max(42, Math.ceil(longest + 16)));
+  // 长消息优先在单元格内换行，避免一次输入把整列撑得过宽。
+  const textWidth = Math.min(260, Math.max(42, Math.ceil(longest + 16)));
   const width = Math.max(textWidth, imageWidthForColumn(index));
   columnWidths.value[index] = Math.max(Number(columnWidths.value[index]) || 58, width);
   // 图片只存在于本机，列宽同步时只广播文字所需宽度，避免影响其他用户。

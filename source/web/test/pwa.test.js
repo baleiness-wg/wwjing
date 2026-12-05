@@ -8,9 +8,9 @@ const manifest = JSON.parse(readFileSync(publicFile("whaleland-manifest.webmanif
 const officeManifest = JSON.parse(readFileSync(publicFile("office-manifest.webmanifest"), "utf8"));
 
 test("PWA 清单和图标可从部署子路径解析", () => {
-  const base = new URL("https://example.com/wwjing/whaleland/manifest.webmanifest");
-  assert.equal(new URL(manifest.start_url, base).pathname, "/wwjing/whaleland/");
-  assert.equal(new URL(manifest.scope, base).pathname, "/wwjing/whaleland/");
+  const base = new URL("https://example.com/wwjing/whaleland-manifest.webmanifest");
+  assert.equal(new URL(manifest.start_url, base).pathname, "/wwjing/tools/transfer");
+  assert.equal(new URL(manifest.scope, base).pathname, "/wwjing/");
   assert.equal(new URL(officeManifest.start_url, base).pathname, "/wwjing/office/");
   assert.equal(new URL(officeManifest.scope, base).pathname, "/wwjing/office/");
   assert.equal(officeManifest.name, "Wwjing Office");
