@@ -24,6 +24,7 @@ import AiChatPanel from "../../../shared/components/AiChatPanel.vue";
 const router = useRouter();
 const route = useRoute();
 const assetBase = import.meta.env.BASE_URL;
+const whaleAsset = `${assetBase}whale.svg?v=202612030520`;
 const isMobile = () => window.matchMedia("(max-width: 640px)").matches;
 const menuVisible = ref(!isMobile());
 const toolsExpanded = ref(route.path.startsWith("/tools"));
@@ -242,7 +243,7 @@ async function submitPassword() {
 
     <el-aside :width="menuVisible ? '220px' : '64px'" class="app-aside">
       <div class="aside-brand" :class="{ 'is-collapsed': !menuVisible }" role="link" tabindex="0" title="Whaleland" @click="go('/tools/transfer')" @keydown.enter="go('/tools/transfer')">
-        <img class="brand-mark-image" :src="`${assetBase}whale.svg`" alt="Whaleland" />
+        <img class="brand-mark-image" :src="whaleAsset" alt="Whaleland" />
         <div v-if="menuVisible" class="aside-brand-copy">
           <strong>Whaleland</strong>
         </div>
@@ -332,7 +333,7 @@ async function submitPassword() {
       </el-main>
     </el-container>
     <button class="global-whale-button" :class="{ 'is-dragging': draggingWhale }" :style="{ right: `${whalePosition.right}px`, top: `${whalePosition.top}px` }" title="和 AI 讨论收藏" @pointerdown="beginWhaleDrag" @click="openWhale">
-      <img :src="`${assetBase}whale.svg`" alt="" />
+      <img :src="whaleAsset" alt="" />
     </button>
     <el-dialog v-model="passwordDialogVisible" title="修改密码" width="min(92vw, 420px)">
       <el-form label-position="top" @submit.prevent="submitPassword">
