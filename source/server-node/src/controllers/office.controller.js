@@ -216,6 +216,17 @@ async function sendChat(req, res) {
     const chat = { kind: "chat", author, clientId: identityId, text, at: Date.now() };
     await commitRoom(room, () => { topic.messages.push(chat); });
     broadcast(room, { type: "chat:message", topicId, message: chat });
+    const onlineIdentities = new Set([...room.clients].map((client) => client.officeUserId).filter(Boolean));
+    const latest = room.attributes?.office?.latestEdit;
+    wechatOffice.notifyEdit({
+      roomId: room.id,
+      excludeIdentityIds: [...onlineIdentities],
+      roomName: room.name,
+      author,
+      position: latest?.topicId === topicId ? `${String.fromCharCode(65 + Number(latest.column))}${Number(latest.row) - 1}` : "聊天",
+      content: text,
+      page: `pages/office/office?roomId=${encodeURIComponent(room.id)}&topicId=${encodeURIComponent(topicId)}`
+    }).catch((error) => console.warn("微信聊天订阅消息发送失败", error.message));
     res.json({ ok: true, message: chat });
   });
 }
