@@ -72,9 +72,13 @@
 .cell-input[disabled] { color: #7b8490; }
 .author { position: absolute; right: 12rpx; bottom: 5rpx; color: #5b86a8; font-size: 18rpx; }
 .author.own { color: #25834a; }
-.bottom-bar { display: flex; align-items: center; justify-content: space-between; padding: 14rpx 24rpx calc(14rpx + env(safe-area-inset-bottom)); background: #fff; border-top: 1rpx solid #e5e8ec; }
-.status { color: #7b8490; font-size: 22rpx; }
+.bottom-bar { display: flex; align-items: center; min-height: 34rpx; padding: 2rpx 12rpx calc(2rpx + env(safe-area-inset-bottom)); background: #fff; border-top: 1rpx solid #d4d4d4; }
+.status { min-width: 0; flex: 1; overflow: hidden; color: #7b8490; font-size: 20rpx; text-overflow: ellipsis; white-space: nowrap; }
 .bottom-bar button { margin: 0; }
+.bottom-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 14rpx; margin-left: 10rpx; }
+.compact-button { display: inline-flex; align-items: center; justify-content: center; width: 30rpx; height: 28rpx; margin: 0; padding: 0; color: #526b60; background: transparent; border: 0; border-radius: 0; font-size: 25rpx; line-height: 28rpx; }
+.refresh-button { font-size: 27rpx; }
+.chat-toggle-button { font-size: 24rpx; font-weight: 600; }
 .sheet-tabs { display: flex; gap: 2rpx; align-items: flex-end; justify-content: flex-end; min-height: 60rpx; padding: 0 10rpx; color: #555; background: #e7e7e7; border-top: 1rpx solid #cfcfcf; font-size: 22rpx; }
 .sheet-tab-item { display: block; max-width: 280rpx; height: 52rpx; overflow: hidden; padding: 0 22rpx; text-overflow: ellipsis; white-space: nowrap; line-height: 52rpx; }
 .sheet-tab-item.active-tab { color: #333; background: #fff; border: 1rpx solid #cfcfcf; border-bottom: 0; font-weight: 600; }

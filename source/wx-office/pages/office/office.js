@@ -19,6 +19,7 @@ Page({
   rowLimit: 15,
   pendingLocks: {},
   unreadCells: {},
+  editingOriginalValues: {},
   notificationPromptShown: false,
   noticeTimer: null,
   onLoad(options) {
@@ -347,6 +348,7 @@ Page({
     if (this.dataLocks?.[key] && this.dataLocks[key] !== this.data.displayName) return;
     this.unreadCells = {};
     this.pendingLocks[key] = true;
+    this.editingOriginalValues[key] = String(this.activeTopic?.cells?.[row]?.[column] || "");
     this.editingCellKey = key;
     this.applyLock(key, this.data.displayName);
     this.send({ type: "cell:lock", topicId: this.activeTopic.id, row, column });
@@ -357,6 +359,14 @@ Page({
     const value = String(event.detail.value || "");
     const topicId = this.activeTopic?.id;
     if (!topicId) return;
+    const key = `${topicId}:${row}:${column}`;
+    if (this.editingOriginalValues[key] !== undefined && this.editingOriginalValues[key] === value) {
+      this.send({ type: "cell:unlock", topicId, row, column });
+      delete this.editingOriginalValues[key];
+      this.editingCellKey = "";
+      this.applyLock(key, "");
+      return;
+    }
     const topic = this.activeTopic;
     topic.cells[row] ||= [];
     topic.cells[row][column] = value;
@@ -376,6 +386,7 @@ Page({
       await roomRequest("/api/office/cell", this.data.roomId, this.data.password, this.data.displayName, { method: "POST", data: { topicId, row, column, value } });
     } catch (error) { this.showNotice(error.message, true); }
     this.send({ type: "cell:unlock", topicId, row, column });
+    delete this.editingOriginalValues[key];
     this.editingCellKey = "";
     this.applyLock(`${topicId}:${row}:${column}`, "");
   },
