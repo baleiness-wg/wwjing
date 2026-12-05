@@ -214,20 +214,42 @@ async function sendChat(req, res) {
     const identityId = req.auth.userId ? `user:${req.auth.userId}` : `guest:${req.auth.guestId || ""}`;
     const author = req.auth.userId ? req.auth.username : decodeOfficeHeader(req.headers["x-office-display-name"], req.auth.username || "用户");
     const chat = { kind: "chat", author, clientId: identityId, text, at: Date.now() };
-    await commitRoom(room, () => { topic.messages.push(chat); });
+    const latest = room.attributes?.office?.latestEdit;
+    let filledCell = null;
+    await commitRoom(room, () => {
+      topic.messages.push(chat);
+      if (latest?.topicId === topicId && validCell(Number(latest.row) + 1, latest.column)) {
+        const row = Number(latest.row) + 1;
+        const column = Number(latest.column);
+        topic.cells[row] ||= [];
+        topic.cells[row][column] = text;
+        topic.cellAuthors ||= {};
+        topic.cellAuthorIds ||= {};
+        topic.cellEditedAt ||= {};
+        const key = `${row}:${column}`;
+        topic.cellAuthors[key] = author;
+        topic.cellAuthorIds[key] = identityId;
+        topic.cellEditedAt[key] = Date.now();
+        room.revision = (room.revision || 0) + 1;
+        room.attributes ||= {};
+        room.attributes.office ||= {};
+        room.attributes.office.latestEdit = { topicId, row, column, user: author, clientId: identityId, editedAt: topic.cellEditedAt[key] };
+        filledCell = { topicId, row, column, value: text, user: author, clientId: identityId, editedAt: topic.cellEditedAt[key], latestEdit: room.attributes.office.latestEdit, revision: room.revision };
+      }
+    });
+    if (filledCell) broadcast(room, { type: "cell:updated", ...filledCell });
     broadcast(room, { type: "chat:message", topicId, message: chat });
     const onlineIdentities = new Set([...room.clients].map((client) => client.officeUserId).filter(Boolean));
-    const latest = room.attributes?.office?.latestEdit;
     wechatOffice.notifyEdit({
       roomId: room.id,
       excludeIdentityIds: [...onlineIdentities],
       roomName: room.name,
       author,
-      position: latest?.topicId === topicId ? `${String.fromCharCode(65 + Number(latest.column))}${Number(latest.row) - 1}` : "聊天",
+      position: filledCell ? `${String.fromCharCode(65 + filledCell.column)}${filledCell.row - 1}` : "聊天",
       content: text,
       page: `pages/office/office?roomId=${encodeURIComponent(room.id)}&topicId=${encodeURIComponent(topicId)}`
     }).catch((error) => console.warn("微信聊天订阅消息发送失败", error.message));
-    res.json({ ok: true, message: chat });
+    res.json({ ok: true, message: chat, filledCell });
   });
 }
 
