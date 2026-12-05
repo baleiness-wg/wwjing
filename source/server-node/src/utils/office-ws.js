@@ -73,6 +73,7 @@ function attachOfficeWebSocket(server) {
     const user = { id: String(request.user.sub), name: displayName || "用户" };
     client.officeUser = user;
     client.officeUserId = request.user.userId ? `user:${request.user.userId}` : `guest:${request.user.guestId || ""}`;
+    client.officeBackground = false;
     client.officeClientId = request.user.identityId;
     const browser = url.searchParams.get("browser");
     const deviceType = url.searchParams.get("deviceType");
@@ -99,7 +100,7 @@ function attachOfficeWebSocket(server) {
             if (!validIdentity || validIdentity.sub !== request.user.sub) { client.close(4001, "身份已失效"); return; }
             client.officeIdentityCheckedAt = now;
           }
-          if (message.type === "user:rename") {
+           if (message.type === "user:rename") {
             if (request.user.userId) { client.send(JSON.stringify({ type: "office:save-error", message: "登录后不能修改显示 ID" })); return; }
             const nextName = String(message.name || "").trim().slice(0, 40);
             if (!nextName) return;
@@ -118,8 +119,12 @@ function attachOfficeWebSocket(server) {
             }
             client.send(JSON.stringify({ type: "user:rename:ack", oldName: previousName, name: nextName }));
             client.send(JSON.stringify({ type: "snapshot", user: client.officeUser, topics: snapshotTopics(room), locks: room.locks, columnWidths: room.columnWidths, revision: room.revision, online: roster.length, members: roster }));
-            return;
-          }
+             return;
+           }
+           if (message.type === "client:visibility") {
+             client.officeBackground = message.background === true;
+             return;
+           }
           if (message.type === "column:resize") {
             const index = Number(message.index);
             const width = Math.max(42, Math.min(800, Number(message.width)));
@@ -306,7 +311,7 @@ function attachOfficeWebSocket(server) {
              client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: editChat }));
              wechatOffice.notifyEdit({
                roomId: room.id,
-               excludeIdentityIds: [...new Set([...room.clients].map((peer) => peer.officeUserId).filter(Boolean))],
+               excludeIdentityIds: [...new Set([...room.clients].filter((peer) => peer.officeBackground !== true).map((peer) => peer.officeUserId).filter(Boolean))],
                roomName: room.name,
                author: user.name,
                position: `${String.fromCharCode(65 + message.column)}${message.row - 1}`,
@@ -382,7 +387,7 @@ function attachOfficeWebSocket(server) {
              client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: chat }));
              wechatOffice.notifyEdit({
                roomId: room.id,
-               excludeIdentityIds: [...new Set([...room.clients].map((peer) => peer.officeUserId).filter(Boolean))],
+                excludeIdentityIds: [...new Set([...room.clients].filter((peer) => peer.officeBackground !== true).map((peer) => peer.officeUserId).filter(Boolean))],
                roomName: room.name,
                author: user.name,
                position: latest?.topicId === topic.id ? `${String.fromCharCode(65 + Number(latest.column))}${Number(latest.row) - 1}` : "聊天",

@@ -25,7 +25,7 @@ const {
   getRandomBookmark,
   updateBookmarkFolder,
   updateBookmarkItem
-} = await import("../src/api/bookmarks.js");
+} = await import("../src/shared/api/bookmarks.js");
 
 test("收藏查询序列化筛选和分页参数并携带登录令牌", async () => {
   await getBookmarkItems({ folderId: "8", query: "Flutter", page: 2, pageSize: 12 });
