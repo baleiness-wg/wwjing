@@ -380,6 +380,15 @@ function attachOfficeWebSocket(server) {
              }
              broadcast(room, { type: "chat:message", topicId: topic.id, message: chat });
              client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: chat }));
+             wechatOffice.notifyEdit({
+               roomId: room.id,
+               excludeIdentityIds: [...new Set([...room.clients].map((peer) => peer.officeUserId).filter(Boolean))],
+               roomName: room.name,
+               author: user.name,
+               position: latest?.topicId === topic.id ? `${String.fromCharCode(65 + Number(latest.column))}${Number(latest.row) - 1}` : "聊天",
+               content: chat.text,
+               page: `pages/office/office?roomId=${encodeURIComponent(room.id)}&topicId=${encodeURIComponent(topic.id)}`
+             }).catch((error) => console.warn("微信聊天订阅消息发送失败", error.message));
            }
         });
       } catch (error) {
