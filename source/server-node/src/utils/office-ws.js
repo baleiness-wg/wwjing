@@ -375,7 +375,7 @@ function attachOfficeWebSocket(server) {
                  room.attributes ||= {};
                  room.attributes.office ||= {};
                  room.attributes.office.latestEdit = { topicId: topic.id, row, column, user: user.name, clientId: client.officeClientId || "", editedAt: topic.cellEditedAt[key] };
-                 filledCell = { topicId: topic.id, row, column, value: chat.text, user: user.name, clientId: client.officeClientId || "", editedAt: topic.cellEditedAt[key], latestEdit: room.attributes.office.latestEdit, revision: room.revision };
+                  filledCell = { source: "chat", topicId: topic.id, row, column, value: chat.text, user: user.name, clientId: client.officeClientId || "", editedAt: topic.cellEditedAt[key], latestEdit: room.attributes.office.latestEdit, revision: room.revision };
                }
              });
              if (filledCell) {
