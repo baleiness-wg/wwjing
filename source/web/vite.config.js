@@ -4,15 +4,18 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const rootDir = dirname(fileURLToPath(import.meta.url));
+const appsDir = resolve(rootDir, "src/apps");
 
 export default defineConfig({
+  root: appsDir,
   base: "/wwjing/",
+  publicDir: resolve(rootDir, "public"),
   plugins: [vue()],
   build: {
     rollupOptions: {
       input: {
-        whaleland: resolve(rootDir, "whaleland/index.html"),
-        office: resolve(rootDir, "office/index.html")
+        whaleland: resolve(appsDir, "whaleland/index.html"),
+        office: resolve(appsDir, "office/index.html")
       }
     }
   },
