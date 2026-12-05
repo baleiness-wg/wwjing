@@ -159,8 +159,9 @@ Page({
         const cellKey = `${row}:${column}`;
         const hidden = Boolean(topic.hiddenCells?.[cellKey]);
         const selected = Boolean(this.data.hideMode && this.hideSelections?.[cellKey]);
+        const located = Boolean(this.locatedLatestCell === `${topic.id}:${row}:${column}`);
         const lockOwner = this.dataLocks?.[key] || "";
-        cellItems.push({ row, column, value: source[column] || "", author, ownAuthor: author === this.data.displayName, unread, hidden, selected, locked: Boolean(lockOwner), lockedByOther: Boolean(lockOwner && lockOwner !== this.data.displayName), width: widths[column] });
+        cellItems.push({ row, column, value: source[column] || "", author, ownAuthor: author === this.data.displayName, unread, hidden, selected, located, locked: Boolean(lockOwner), lockedByOther: Boolean(lockOwner && lockOwner !== this.data.displayName), width: widths[column] });
       }
       rows.push({ rowIndex: row, displayRow: row - 1, cells: cellItems });
     }
@@ -518,6 +519,7 @@ Page({
     const switchRequired = topic.id !== this.activeTopic?.id;
     this.activeTopic = topic;
     this.rowLimit = Math.max(this.rowLimit, target.row - 1);
+    this.locatedLatestCell = `${target.topicId}:${target.row}:${target.column}`;
     this.showNotice(`${target.user || "成员"} 的最新编辑：${this.columnLabel(target.column)}${target.row - 1}`);
     this.setData({ activeTopicId: topic.id, scrollIntoView: "" }, () => {
       this.renderSheet();

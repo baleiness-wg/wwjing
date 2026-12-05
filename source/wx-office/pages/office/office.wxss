@@ -65,6 +65,7 @@
 .data-cell.locked { background: #f2f4f6; }
 .data-cell.unread { box-shadow: inset 0 0 0 2rpx #777; background: #fff; }
 .data-cell.hide-selected { outline: 2rpx solid #888; outline-offset: -2rpx; }
+.data-cell.latest-located { outline: 3rpx solid #217346; outline-offset: -3rpx; }
 .data-cell.hidden-cell .cell-input { color: #888; font-style: italic; }
 .cell-input { width: 100%; min-height: 48rpx; color: #20242b; font-size: 26rpx; }
 .cell-input[disabled] { color: #7b8490; }
