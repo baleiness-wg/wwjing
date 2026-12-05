@@ -46,9 +46,9 @@ Page({
   async start() {
     try {
       const identity = await ensureGuest();
-      const displayName = identity.account?.username || wx.getStorageSync("office_display_name") || `游客${String(identity.id).replace(/[^0-9]/g, "").slice(-6).padStart(6, "0")}`;
+      const displayName = identity.account?.username || wx.getStorageSync("office_display_name") || `游客${String(identity.id).replace(/[^0-9]/g, "").slice(-4).padStart(4, "0")}`;
       wx.setStorageSync("office_display_name", displayName);
-      this.setData({ displayName, accountName: identity.account?.username || "", clientId: identity.account?.id ? `user:${identity.account.id}` : `guest:${identity.id || ""}` });
+      this.setData({ emptyState: false, displayName, accountName: identity.account?.username || "", clientId: identity.account?.id ? `user:${identity.account.id}` : `guest:${identity.id || ""}` });
       await this.reloadSnapshot();
       this.connect();
     } catch (error) {
@@ -554,7 +554,7 @@ Page({
           const guest = await request("/api/office/logout", { method: "POST" });
           wx.removeStorageSync("office_session_v1");
           if (guest?.id && guest?.credential) wx.setStorageSync("office_guest_identity_v1", guest);
-          const guestName = guest?.id ? `游客${String(guest.id).replace(/[^0-9]/g, "").slice(-6).padStart(6, "0")}` : `游客${Math.floor(Math.random() * 900000 + 100000)}`;
+          const guestName = guest?.id ? `游客${String(guest.id).replace(/[^0-9]/g, "").slice(-4).padStart(4, "0")}` : `游客${Math.floor(Math.random() * 9000 + 1000)}`;
           wx.setStorageSync("office_display_name", guestName);
           this.closeSocket();
           this.setData({ displayName: guestName, accountName: "", clientId: guest?.id ? `guest:${guest.id}` : "", connected: false, connectionText: "重新连接中" });

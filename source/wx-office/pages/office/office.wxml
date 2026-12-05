@@ -5,10 +5,10 @@
       <text class="room-name">{{roomName}}</text>
       <text class="book-name">{{sheetTitle}}</text>
     </view>
-    <view class="titlebar-right"><text class="connection {{connected ? 'online' : ''}}">● {{connectionText}}</text><text class="online-count" bindtap="toggleMembers">在线{{onlineCount === null ? '—' : onlineCount}}人</text><text class="office-user" bindtap="openAccount">{{accountName || clientId || '游客'}}⌄</text></view>
+    <view class="titlebar-right"><text class="connection {{connected ? 'online' : ''}}">● {{connectionText}}</text><text class="online-count" bindtap="toggleMembers">在线{{onlineCount === null ? '—' : onlineCount}}人</text><text class="office-user" bindtap="openAccount">{{accountName || displayName || '游客'}}⌄</text></view>
   </view>
 
-  <view class="ribbon"><text>文件</text><text class="active">开始</text><text>插入</text><text>布局</text><text>审阅</text><text class="separator"></text><text>剪切</text><text>复制</text><text>粘贴</text><text class="separator"></text><text>自动换行</text><text>筛选</text><text class="ribbon-menu-spacer"></text><text class="mobile-menu-icon" bindtap="toggleActionMenu">☰</text></view>
+  <view class="ribbon"><text bindtap="initializeSheet">初始化</text><text class="active">开始</text><text class="ribbon-tool" bindtap="locateLatestEdit">定位最新编辑</text><text class="ribbon-menu-spacer"></text><text class="mobile-menu-icon" bindtap="toggleActionMenu">☰</text></view>
 
   <view wx:if="{{notice}}" class="notice">{{notice}}</view>
   <view wx:if="{{membersVisible}}" class="members-popover"><text class="members-title">当前房间在线人员</text><text wx:if="{{!members.length}}" class="members-empty">暂无在线人员详情</text><block wx:for="{{members}}" wx:key="clientId"><view class="member-row"><text>{{item.label}}</text><text class="member-device">{{item.deviceLabel}}</text></view></block></view>
