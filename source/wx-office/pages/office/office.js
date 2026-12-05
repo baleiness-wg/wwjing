@@ -19,6 +19,7 @@ Page({
   rowLimit: 15,
   pendingLocks: {},
   unreadCells: {},
+  notificationPromptShown: false,
   noticeTimer: null,
   onLoad(options) {
     const app = getApp();
@@ -45,8 +46,6 @@ Page({
       this.setData({ displayName, clientId: identity.account?.id || identity.id || "" });
       await this.reloadSnapshot();
       this.connect();
-      // 默认恢复房间也必须在快照成功后触发授权提示，避免自动进入路径漏掉弹窗。
-      setTimeout(() => this.promptRoomNotificationsOnce(), 120);
     } catch (error) {
       this.showNotice(error.message, true);
       this.setData({ loading: false, connectionText: "连接失败" });
@@ -76,6 +75,11 @@ Page({
       .sort((left, right) => Number(left.at || 0) - Number(right.at || 0));
     const lastMessageId = this.chatMessages.length ? `message-${this.chatMessages.length - 1}` : "";
     this.setData({ messages: this.chatMessages, chatHeight: Math.min(520, Math.max(180, 150 + this.chatMessages.length * 52)), lastMessageId });
+    // 快照成功后触发，覆盖手动进入和默认恢复上次房间两条路径。
+    if (!this.notificationPromptShown) {
+      this.notificationPromptShown = true;
+      setTimeout(() => this.promptRoomNotificationsOnce(), 120);
+    }
     if (this.notificationTarget?.topicId) {
       const target = this.notificationTarget;
       this.lastOtherEdit = target;
