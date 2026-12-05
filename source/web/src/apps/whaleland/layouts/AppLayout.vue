@@ -8,6 +8,7 @@ import {
   DArrowRight,
   Close,
   ChatDotRound,
+  Cpu,
   Folder,
   FolderOpened,
   Menu,
@@ -334,6 +335,10 @@ async function submitPassword() {
     <button class="global-whale-button" :class="{ 'is-dragging': draggingWhale }" :style="{ right: `${whalePosition.right}px`, top: `${whalePosition.top}px` }" title="和 AI 讨论收藏" @pointerdown="beginWhaleDrag" @click="openWhale">
       <img :src="`${assetBase}whale.svg`" alt="" />
     </button>
+    <button class="global-ai-button" :class="{ 'is-active': aiChatVisible }" type="button" title="打开 AI Chat" aria-label="打开 AI Chat" @click="openGlobalAiChat">
+      <el-icon><Cpu /></el-icon>
+      <span>AI</span>
+    </button>
     <el-dialog v-model="passwordDialogVisible" title="修改密码" width="min(92vw, 420px)">
       <el-form label-position="top" @submit.prevent="submitPassword">
         <el-form-item label="当前密码">
@@ -374,4 +379,7 @@ async function submitPassword() {
 .global-whale-button { position: fixed; z-index: 20; width: 132px; height: 132px; border: 0; border-radius: 50%; background: transparent; color: #006b5f; cursor: grab; user-select: none; touch-action: none; filter: drop-shadow(0 3px 8px rgb(0 107 95 / 24%)); }
 .global-whale-button img { width: 120px; height: 120px; display: block; margin: auto; object-fit: contain; pointer-events: none; filter: none; }
 .global-whale-button.is-dragging { cursor: grabbing; }
+.global-ai-button { position: fixed; right: 34px; bottom: 34px; z-index: 21; display: inline-flex; width: 58px; height: 58px; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 1px solid #cfe2d9; border-radius: 50%; background: #fff; color: #155e56; cursor: pointer; font: inherit; font-size: 11px; font-weight: 700; box-shadow: 0 8px 20px rgb(21 94 86 / 18%); }
+.global-ai-button .el-icon { font-size: 21px; }
+.global-ai-button:hover, .global-ai-button.is-active { border-color: #9dc8b6; background: #eef7f2; }
 </style>
