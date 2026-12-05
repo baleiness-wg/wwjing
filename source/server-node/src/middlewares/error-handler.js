@@ -10,6 +10,10 @@ function errorHandler(error, req, res, next) {
     return res.status(413).json({ message: "file must be 100 MB or smaller" });
   }
 
+  if (error.type === "entity.too.large") {
+    return res.status(413).json({ message: "AI 请求内容过大，请减少收藏上下文后重试" });
+  }
+
   if (error.name === "BookmarkError") {
     return res.status(error.status).json({
       error: {

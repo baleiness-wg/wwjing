@@ -37,7 +37,8 @@ app.use(
     allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
-app.use(express.json());
+// AI 请求会携带当前收藏上下文；业务层还会继续限制并截断上下文长度。
+app.use(express.json({ limit: "512kb" }));
 
 app.use("/api", apiRoutes);
 app.use(notFound);
