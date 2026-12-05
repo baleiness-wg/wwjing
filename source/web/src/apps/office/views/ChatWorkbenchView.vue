@@ -1694,6 +1694,7 @@ function handleCellClick(event) {
 
 function selectCell(row, column) {
   const name = `${String.fromCharCode(65 + column)}${row + 1}`;
+  locatedLatestCell.value = "";
   selectedCell.value = selectedCell.value === name ? "" : name;
 }
 
