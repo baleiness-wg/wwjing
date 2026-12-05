@@ -5,8 +5,8 @@ const DEFAULT_WIDTHS = [180, 240, 240, 240, 180, 180, 180, 180];
 Page({
   data: {
     roomId: "", roomName: "未命名房间", password: "", displayName: "用户", accountName: "", loading: false, emptyState: true,
-    connected: false, connectionText: "连接中", onlineCount: null, notice: "", noticeError: false, sheetTitle: "Book1", activeTopicId: "", topics: [], savedRooms: [], members: [], membersVisible: false, actionMenuVisible: false, hideMode: false, messages: [], chatDraft: "", chatCollapsed: false, chatHeight: 280, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
-    headers: [], rows: [], columnWidths: DEFAULT_WIDTHS, titleWidth: 0, sheetWidth: 0, scaledSheetWidth: 0, scaledSheetHeight: 0, statusText: "等待工作表", hasMoreRows: true, roomRailCollapsed: true, zoomScale: 1, zoomPercent: 100
+    connected: false, connectionText: "连接中", onlineCount: null, notice: "", noticeError: false, sheetTitle: "Book1", activeTopicId: "", topics: [], savedRooms: [], members: [], membersVisible: false, actionMenuVisible: false, hideMode: false, messages: [], chatDraft: "", chatCollapsed: false, chatHeight: 920, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
+    headers: [], rows: [], columnWidths: DEFAULT_WIDTHS, titleWidth: 0, sheetWidth: 0, scaledSheetWidth: 0, scaledSheetHeight: 0, statusText: "等待工作表", hasMoreRows: true, roomRailCollapsed: true, zoomScale: 0.8, zoomPercent: 80
   },
   socket: null,
   socketTimer: null,
@@ -294,8 +294,7 @@ Page({
       this.chatMessages ||= [];
       const incomingMessage = { ...message.message, clientId: this.normalizeClientId(message.message.clientId), timeLabel: this.formatChatTime(message.message.at) };
       if (!this.chatMessages.some((item) => item.at === incomingMessage.at && item.clientId === incomingMessage.clientId && item.text === incomingMessage.text)) this.chatMessages.push(incomingMessage);
-      const nextHeight = Math.min(520, Math.max(180, 150 + this.chatMessages.length * 52));
-      this.setData({ messages: this.chatMessages, chatHeight: nextHeight, lastMessageId: `message-${this.chatMessages.length - 1}` });
+      this.setData({ messages: this.chatMessages, lastMessageId: `message-${this.chatMessages.length - 1}` });
       if (message.message.kind === "edit" && this.normalizeClientId(message.message.clientId) !== this.data.clientId) {
         this.lastOtherEdit = message.message;
         setTimeout(() => this.locateLatestEdit(), 80);

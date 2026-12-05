@@ -9,11 +9,10 @@ const router = createRouter({
   history: createWebHistory("/wwjing/"),
   routes: [
     { path: "/office", name: "office", component: ChatWorkbenchView },
-    { path: "/whaleland", redirect: { name: "login" } },
-    { path: "/whaleland/", redirect: { name: "login" } },
-    { path: "/whaleland/tools/transfer", name: "transfer", component: TransferView, meta: { requiresAuth: true } },
-    { path: "/whaleland/bookmarks", name: "bookmarks", component: BookmarksView, meta: { requiresAuth: true, space: "star", title: "Whaleland" } },
-    { path: "/whaleland/login", name: "login", component: LoginView },
+    { path: "/", redirect: { name: "login" } },
+    { path: "/tools/transfer", name: "transfer", component: TransferView, meta: { requiresAuth: true } },
+    { path: "/bookmarks", name: "bookmarks", component: BookmarksView, meta: { requiresAuth: true, space: "star", title: "Whaleland" } },
+    { path: "/login", name: "login", component: LoginView },
     { path: "/:pathMatch(.*)*", name: "not-found", component: NotFoundView }
   ]
 });
