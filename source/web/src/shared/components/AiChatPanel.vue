@@ -37,21 +37,29 @@ function contextKey(context) {
 }
 
 function messageParts(content) {
-  content = content.replace(/https?:\/\/[^\s<（(]*[（(](https?:\/\/[^\s）)>]+)[）)>][^\s]*/gi, "$1");
+  const items = props.context.items || [];
+  const normalized = content.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)\s*\[\[bookmark:([^\]]+)\]\]/gi, "[[$3]]");
   const parts = [];
-  const pattern = /\[([^\]]+)\]\((https?:\/\/[^\s]+)\)|(https?:\/\/[^\s]+)/g;
+  const pattern = /\[\[bookmark:([^\]]+)\]\]|\[([^\]]+)\]\((https?:\/\/[^\s]+)\)|(https?:\/\/[^\s]+)/gi;
   let cursor = 0;
   let match;
-  while ((match = pattern.exec(content))) {
-    if (match.index > cursor) parts.push({ text: content.slice(cursor, match.index) });
-    const rawLink = match[2] || match[3];
+  while ((match = pattern.exec(normalized))) {
+    if (match.index > cursor) parts.push({ text: normalized.slice(cursor, match.index) });
+    if (match[1]) {
+      const item = items.find((entry) => String(entry.id) === String(match[1]));
+      if (item) parts.push({ card: item });
+      else parts.push({ text: match[0] });
+      cursor = pattern.lastIndex;
+      continue;
+    }
+    const rawLink = match[3] || match[4];
     const candidates = rawLink.match(/https?:\/\/[^\s<>()]+/gi) || [];
     const link = cleanHttpUrl(candidates[candidates.length - 1] || rawLink);
-    if (link) parts.push({ text: match[1] || link, link });
+    if (link) parts.push({ text: match[2] || link, link });
     else parts.push({ text: match[0] });
     cursor = pattern.lastIndex;
   }
-  if (cursor < content.length) parts.push({ text: content.slice(cursor) });
+  if (cursor < normalized.length) parts.push({ text: normalized.slice(cursor) });
   return parts;
 }
 
@@ -134,10 +142,22 @@ watch(() => contextKey(props.context), () => {
           class="ai-chat-message"
           :class="`is-${message.role}`"
         >
-          <span v-for="(part, partIndex) in messageParts(message.content)" :key="partIndex">
-            <a v-if="part.link" :href="part.link" target="_blank" rel="noopener noreferrer" class="ai-chat-link">{{ part.text }} ↗</a>
-            <template v-else>{{ part.text }}</template>
-          </span>
+           <template v-for="(part, partIndex) in messageParts(message.content)" :key="partIndex">
+             <a
+               v-if="part.card"
+               class="ai-bookmark-card"
+               :href="part.card.sourceUrl || undefined"
+               target="_blank"
+               rel="noopener noreferrer"
+             >
+               <strong>{{ part.card.title || "未命名收藏" }}</strong>
+               <small>{{ part.card.sourceHost || part.card.sourceUrl || "收藏条目" }}</small>
+             </a>
+             <span v-else>
+               <a v-if="part.link" :href="part.link" target="_blank" rel="noopener noreferrer" class="ai-chat-link">{{ part.text }} ↗</a>
+               <template v-else>{{ part.text }}</template>
+             </span>
+           </template>
         </div>
         <div v-if="sending" class="ai-chat-message is-assistant is-loading">AI 正在整理目录内容...</div>
       </div>
@@ -157,7 +177,8 @@ watch(() => contextKey(props.context), () => {
           resize="none"
           :disabled="sending"
           placeholder="例如：帮我找出当前目录里适合先阅读的内容"
-          aria-label="输入给 AI 的问题"
+           aria-label="输入给 AI 的问题"
+           @keydown.enter.exact.prevent="sendMessage()"
         />
         <el-button type="primary" :icon="Promotion" :loading="sending" :disabled="!draft.trim()" native-type="submit">
           发送
@@ -188,6 +209,9 @@ watch(() => contextKey(props.context), () => {
 .ai-chat-message.is-error { margin-right: auto; background: #fff0ed; color: #a94737; }
 .ai-chat-message.is-loading { color: #74857f; font-size: 13px; }
 .ai-chat-link { color: #126b60; text-decoration: underline; overflow-wrap: anywhere; }
+.ai-bookmark-card { display: flex; width: min(100%, 300px); flex-direction: column; gap: 4px; margin: 4px 0 10px; padding: 10px 12px; border: 1px solid #d5e7df; border-radius: 10px; background: #fff; color: #24574e; text-decoration: none; }
+.ai-bookmark-card strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-bookmark-card small { overflow: hidden; color: #79918a; text-overflow: ellipsis; white-space: nowrap; }
 .ai-chat-retry { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; border-top: 1px solid #f1e4e0; color: #a94737; font-size: 12px; }
 .ai-chat-composer { display: flex; align-items: flex-end; gap: 8px; padding: 12px; border-top: 1px solid #edf2ef; background: #fff; }
 .ai-chat-composer .el-input { flex: 1; }
