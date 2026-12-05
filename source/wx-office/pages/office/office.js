@@ -4,7 +4,7 @@ const DEFAULT_WIDTHS = [180, 240, 240, 240, 180, 180, 180, 180];
 
 Page({
   data: {
-    roomId: "", roomName: "未命名房间", password: "", displayName: "用户", loading: true,
+    roomId: "", roomName: "未命名房间", password: "", displayName: "用户", loading: false, emptyState: true,
     connected: false, connectionText: "连接中", onlineCount: null, notice: "", sheetTitle: "Book1", activeTopicId: "", topics: [], savedRooms: [], members: [], membersVisible: false, actionMenuVisible: false, hideMode: false, messages: [], chatDraft: "", chatCollapsed: false, chatHeight: 280, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
     headers: [], rows: [], columnWidths: DEFAULT_WIDTHS, sheetWidth: 0, scaledSheetWidth: 0, scaledSheetHeight: 0, statusText: "等待工作表", hasMoreRows: true, roomRailCollapsed: true, zoomScale: 1, zoomPercent: 100
   },
@@ -25,7 +25,7 @@ Page({
     const app = getApp();
     const displayName = wx.getStorageSync("office_display_name") || app.globalData.displayName || `游客${getIdentity()?.id?.slice(0, 8) || ""}`;
     this.setData({
-      roomId: options.roomId || wx.getStorageSync("office_active_room"),
+      roomId: options.roomId || wx.getStorageSync("office_active_room") || "",
       clientId: getIdentity()?.id || "",
       savedRooms: wx.getStorageSync("office_joined_rooms") || [],
       roomName: decodeURIComponent(options.roomName || "未命名房间"),
@@ -33,9 +33,14 @@ Page({
       displayName
     });
     this.notificationTarget = options?.topicId ? { topicId: options.topicId, row: Number(options.row), column: Number(options.column) } : null;
-    this.start();
+    if (options.roomId || wx.getStorageSync("office_active_room")) this.start();
+    else this.prepareEmptyState();
   },
-  onShow() { if (this.data.roomId && !this.data.connected) this.connect(); },
+  onShow() {
+    if (this.data.roomId && this.data.connected) this.send({ type: "client:visibility", background: false });
+    else if (this.data.roomId) this.connect();
+  },
+  onHide() { this.send({ type: "client:visibility", background: true }); },
   onUnload() { this.closingSocket = true; this.closeSocket(); },
   onPullDownRefresh() { this.reloadSnapshot().finally(() => wx.stopPullDownRefresh()); },
   async start() {
@@ -50,6 +55,50 @@ Page({
       this.showNotice(error.message, true);
       this.setData({ loading: false, connectionText: "连接失败" });
     }
+  },
+  async prepareEmptyState() {
+    try { await ensureGuest(); } catch (error) { this.showNotice(error.message, true); }
+    this.setData({ savedRooms: wx.getStorageSync("office_joined_rooms") || [], emptyState: true });
+  },
+  openSearchDialog() { this.setData({ dialogVisible: true, dialogMode: "search", dialogRoomName: "", dialogPassword: "", dialogMessage: "" }); },
+  openCreateDialog() { this.setData({ dialogVisible: true, dialogMode: "create", dialogRoomName: "", dialogPassword: "", dialogMessage: "" }); },
+  async submitRoomDialog() {
+    const name = this.data.dialogRoomName.trim();
+    if (!name) return this.setData({ dialogMessage: "请输入房间名称" });
+    if (this.data.dialogMode === "create" && this.data.dialogPassword.length < 4) return this.setData({ dialogMessage: "房间密码至少 4 位" });
+    this.setData({ dialogLoading: true, dialogMessage: "" });
+    try {
+      const result = this.data.dialogMode === "create"
+        ? await request("/api/office/rooms", { method: "POST", data: { name, password: this.data.dialogPassword } })
+        : await request(`/api/office/rooms?name=${encodeURIComponent(name)}`);
+      if (this.data.dialogMode === "search") return this.setData({ dialogMode: "enter", dialogRoomId: result.room.id, dialogRoomName: result.room.name, dialogPassword: "", dialogMessage: "" });
+      if (this.data.dialogMode === "enter") {
+        this.saveLocalRoom(result.room, this.data.dialogPassword);
+        return this.switchRoomInPlace(result.room, this.data.dialogPassword);
+      }
+      this.saveLocalRoom(result.room, this.data.dialogPassword);
+      this.switchRoomInPlace(result.room, this.data.dialogPassword);
+    } catch (error) { this.setData({ dialogMessage: error.message }); }
+    finally { this.setData({ dialogLoading: false }); }
+  },
+  saveLocalRoom(room, password) {
+    const rooms = (wx.getStorageSync("office_joined_rooms") || []).filter((item) => item.id !== room.id);
+    rooms.unshift({ id: room.id, name: room.name, protected: room.protected, password });
+    wx.setStorageSync("office_joined_rooms", rooms.slice(0, 30));
+    this.setData({ savedRooms: rooms.slice(0, 30) });
+  },
+  switchRoomInPlace(room, password) {
+    this.closeSocket();
+    wx.setStorageSync("office_active_room", room.id);
+    this.topics = [];
+    this.activeTopic = null;
+    this.notificationPromptShown = false;
+    this.setData({ roomId: room.id, roomName: room.name, password, emptyState: false, dialogVisible: false, loading: true, connected: false, connectionText: "进入中", topics: [], rows: [], messages: [] });
+    this.start();
+  },
+  switchSavedRoom(event) {
+    const room = this.data.savedRooms[Number(event.currentTarget.dataset.index)];
+    if (room && room.id !== this.data.roomId) this.switchRoomInPlace(room, room.password || wx.getStorageSync(`office_room_password:${room.id}`) || "");
   },
   async reloadSnapshot() {
     if (!this.data.roomId) return;
@@ -501,7 +550,18 @@ Page({
     const hasSession = Boolean(wx.getStorageSync("office_session_v1")?.token);
     wx.showActionSheet({ itemList: [hasSession ? "退出登录" : "登录 Office"], success: async (result) => {
       if (hasSession) {
-        try { await request("/api/office/logout", { method: "POST" }); wx.removeStorageSync("office_session_v1"); this.showNotice("已退出登录"); }
+        try {
+          const guest = await request("/api/office/logout", { method: "POST" });
+          wx.removeStorageSync("office_session_v1");
+          if (guest?.id && guest?.credential) wx.setStorageSync("office_guest_identity_v1", guest);
+          const guestName = guest?.id ? `游客${String(guest.id).replace(/[^0-9]/g, "").slice(-6).padStart(6, "0")}` : `游客${Math.floor(Math.random() * 900000 + 100000)}`;
+          wx.setStorageSync("office_display_name", guestName);
+          this.closeSocket();
+          this.setData({ displayName: guestName, clientId: guest?.id || "", connected: false, connectionText: "重新连接中" });
+          await ensureGuest();
+          this.connect();
+          this.showNotice("已退出登录，当前使用游客身份");
+        }
         catch (error) { this.showNotice(error.message || "退出失败", true); }
         return;
       }
@@ -520,5 +580,5 @@ Page({
   promptAccountField(title, placeholder, password = false) {
     return new Promise((resolve) => wx.showModal({ title, editable: true, password, placeholderText: placeholder, success: (result) => resolve(result.confirm ? result.content.trim() : "") }));
   },
-  leaveRoom() { this.closeSocket(); wx.navigateBack(); }
+  leaveRoom() { this.closeSocket(); wx.exitMiniProgram?.(); }
 });

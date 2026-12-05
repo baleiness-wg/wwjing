@@ -2079,7 +2079,10 @@ function saveRooms() {
 
 function rememberRoom(room) {
   if (!room?.id || !room?.name) return;
-  rooms.value = [...rooms.value.filter((item) => item.id !== room.id && item.name !== room.name), { id: room.id, name: room.name, protected: Boolean(room.protected) }];
+  rooms.value = [
+    { id: room.id, name: room.name, protected: Boolean(room.protected) },
+    ...rooms.value.filter((item) => item.id !== room.id && item.name !== room.name)
+  ];
   saveRooms();
 }
 

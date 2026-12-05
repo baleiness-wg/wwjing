@@ -1,5 +1,5 @@
 <script setup>
-import ChatWorkbenchView from "../../features/office/views/ChatWorkbenchView.vue";
+import ChatWorkbenchView from "./views/ChatWorkbenchView.vue";
 </script>
 
 <template>

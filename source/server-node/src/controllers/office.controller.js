@@ -239,7 +239,8 @@ async function sendChat(req, res) {
     });
     if (filledCell) broadcast(room, { type: "cell:updated", ...filledCell });
     broadcast(room, { type: "chat:message", topicId, message: chat });
-    const onlineIdentities = new Set([...room.clients].map((client) => client.officeUserId).filter(Boolean));
+    // 仅排除仍在前台的客户端；后台客户端需要收到微信订阅消息。
+    const onlineIdentities = new Set([...room.clients].filter((client) => client.officeBackground !== true).map((client) => client.officeUserId).filter(Boolean));
     wechatOffice.notifyEdit({
       roomId: room.id,
       excludeIdentityIds: [...onlineIdentities],

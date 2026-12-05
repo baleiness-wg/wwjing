@@ -1,8 +1,8 @@
 import { createRouter, createWebHistory } from "vue-router";
-import LoginView from "../../features/whaleland/views/LoginView.vue";
-import TransferView from "../../features/whaleland/views/TransferView.vue";
-import BookmarksView from "../../features/whaleland/views/BookmarksView.vue";
-import NotFoundView from "../../features/whaleland/views/NotFoundView.vue";
+import LoginView from "./views/LoginView.vue";
+import TransferView from "./views/TransferView.vue";
+import BookmarksView from "./views/BookmarksView.vue";
+import NotFoundView from "./views/NotFoundView.vue";
 
 const router = createRouter({
   history: createWebHistory("/wwjing/whaleland/"),

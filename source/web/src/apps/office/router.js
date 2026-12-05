@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from "vue-router";
-import ChatWorkbenchView from "../../features/office/views/ChatWorkbenchView.vue";
+import ChatWorkbenchView from "./views/ChatWorkbenchView.vue";
 
 export default createRouter({
   history: createWebHistory("/wwjing/office/"),

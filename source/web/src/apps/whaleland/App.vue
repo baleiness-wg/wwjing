@@ -1,9 +1,9 @@
 <script setup>
 import { computed } from "vue";
 import { useRoute } from "vue-router";
-import AppLayout from "../../features/whaleland/layouts/AppLayout.vue";
-import LoginView from "../../features/whaleland/views/LoginView.vue";
-import NotFoundView from "../../features/whaleland/views/NotFoundView.vue";
+import AppLayout from "./layouts/AppLayout.vue";
+import LoginView from "./views/LoginView.vue";
+import NotFoundView from "./views/NotFoundView.vue";
 
 const route = useRoute();
 const isLoginPage = computed(() => route.name === "login");
