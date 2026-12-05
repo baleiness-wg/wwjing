@@ -149,6 +149,21 @@ Page({
     const columnCount = Math.max(1, headers.length, ...cells.map((row) => Array.isArray(row) ? row.length : 0));
     const widths = this.data.columnWidths.slice(0, columnCount);
     while (widths.length < columnCount) widths.push(180);
+    // 小程序没有 Web 端的 canvas 测量能力，按中英文字符宽度估算并只撑宽列，避免内容被截断。
+    const measure = (value) => String(value || "").split("\n").reduce((max, line) => {
+      const width = [...line].reduce((total, char) => total + (/[^\x00-\xff]/.test(char) ? 26 : 15), 0);
+      return Math.max(max, width);
+    }, 0);
+    for (let column = 0; column < columnCount; column += 1) {
+      let required = Math.max(120, measure(headers[column]) + 28);
+      for (let row = 0; row < cells.length; row += 1) {
+        const value = Array.isArray(cells[row]) ? cells[row][column] : "";
+        const author = this.activeTopic?.cellAuthors?.[`${row}:${column}`] || "";
+        const editedAt = this.formatCellTime(this.activeTopic?.cellEditedAt?.[`${row}:${column}`]);
+        required = Math.max(required, measure(`${author} ${editedAt}`) + measure(value) + 32);
+      }
+      widths[column] = Math.max(Number(widths[column]) || 180, Math.min(720, required));
+    }
     const rows = [];
     for (let row = 2; row < Math.max(this.rowLimit + 2, cells.length); row += 1) {
       const source = Array.isArray(cells[row]) ? cells[row] : [];

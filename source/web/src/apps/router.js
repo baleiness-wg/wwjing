@@ -10,6 +10,11 @@ const router = createRouter({
   routes: [
     { path: "/office", name: "office", component: ChatWorkbenchView },
     { path: "/", redirect: { name: "login" } },
+    { path: "/whaleland", redirect: { name: "login" } },
+    { path: "/whaleland/", redirect: { name: "login" } },
+    { path: "/whaleland/tools/transfer", redirect: { name: "transfer" } },
+    { path: "/whaleland/bookmarks", redirect: { name: "bookmarks" } },
+    { path: "/whaleland/login", redirect: { name: "login" } },
     { path: "/tools/transfer", name: "transfer", component: TransferView, meta: { requiresAuth: true } },
     { path: "/bookmarks", name: "bookmarks", component: BookmarksView, meta: { requiresAuth: true, space: "star", title: "Whaleland" } },
     { path: "/login", name: "login", component: LoginView },
