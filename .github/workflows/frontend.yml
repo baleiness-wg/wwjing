@@ -95,12 +95,18 @@ jobs:
             echo "Staged files:"
             find "$staging" -maxdepth 2 -type f | sort
 
-            test -f "$staging/index.html"
+            test -f "$staging/office/index.html"
+            test -f "$staging/whaleland/index.html"
+            test -f "$staging/office-manifest.webmanifest"
+            test -f "$staging/whaleland-manifest.webmanifest"
             test -d "$staging/assets"
             find "$target" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
             cp -a "$staging"/. "$target"/
             rm -rf "$staging" /tmp/web-dist.tar.gz
-            test -f "$target/index.html"
+            test -f "$target/office/index.html"
+            test -f "$target/whaleland/index.html"
+            test -f "$target/office-manifest.webmanifest"
+            test -f "$target/whaleland-manifest.webmanifest"
             test -d "$target/assets"
             echo "Published frontend files:"
             find "$target" -maxdepth 2 -type f | sort
