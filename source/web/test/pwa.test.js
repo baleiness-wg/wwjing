@@ -9,19 +9,18 @@ const officeManifest = JSON.parse(readFileSync(publicFile("office-manifest.webma
 
 test("PWA 清单和图标可从部署子路径解析", () => {
   const base = new URL("https://example.com/wwjing/whaleland-manifest.webmanifest");
-  assert.equal(new URL(manifest.start_url, base).pathname, "/wwjing/tools/transfer");
-  assert.equal(new URL(manifest.scope, base).pathname, "/wwjing/");
+  assert.equal(new URL(manifest.start_url, base).pathname, "/wwjing/whaleland/");
+  assert.equal(new URL(manifest.scope, base).pathname, "/wwjing/whaleland/");
   assert.equal(new URL(officeManifest.start_url, base).pathname, "/wwjing/office/");
   assert.equal(new URL(officeManifest.scope, base).pathname, "/wwjing/office/");
   assert.equal(officeManifest.name, "Wwjing Office");
-  assert.equal(officeManifest.icons[0].src, "office-excel.svg");
+  assert.equal(officeManifest.icons[0].src, "/wwjing/office-excel.svg");
   assert.equal(officeManifest.icons[0].type, "image/svg+xml");
   assert.equal(manifest.display, "standalone");
-  assert.equal(manifest.icons[0].src, "whale.svg");
+  assert.equal(manifest.icons[0].src, "/wwjing/whale.svg");
   assert.equal(manifest.icons[0].type, "image/svg+xml");
-  const html = readFileSync(new URL("../src/apps/index.html", import.meta.url), "utf8");
-  assert.match(html, /whaleland-manifest\.webmanifest/);
-  assert.match(html, /src="\/main\.js"/);
+  assert.match(readFileSync(new URL("../src/apps/whaleland/index.html", import.meta.url), "utf8"), /whaleland-manifest\.webmanifest/);
+  assert.match(readFileSync(new URL("../src/apps/office/index.html", import.meta.url), "utf8"), /office-manifest\.webmanifest/);
 });
 
 test("Service Worker 只处理应用导航，断网返回提示", async () => {
