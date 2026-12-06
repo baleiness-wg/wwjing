@@ -16,7 +16,8 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       input: {
-        app: resolve(appsDir, "index.html")
+        whaleland: resolve(appsDir, "whaleland/index.html"),
+        office: resolve(appsDir, "office/index.html")
       }
     }
   },

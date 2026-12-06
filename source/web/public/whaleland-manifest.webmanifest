@@ -3,12 +3,12 @@
   "name": "Whaleland",
   "short_name": "Whaleland",
   "description": "Whaleland 收藏与传输工作台",
-  "start_url": "/wwjing/tools/transfer",
-  "scope": "/wwjing/",
+  "start_url": "/wwjing/whaleland/",
+  "scope": "/wwjing/whaleland/",
   "display": "standalone",
   "background_color": "#f5f7f4",
   "theme_color": "#155e56",
   "icons": [
-    { "src": "whale.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "/wwjing/whale.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
   ]
 }
