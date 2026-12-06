@@ -26,7 +26,6 @@ Widget getRootWidget() {
   late final AppState state;
   final api = ApiClient(
     baseUrl: AppConfig.apiBaseUrl,
-    space: appConfig.space,
     tokenStore: tokenStore,
     onUnauthorized: () => state.handleUnauthorized(),
   );
@@ -212,7 +211,6 @@ class _BookmarkAppState extends State<BookmarkApp> with WidgetsBindingObserver {
       builder: (_) => AiChatSheet(
         api: state.api,
         directoryContext: {
-          'space': widget.appConfig.space,
           'profileDescription': state.profileDescription,
           'directoryId': directoryId,
           'directoryName': directoryName,

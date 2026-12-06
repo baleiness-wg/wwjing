@@ -40,7 +40,6 @@ void main() {
         AppState(
             api: ApiClient(
               baseUrl: 'https://api.example/api',
-              space: 'kitchen',
               tokenStore: tokens,
               httpClient: MockClient((_) async => http.Response('{}', 200)),
             ),
@@ -68,7 +67,7 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
         value: state,
-        child: const MaterialApp(home: HomePage(appConfig: AppConfig.kitchen)),
+        child: const MaterialApp(home: HomePage(appConfig: AppConfig.current)),
       ),
     );
   }
@@ -80,14 +79,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(Drawer), findsOneWidget);
     expect(find.byType(FolderNavigation), findsOneWidget);
-    expect(find.text('疯狂的厨房'), findsOneWidget);
+    expect(find.text('Whaleland'), findsOneWidget);
   });
 
   testWidgets('宽屏常驻显示目录栏和目录操作入口', (tester) async {
     await pumpHome(tester, const Size(1000, 800));
     expect(find.byType(Drawer), findsNothing);
     expect(find.byType(FolderNavigation), findsOneWidget);
-    expect(find.text('疯狂的厨房'), findsOneWidget);
+    expect(find.text('Whaleland'), findsOneWidget);
     expect(find.byTooltip('新建根目录'), findsOneWidget);
     expect(find.byTooltip('目录操作'), findsOneWidget);
     expect(find.byTooltip('更多操作'), findsOneWidget);
@@ -252,13 +251,12 @@ void main() {
     expect(cards.every((card) => card.color == surface), isTrue);
   });
 
-  testWidgets('kitchen 显示随机弹窗且 star 隐藏随机入口', (tester) async {
+  testWidgets('统一收藏显示随机弹窗', (tester) async {
     final tokens = MemoryTokenStore('Bearer token');
     state =
         AppState(
             api: ApiClient(
               baseUrl: 'https://api.example/api',
-              space: 'kitchen',
               tokenStore: tokens,
               httpClient: MockClient((request) async {
                 if (request.url.path.endsWith('/random')) {
@@ -293,7 +291,7 @@ void main() {
       ChangeNotifierProvider.value(
         value: state,
         child: MaterialApp(
-          home: HomePage(appConfig: AppConfig.kitchen, linkLauncher: launcher),
+           home: HomePage(appConfig: AppConfig.current, linkLauncher: launcher),
         ),
       ),
     );
@@ -331,13 +329,6 @@ void main() {
 
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
-    await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: state,
-        child: const MaterialApp(home: HomePage(appConfig: AppConfig.star)),
-      ),
-    );
-    expect(find.byKey(const Key('random-bookmark-button')), findsOneWidget);
   });
 
   testWidgets('登录页面显示当前应用名称与注册按钮', (tester) async {
@@ -346,7 +337,6 @@ void main() {
         AppState(
             api: ApiClient(
               baseUrl: 'https://api.example/api',
-              space: 'kitchen',
               tokenStore: tokens,
               httpClient: MockClient((request) async {
                 if (request.url.path.endsWith('/auth/register')) {
@@ -379,14 +369,14 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
         value: state,
-        child: const MaterialApp(home: LoginPage(appConfig: AppConfig.kitchen)),
+         child: const MaterialApp(home: LoginPage(appConfig: AppConfig.current)),
       ),
     );
 
-    expect(find.text('疯狂的厨房'), findsOneWidget);
+    expect(find.text('Whaleland'), findsOneWidget);
     expect(find.byKey(const Key('login-button')), findsOneWidget);
     expect(find.byKey(const Key('switch-mode-button')), findsOneWidget);
-    expect(find.byIcon(Icons.restaurant_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.water_drop_rounded), findsOneWidget);
 
     // 切换到注册模式
     await tester.tap(find.byKey(const Key('switch-mode-button')));
@@ -413,7 +403,6 @@ void main() {
         AppState(
             api: ApiClient(
               baseUrl: 'https://api.example/api',
-              space: 'star',
               tokenStore: starTokens,
               httpClient: MockClient((_) async => http.Response('{}', 200)),
             ),
@@ -430,7 +419,7 @@ void main() {
           key: Key('star-app'),
           home: LoginPage(
             key: Key('star-login-page'),
-            appConfig: AppConfig.star,
+             appConfig: AppConfig.current,
           ),
         ),
       ),
@@ -446,7 +435,6 @@ void main() {
         AppState(
             api: ApiClient(
               baseUrl: 'https://api.example/api',
-              space: 'kitchen',
               tokenStore: tokens,
               httpClient: MockClient((_) async => http.Response('{}', 200)),
             ),
@@ -465,7 +453,7 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
         value: state,
-        child: const MaterialApp(home: HomePage(appConfig: AppConfig.kitchen)),
+        child: const MaterialApp(home: HomePage(appConfig: AppConfig.current)),
       ),
     );
     await tester.pump();

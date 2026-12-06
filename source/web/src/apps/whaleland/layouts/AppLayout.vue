@@ -18,7 +18,6 @@ import {
 } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import { changePassword, getProfile, updateProfile } from "../../../shared/api/auth";
-import { getAllBookmarkItems } from "../../../shared/api/bookmarks";
 import AiChatPanel from "../../../shared/components/AiChatPanel.vue";
 
 const router = useRouter();
@@ -37,7 +36,6 @@ const profileLoading = ref(false);
 const profileDescription = ref("");
 const bookmarkLocation = ref("");
 const aiChatVisible = ref(false);
-const aiItems = ref([]);
 const whalePosition = reactive({ right: 24, top: 140 });
 const draggingWhale = ref(false);
 let whaleStart = null;
@@ -53,30 +51,13 @@ const navigationItems = [
   { path: "/bookmarks", label: "Bookmarks", icon: Star }
 ];
 
-function buildAiItems(items) {
-  const compact = items.map((item) => ({
-    id: String(item.id || ""),
-    title: String(item.title || "").slice(0, 300),
-    description: String(item.description || "").slice(0, 300),
-    sourceHost: String(item.sourceUrl || "").slice(0, 120),
-    sourceUrl: String(item.sourceUrl || "").slice(0, 800),
-    folderPath: String(item.folderPath || "").slice(0, 200)
-  }));
-  while (compact.length && JSON.stringify(compact).length > 70000) compact.pop();
-  return compact;
-}
-
 const isToolsActive = computed(() => route.path === "/tools");
 const isTransferActive = computed(() => route.path === "/tools/transfer");
 const isBookmarksActive = computed(() => route.path.startsWith("/bookmarks"));
-const aiSpace = computed(() => route.meta.space || "star");
 const aiContext = computed(() => ({
-  space: aiSpace.value,
   directoryId: null,
   directoryName: "全部收藏",
-  directoryPath: "全部收藏",
-  loadedItemCount: aiItems.value.length,
-  items: buildAiItems(aiItems.value)
+  directoryPath: "全部收藏"
 }));
 
 watch(
@@ -149,26 +130,14 @@ function openGlobalAiChat() {
   aiChatVisible.value = !aiChatVisible.value;
 }
 
-async function loadAiItems() {
-  if (!localStorage.getItem("wwjing_token")) return;
-  try {
-    const result = await getAllBookmarkItems({}, aiSpace.value);
-    aiItems.value = result.items || [];
-  } catch {
-    aiItems.value = [];
-  }
-}
-
 onMounted(() => {
   window.addEventListener("wwjing:bookmark-location", updateBookmarkLocation);
   window.addEventListener("wwjing:open-ai-chat", openGlobalAiChat);
-  loadAiItems();
 });
 onBeforeUnmount(() => {
   window.removeEventListener("wwjing:bookmark-location", updateBookmarkLocation);
   window.removeEventListener("wwjing:open-ai-chat", openGlobalAiChat);
 });
-watch(aiSpace, loadAiItems);
 
 function beginWhaleDrag(event) {
   event.currentTarget?.setPointerCapture?.(event.pointerId);

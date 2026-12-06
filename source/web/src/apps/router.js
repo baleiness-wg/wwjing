@@ -16,7 +16,7 @@ const router = createRouter({
     { path: "/whaleland/bookmarks", redirect: { name: "bookmarks" } },
     { path: "/whaleland/login", redirect: { name: "login" } },
     { path: "/tools/transfer", name: "transfer", component: TransferView, meta: { requiresAuth: true } },
-    { path: "/bookmarks", name: "bookmarks", component: BookmarksView, meta: { requiresAuth: true, space: "star", title: "Whaleland" } },
+    { path: "/bookmarks", name: "bookmarks", component: BookmarksView, meta: { requiresAuth: true, title: "Whaleland" } },
     { path: "/login", name: "login", component: LoginView },
     { path: "/:pathMatch(.*)*", name: "not-found", component: NotFoundView }
   ]

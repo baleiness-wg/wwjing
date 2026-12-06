@@ -194,7 +194,6 @@ void main() {
   final tokenStore = SecureTokenStore();
   final api = ApiClient(
     baseUrl: AppConfig.apiBaseUrl,
-    space: config.space,
     tokenStore: tokenStore,
   );
   final state = AppState(

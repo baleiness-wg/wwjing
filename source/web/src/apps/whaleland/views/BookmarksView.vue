@@ -1,6 +1,5 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   ArrowDown,
@@ -37,11 +36,6 @@ import {
   pinBookmarkItem,
   uploadBookmarkImage
 } from "../../../shared/api/bookmarks";
-
-const route = useRoute();
-const currentSpace = computed(() => route.meta.space || "star");
-const currentTitle = computed(() => route.meta.title || (currentSpace.value === "cookie" ? "疯狂的厨房" : "Whaleland"));
-
 
 const pageSize = 12;
 const folders = ref([]);
@@ -84,18 +78,6 @@ const previewImageIndex = ref(0);
 const bulkFolderIds = ref([]);
 const draggingItemId = ref(null);
 
-watch(
-  () => currentSpace.value,
-  async () => {
-    activeFolderId.value = undefined;
-    query.value = "";
-    page.value = 1;
-    selectedIds.value = [];
-    await loadFolders();
-    await loadItems();
-  }
-);
-
 const folderMap = computed(() => new Map(folders.value.map((folder) => [String(folder.id), folder])));
 const pinnedFolderExpandedKeys = computed(() => {
   const expanded = new Set();
@@ -127,7 +109,7 @@ const activeTitle = computed(() => {
   if (activeFolder.value) return activeFolder.value.name;
   return "全部收藏";
 });
-const folderViewKey = computed(() => `${currentSpace.value}:${activeFolderId.value === undefined ? "all" : activeFolderId.value === null ? "uncategorized" : activeFolderId.value}`);
+const folderViewKey = computed(() => `${activeFolderId.value === undefined ? "all" : activeFolderId.value === null ? "uncategorized" : activeFolderId.value}`);
 const selectedItems = computed(() => items.value.filter((item) => selectedIds.value.includes(String(item.id))));
 const previewHost = computed(() => sourceHost(itemForm.sourceUrl));
 
@@ -242,7 +224,7 @@ const folderMoveOptions = computed(() => {
 async function loadFolders() {
   loadingFolders.value = true;
   try {
-    const result = await getBookmarkFolders(currentSpace.value);
+    const result = await getBookmarkFolders();
     folders.value = result.folders || [];
     if (activeFolderId.value && !folderMap.value.has(String(activeFolderId.value))) {
       activeFolderId.value = undefined;
@@ -258,7 +240,6 @@ async function loadFolders() {
 
 async function loadItems() {
   const requestSequence = ++itemsRequestSequence;
-  const requestedSpace = currentSpace.value;
   const requestedFolderId = activeFolderId.value;
   const requestedPage = page.value;
   const requestedQuery = query.value.trim();
@@ -273,9 +254,8 @@ async function loadItems() {
       filters.folderId = requestedFolderId;
       filters.includeDescendants = true;
     }
-    const result = await getBookmarkItems(filters, requestedSpace);
+    const result = await getBookmarkItems(filters);
     const isCurrentRequest = requestSequence === itemsRequestSequence
-      && requestedSpace === currentSpace.value
       && requestedFolderKey === (activeFolderId.value === undefined ? "all" : activeFolderId.value === null ? "uncategorized" : String(activeFolderId.value))
       && requestedPage === page.value
       && requestedQuery === query.value.trim();
@@ -308,7 +288,7 @@ function searchItems() {
 
 async function toggleItemPin(item) {
   try {
-    await pinBookmarkItem(item.id, activeFolderId.value, !item.pinned, currentSpace.value);
+    await pinBookmarkItem(item.id, activeFolderId.value, !item.pinned);
     ElMessage.success(item.pinned ? "已取消置顶" : "已置顶到对应目录");
     await loadItems();
   } catch (error) {
@@ -351,7 +331,7 @@ async function loadFolderShares(folder = folderShareTarget.value) {
   if (!folder) return;
   loadingFolderShares.value = true;
   try {
-    const result = await getBookmarkFolderShares(folder.id, currentSpace.value);
+    const result = await getBookmarkFolderShares(folder.id);
     folderShares.value = result.shares || [];
   } catch (error) { ElMessage.error(error.message); }
   finally { loadingFolderShares.value = false; }
@@ -360,7 +340,7 @@ async function loadFolderShares(folder = folderShareTarget.value) {
 async function removeFolderShare(share) {
   if (!folderShareTarget.value) return;
   try {
-    await removeBookmarkFolderShare(folderShareTarget.value.id, share.userId, currentSpace.value);
+    await removeBookmarkFolderShare(folderShareTarget.value.id, share.userId);
     await loadFolderShares();
     ElMessage.success(`已取消共享给 ${share.username}`);
   } catch (error) { ElMessage.error(error.message); }
@@ -368,7 +348,7 @@ async function removeFolderShare(share) {
 
 async function toggleFolderPin(folder) {
   try {
-    await updateBookmarkFolder(folder.id, { pinned: !folder.pinned }, currentSpace.value);
+    await updateBookmarkFolder(folder.id, { pinned: !folder.pinned });
     await loadFolders();
     ElMessage.success(folder.pinned ? "已取消置顶" : "目录已置顶");
   } catch (error) {
@@ -379,7 +359,7 @@ async function toggleFolderPin(folder) {
 async function submitFolderShare() {
   if (!folderShareUsername.value.trim() || !folderShareTarget.value) return;
   try {
-    await shareBookmarkFolder(folderShareTarget.value.id, folderShareUsername.value.trim(), currentSpace.value);
+    await shareBookmarkFolder(folderShareTarget.value.id, folderShareUsername.value.trim());
     folderShareDialogVisible.value = false;
     await loadFolderShares();
     ElMessage.success("目录已共享");
@@ -396,8 +376,8 @@ async function saveFolder() {
   };
   try {
     let createdFolder;
-    if (folderDialogMode.value === "create") createdFolder = await createBookmarkFolder(data, currentSpace.value);
-    else await updateBookmarkFolder(folderForm.id, data, currentSpace.value);
+    if (folderDialogMode.value === "create") createdFolder = await createBookmarkFolder(data);
+    else await updateBookmarkFolder(folderForm.id, data);
     folderDialogVisible.value = false;
     ElMessage.success(folderDialogMode.value === "create" ? "目录已创建" : "目录已更新");
     await loadFolders();
@@ -418,7 +398,7 @@ async function dropItemOnFolder(folderId) {
   const itemId = draggingItemId.value;
   draggingItemId.value = null;
   try {
-    await updateBookmarkItem(itemId, { folderIds: folderId ? [folderId] : [] }, currentSpace.value);
+    await updateBookmarkItem(itemId, { folderIds: folderId ? [folderId] : [] });
     ElMessage.success(folderId ? "收藏已移动" : "收藏已移入灵感");
     await Promise.all([loadFolders(), loadItems()]);
   } catch (error) {
@@ -433,7 +413,7 @@ async function removeFolder(folder) {
       confirmButtonText: "删除",
       cancelButtonText: "取消"
     });
-    await deleteBookmarkFolder(folder.id, currentSpace.value);
+    await deleteBookmarkFolder(folder.id);
     if (String(activeFolderId.value) === String(folder.id)) activeFolderId.value = undefined;
     ElMessage.success("目录已删除");
     await Promise.all([loadFolders(), loadItems()]);
@@ -452,7 +432,7 @@ async function moveFolderStep(folder, direction) {
   [siblings[index], siblings[targetIndex]] = [siblings[targetIndex], siblings[index]];
   try {
     for (let position = 0; position < siblings.length; position += 1) {
-      await updateBookmarkFolder(siblings[position].id, { position }, currentSpace.value);
+      await updateBookmarkFolder(siblings[position].id, { position });
     }
     await loadFolders();
   } catch (error) {
@@ -480,7 +460,7 @@ function openCreateItem() {
 async function openEditItem(item) {
   let latest = item;
   try {
-    const result = await getBookmarkItem(item.id, currentSpace.value);
+    const result = await getBookmarkItem(item.id);
     latest = result.item || result;
   } catch (error) {
     ElMessage.error(error.message);
@@ -510,7 +490,7 @@ async function uploadItemImage(event) {
     return;
   }
   try {
-    const result = await uploadBookmarkImage(itemForm.id, file, currentSpace.value);
+    const result = await uploadBookmarkImage(itemForm.id, file);
     itemImages.value = result.images || [...itemImages.value, result.image];
     itemForm.coverUrl = itemImages.value[0] || "";
     ElMessage.success("图片已上传");
@@ -560,16 +540,16 @@ async function submitItem(allowDuplicate = false) {
   saving.value = true;
   try {
     if (itemDialogMode.value === "create") {
-      const created = await createBookmarkItem({ ...data, allowDuplicate }, currentSpace.value);
+      const created = await createBookmarkItem({ ...data, allowDuplicate });
       const itemId = created?.item?.id || created?.id;
       if (itemId) {
         for (const file of pendingImages.value) {
-          const result = await uploadBookmarkImage(itemId, file, currentSpace.value);
+          const result = await uploadBookmarkImage(itemId, file);
           itemImages.value = result.images || itemImages.value;
         }
       }
     }
-    else await updateBookmarkItem(itemForm.id, data, currentSpace.value);
+    else await updateBookmarkItem(itemForm.id, data);
     itemDialogVisible.value = false;
     ElMessage.success(itemDialogMode.value === "create" ? "收藏已创建" : "收藏已更新");
     await loadItems();
@@ -602,7 +582,7 @@ async function removeItems(targetItems = selectedItems.value) {
       confirmButtonText: "删除",
       cancelButtonText: "取消"
     });
-    const results = await Promise.allSettled(targetItems.map((item) => deleteBookmarkItem(item.id, currentSpace.value)));
+    const results = await Promise.allSettled(targetItems.map((item) => deleteBookmarkItem(item.id)));
     const failed = results.filter((result) => result.status === "rejected");
     if (failed.length) ElMessage.error(`${failed.length} 条收藏删除失败`);
     else ElMessage.success("收藏已删除");
@@ -621,7 +601,7 @@ function openMoveItems(targetItems = selectedItems.value) {
 async function moveItems() {
   saving.value = true;
   const results = await Promise.allSettled(
-    selectedItems.value.map((item) => updateBookmarkItem(item.id, { folderIds: [...bulkFolderIds.value] }, currentSpace.value))
+    selectedItems.value.map((item) => updateBookmarkItem(item.id, { folderIds: [...bulkFolderIds.value] }))
   );
   const failed = results.filter((result) => result.status === "rejected");
   if (failed.length) ElMessage.error(`${failed.length} 条收藏移动失败`);
@@ -669,7 +649,7 @@ async function fetchRandomDish() {
     const folderIds = selectedRandomFolderId.value === "all" || selectedRandomFolderId.value === "uncategorized"
       ? []
       : [...descendantIds(selectedRandomFolderId.value)];
-    const res = await getRandomBookmark(currentSpace.value, "", folderIds, selectedRandomFolderId.value === "uncategorized");
+    const res = await getRandomBookmark("", folderIds, selectedRandomFolderId.value === "uncategorized");
     randomItem.value = res?.item || null;
     if (!randomItem.value) {
       ElMessage.info("所选目录中暂无可推荐的内容");

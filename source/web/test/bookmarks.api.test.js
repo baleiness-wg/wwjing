@@ -90,17 +90,17 @@ test("网页元数据检测请求符合服务端契约", async () => {
   assert.deepEqual(JSON.parse(request.options.body), { sourceUrl: "https://example.com/article" });
 });
 
-test("支持指定 space 查询目录及随机菜谱请求", async () => {
-  await getBookmarkFolders("kitchen");
+test("目录及随机收藏请求不携带 space 参数", async () => {
+  await getBookmarkFolders();
   const folderReq = requests.shift();
   const folderUrl = new URL(folderReq.url, "https://example.test");
   assert.equal(folderUrl.pathname, "/api/bookmarks/folders");
-  assert.equal(folderUrl.searchParams.get("space"), "kitchen");
+  assert.equal(folderUrl.searchParams.has("space"), false);
 
-  await getRandomBookmark("kitchen", "2");
+  await getRandomBookmark("2");
   const randomReq = requests.shift();
   const randomUrl = new URL(randomReq.url, "https://example.test");
   assert.equal(randomUrl.pathname, "/api/bookmarks/random");
-  assert.equal(randomUrl.searchParams.get("space"), "kitchen");
+  assert.equal(randomUrl.searchParams.has("space"), false);
   assert.equal(randomUrl.searchParams.get("folderId"), "2");
 });
