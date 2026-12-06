@@ -7,7 +7,7 @@ import LoginView from "./whaleland/views/LoginView.vue";
 import NotFoundView from "./whaleland/views/NotFoundView.vue";
 
 const route = useRoute();
-const isOfficePage = computed(() => route.name === "office");
+const isOfficePage = computed(() => window.location.pathname.startsWith(`${import.meta.env.BASE_URL}office/`));
 const isLoginPage = computed(() => route.name === "login");
 const isNotFoundPage = computed(() => route.name === "not-found");
 </script>
