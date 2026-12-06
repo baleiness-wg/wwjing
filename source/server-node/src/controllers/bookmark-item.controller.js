@@ -7,7 +7,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 
 
 async function list(req, res, next) {
   try {
-    res.json(await itemService.list(req.auth.sub, { ...req.query, space: req.query.space || "star" }));
+    res.json(await itemService.list(req.auth.sub, req.query));
   } catch (error) {
     next(error);
   }
@@ -15,7 +15,7 @@ async function list(req, res, next) {
 
 async function create(req, res, next) {
   try {
-    const item = await itemService.create(req.auth.sub, { ...req.body, space: req.body.space || "star" });
+    const item = await itemService.create(req.auth.sub, req.body);
     (req.log || logger).info({ userId: req.auth.sub, itemId: item.id }, "bookmark item created");
     res.status(201).json({ item });
   } catch (error) {
@@ -25,7 +25,7 @@ async function create(req, res, next) {
 
 async function get(req, res, next) {
   try {
-    res.json({ item: await itemService.get(req.auth.sub, req.params.id, req.query.space || "star") });
+    res.json({ item: await itemService.get(req.auth.sub, req.params.id) });
   } catch (error) {
     next(error);
   }
@@ -33,7 +33,7 @@ async function get(req, res, next) {
 
 async function update(req, res, next) {
   try {
-    const item = await itemService.update(req.auth.sub, req.params.id, { ...req.body, space: req.body.space || "star" });
+    const item = await itemService.update(req.auth.sub, req.params.id, req.body);
     (req.log || logger).info({ userId: req.auth.sub, itemId: item.id }, "bookmark item updated");
     res.json({ item });
   } catch (error) {
@@ -43,7 +43,7 @@ async function update(req, res, next) {
 
 async function remove(req, res, next) {
   try {
-    await itemService.remove(req.auth.sub, req.params.id, req.query.space || req.body?.space || "star");
+    await itemService.remove(req.auth.sub, req.params.id);
     (req.log || logger).info({ userId: req.auth.sub, itemId: req.params.id }, "bookmark item deleted");
     res.status(204).send();
   } catch (error) {
@@ -56,7 +56,7 @@ async function pin(req, res, next) {
     if (typeof req.body?.pinned !== "boolean") {
       return res.status(400).json({ error: { code: "INVALID_INPUT", message: "pinned 必须是布尔值" } });
     }
-    await itemService.pin(req.auth.sub, req.params.id, req.body.folderId, req.body.pinned, req.body?.space || "star");
+    await itemService.pin(req.auth.sub, req.params.id, req.body.folderId, req.body.pinned);
     res.status(204).send();
   } catch (error) {
     (req.log || logger).error({ userId: req.auth?.sub, itemId: req.params.id, folderId: req.body?.folderId, code: error.code, message: error.message }, "bookmark item pin failed");
@@ -67,7 +67,7 @@ async function pin(req, res, next) {
 const uploadImages = [upload.single("image"), async (req, res, next) => {
   try {
     (req.log || logger).info({ userId: req.auth.sub, itemId: req.params.id, hasFile: Boolean(req.file), fileSize: req.file?.size, mime: req.file?.mimetype }, "bookmark image upload started");
-    const item = await itemService.get(req.auth.sub, req.params.id, req.body?.space || "star");
+    const item = await itemService.get(req.auth.sub, req.params.id);
     const uploaded = await oss.upload(req.auth.sub, item.id, req.file);
     (req.log || logger).info({ userId: req.auth.sub, itemId: item.id, objectKey: uploaded.key }, "bookmark image uploaded to oss");
     const images = [
@@ -75,7 +75,6 @@ const uploadImages = [upload.single("image"), async (req, res, next) => {
       uploaded.key
     ];
     const updated = await itemModel.update(req.auth.sub, item.id, {
-      space: req.body?.space || "star",
       folderId: item.folderId,
       folderIds: item.folderIds || [],
       title: item.title,

@@ -60,15 +60,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final effectiveAppName =
-        widget.appConfig?.appName ??
-        (const String.fromEnvironment('APP_TYPE').isNotEmpty
-            ? AppConfig.current.appName
-            : 'Whaleland');
-    final isKitchen =
-        widget.appConfig?.type == AppType.kitchen ||
-        (widget.appConfig == null &&
-            const String.fromEnvironment('APP_TYPE') == 'kitchen');
+    final effectiveAppName = widget.appConfig?.appName ?? AppConfig.current.appName;
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
@@ -83,9 +75,7 @@ class _LoginPageState extends State<LoginPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Icon(
-                        isKitchen
-                            ? Icons.restaurant_rounded
-                            : Icons.water_drop_rounded,
+                        Icons.water_drop_rounded,
                         size: 52,
                         color: Theme.of(context).colorScheme.primary,
                       ),

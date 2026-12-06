@@ -20,14 +20,12 @@ class ApiException implements Exception {
 class ApiClient {
   ApiClient({
     required this.baseUrl,
-    required this.space,
     required this.tokenStore,
     http.Client? httpClient,
     this.onUnauthorized,
   }) : _http = httpClient ?? http.Client();
 
   final String baseUrl;
-  final String space;
   final TokenStore tokenStore;
   final http.Client _http;
   final Future<void> Function()? onUnauthorized;
@@ -88,7 +86,6 @@ class ApiClient {
     final data = await _request(
       'GET',
       '/bookmarks/folders',
-      query: {'space': space},
     );
     final raw = data is List
         ? data
@@ -105,7 +102,7 @@ class ApiClient {
     final data = await _request(
       'POST',
       '/bookmarks/folders',
-      body: {'name': name, 'parentId': parentId, 'space': space},
+      body: {'name': name, 'parentId': parentId},
     );
     return BookmarkFolder.fromJson(_unwrap(data, 'folder'));
   }
@@ -114,7 +111,7 @@ class ApiClient {
     await _request(
       'PATCH',
       '/bookmarks/folders/$id',
-      body: {...changes, 'space': space},
+      body: changes,
     );
   }
 
@@ -125,7 +122,7 @@ class ApiClient {
     await _request(
       'POST',
       '/bookmarks/folders/$id/shares',
-      body: {'username': username, 'space': space},
+      body: {'username': username},
     );
   }
 
@@ -133,7 +130,6 @@ class ApiClient {
     final data = await _request(
       'GET',
       '/bookmarks/folders/$id/shares',
-      query: {'space': space},
     );
     final shares = (data as Map<String, dynamic>)['shares'];
     return (shares as List? ?? const [])
@@ -145,12 +141,11 @@ class ApiClient {
     await _request(
       'DELETE',
       '/bookmarks/folders/$id/shares/$userId',
-      query: {'space': space},
     );
   }
 
   Future<void> deleteFolder(String id) async {
-    await _request('DELETE', '/bookmarks/folders/$id?space=$space');
+    await _request('DELETE', '/bookmarks/folders/$id');
   }
 
   Future<List<InspirationEntry>> getInspirations() async {
@@ -176,7 +171,6 @@ class ApiClient {
         'description': content,
         'title': title,
         'folderId': folderId,
-        'space': space,
       },
     ) as Map<String, dynamic>;
     return InspirationEntry.fromBookmarkItem(
@@ -199,7 +193,6 @@ class ApiClient {
         'description': content,
         'title': title,
         'folderId': folderId,
-        'space': space,
       },
     ) as Map<String, dynamic>;
     return InspirationEntry.fromBookmarkItem(
@@ -231,7 +224,6 @@ class ApiClient {
     final params = <String, String>{
       'page': '$page',
       'pageSize': '$pageSize',
-      'space': space,
     };
     if (folderId != null) params['folderId'] = folderId;
     if (includeDescendants) params['includeDescendants'] = 'true';
@@ -286,7 +278,6 @@ class ApiClient {
             : draft.description.trim(),
         'folderId': draft.folderId,
         'folderIds': draft.folderIds,
-        'space': space,
         'images': draft.images,
         'allowDuplicate': allowDuplicate,
       },
@@ -304,7 +295,7 @@ class ApiClient {
   }
 
   Future<BookmarkItem?> getRandomItem({Iterable<String>? folderIds}) async {
-    final query = <String, String>{'space': space};
+    final query = <String, String>{};
     if (folderIds != null && folderIds.isNotEmpty) {
       query['folderIds'] = folderIds.join(',');
     }
@@ -335,7 +326,7 @@ class ApiClient {
     await _request(
       'PATCH',
       '/bookmarks/items/$id',
-      body: {...changes, 'space': space},
+      body: changes,
     );
   }
 
@@ -343,18 +334,17 @@ class ApiClient {
     final data = await _request(
       'GET',
       '/bookmarks/items/$id',
-      query: {'space': space},
     ) as Map<String, dynamic>;
     return BookmarkItem.fromJson(data['item'] as Map<String, dynamic>);
   }
 
   Future<void> deleteItem(String id) async {
-    await _request('DELETE', '/bookmarks/items/$id?space=$space');
+    await _request('DELETE', '/bookmarks/items/$id');
   }
 
   Future<List<String>> uploadItemImage(String id, String path) async {
     debugPrint(
-      '[ApiClient] POST /bookmarks/items/$id/images file=$path space=$space',
+      '[ApiClient] POST /bookmarks/items/$id/images file=$path',
     );
     final token = await tokenStore.read();
     final request =
@@ -365,7 +355,6 @@ class ApiClient {
           ..headers['Authorization'] = token == null
               ? ''
               : (token.startsWith('Bearer ') ? token : 'Bearer $token')
-          ..fields['space'] = space
           ..files.add(await http.MultipartFile.fromPath('image', path));
     final response = await http.Response.fromStream(await _http.send(request));
     debugPrint(
@@ -375,11 +364,11 @@ class ApiClient {
     return (data['images'] as List? ?? const []).whereType<String>().toList();
   }
 
-  Future<void> pinItem(String id, String folderId, bool pinned) async {
+  Future<void> pinItem(String id, String? folderId, bool pinned) async {
     await _request(
       'PATCH',
       '/bookmarks/items/$id/pin',
-      body: {'folderId': folderId, 'pinned': pinned, 'space': space},
+      body: {'folderId': folderId, 'pinned': pinned},
     );
   }
 

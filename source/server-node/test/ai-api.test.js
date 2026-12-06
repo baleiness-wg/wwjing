@@ -5,6 +5,7 @@ const jwt = require("jsonwebtoken");
 const app = require("../src/app");
 const config = require("../src/config");
 const aiService = require("../src/services/ai.service");
+const bookmarkItemService = require("../src/services/bookmark-item.service");
 
 async function withServer(callback) {
   const server = http.createServer(app);
@@ -21,7 +22,7 @@ function token() {
 }
 
 const body = {
-  context: { space: "star", directoryId: "1", directoryName: "技术", directoryPath: "技术", items: [] },
+  context: { directoryId: "1", directoryName: "技术", directoryPath: "技术", items: [] },
   message: "请总结当前目录",
   history: []
 };
@@ -47,10 +48,15 @@ test("AI route rejects unauthenticated and invalid requests", async () => {
 
 test("AI route uses authenticated subject and returns provider answer", async () => {
   const originalChat = aiService.chat;
+  const originalList = bookmarkItemService.list;
   let received;
   aiService.chat = async (input) => {
     received = input;
     return { answer: "目录分析结果", truncated: false, context: input.context };
+  };
+  bookmarkItemService.list = async (userId, input) => {
+    assert.equal(userId, "42");
+    return { total: 1, items: [{ id: "owned", title: "服务端收藏", sourceUrl: "https://example.com/owned" }] };
   };
   try {
     await withServer(async (baseUrl) => {
@@ -62,30 +68,38 @@ test("AI route uses authenticated subject and returns provider answer", async ()
       assert.equal(response.status, 200);
       assert.deepEqual(await response.json(), { answer: "目录分析结果", truncated: false });
       assert.equal(received.message, body.message);
-      assert.equal(received.context.space, "star");
+      assert.deepEqual(received.context.items, [{ id: "owned", title: "服务端收藏", sourceUrl: "https://example.com/owned" }]);
     });
   } finally {
     aiService.chat = originalChat;
+    bookmarkItemService.list = originalList;
   }
 });
 
-test("mock Agnes integration keeps space and directory context across conversations", async () => {
+test("mock Agnes integration keeps directory context across conversations", async () => {
   const originalChat = aiService.chat;
+  const originalList = bookmarkItemService.list;
   const received = [];
   aiService.chat = async (input) => {
     received.push(input);
     return {
-      answer: `${input.context.space}/${input.context.directoryId}: ${input.message}`,
+      answer: `${input.context.directoryId}: ${input.message}`,
       truncated: false,
       context: input.context
     };
   };
+  bookmarkItemService.list = async (userId, input) => ({
+    total: 0,
+    items: [],
+    userId,
+    input
+  });
   try {
     await withServer(async (baseUrl) => {
       const headers = { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" };
       for (const context of [
-        { space: "star", directoryId: "star-1", directoryName: "技术", directoryPath: "技术", items: [] },
-        { space: "kitchen", directoryId: "kitchen-2", directoryName: "晚餐", directoryPath: "菜谱 / 晚餐", items: [] }
+        { directoryId: "tech-1", directoryName: "技术", directoryPath: "技术", items: [] },
+        { directoryId: "dinner-2", directoryName: "晚餐", directoryPath: "菜谱 / 晚餐", items: [] }
       ]) {
         const first = await fetch(`${baseUrl}/api/ai/chat`, {
           method: "POST",
@@ -94,7 +108,7 @@ test("mock Agnes integration keeps space and directory context across conversati
         });
         assert.equal(first.status, 200);
         const firstAnswer = await first.json();
-        assert.match(firstAnswer.answer, new RegExp(context.space));
+        assert.match(firstAnswer.answer, new RegExp(context.directoryId));
 
         const followUp = await fetch(`${baseUrl}/api/ai/chat`, {
           method: "POST",
@@ -110,9 +124,10 @@ test("mock Agnes integration keeps space and directory context across conversati
     });
     assert.equal(received.length, 4);
     assert.equal(received[1].history.length, 2);
-    assert.equal(received[0].context.space, "star");
-    assert.equal(received[2].context.space, "kitchen");
+    assert.equal(received[0].context.directoryId, "tech-1");
+    assert.equal(received[2].context.directoryId, "dinner-2");
   } finally {
     aiService.chat = originalChat;
+    bookmarkItemService.list = originalList;
   }
 });

@@ -7,14 +7,6 @@ const trackingParameters = new Set([
   "fbclid", "gclid", "dclid", "msclkid", "igshid", "mc_cid", "mc_eid"
 ]);
 
-function parseSpace(value) {
-  const space = value || "star";
-  if (!['star', 'kitchen'].includes(space)) {
-    throw new BookmarkError(400, "INVALID_SPACE", "space 必须是 star 或 kitchen");
-  }
-  return space;
-}
-
 function normalizeUrl(value) {
   if (typeof value !== "string" || !value.trim()) {
     throw new BookmarkError(400, "INVALID_URL", "链接必须是有效的 HTTP 或 HTTPS URL");
@@ -106,16 +98,16 @@ function imageValues(value) {
   }).filter(Boolean);
 }
 
-async function validateFolder(userId, folderId, space = "star") {
+async function validateFolder(userId, folderId) {
   if (folderId === null || folderId === undefined) return null;
   const id = parseId(folderId, "folderId");
-  if (!await folderModel.findById(userId, id, space)) {
+  if (!await folderModel.findById(userId, id)) {
     throw new BookmarkError(404, "FOLDER_NOT_FOUND", "收藏夹不存在");
   }
   return id;
 }
 
-async function validateFolders(userId, input, space = "star") {
+async function validateFolders(userId, input) {
   const raw = Array.isArray(input.folderIds)
     ? input.folderIds
     : Object.hasOwn(input, "folderId") && input.folderId !== null && input.folderId !== undefined
@@ -123,7 +115,7 @@ async function validateFolders(userId, input, space = "star") {
       : [];
   const ids = [...new Set(raw.filter((value) => value !== null && value !== undefined && value !== "").map((value) => parseId(value, "folderId")))];
   for (const id of ids) {
-    if (!await folderModel.findById(userId, id, space)) throw new BookmarkError(404, "FOLDER_NOT_FOUND", "收藏夹不存在");
+    if (!await folderModel.findById(userId, id)) throw new BookmarkError(404, "FOLDER_NOT_FOUND", "收藏夹不存在");
   }
   return ids;
 }
@@ -132,12 +124,11 @@ async function list(userId, input = {}) {
   if ((input.folderId !== undefined || input.folderIds !== undefined) && input.uncategorized === "true") {
     throw new BookmarkError(400, "INVALID_INPUT", "folderId 与 uncategorized 不能同时使用");
   }
-  const space = parseSpace(input.space);
   const folderIds = Array.isArray(input.folderIds)
     ? [...new Set(input.folderIds.map(String))]
     : input.folderIds ? [...new Set(String(input.folderIds).split(",").map((id) => id.trim()).filter(Boolean))] : [];
-  for (const id of folderIds) await validateFolder(userId, id, space);
-  const folderId = folderIds[0] || (input.folderId !== undefined ? await validateFolder(userId, input.folderId, space) : null);
+  for (const id of folderIds) await validateFolder(userId, id);
+  const folderId = folderIds[0] || (input.folderId !== undefined ? await validateFolder(userId, input.folderId) : null);
   const page = input.page === undefined ? 1 : Number(input.page);
   const pageSize = input.pageSize === undefined ? 20 : Number(input.pageSize);
   if (!Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
@@ -151,7 +142,6 @@ async function list(userId, input = {}) {
   }
   const filters = {
     folderId,
-    space,
     includeDescendants: input.includeDescendants === "true",
     uncategorized: input.uncategorized === "true",
     query,
@@ -166,26 +156,24 @@ async function list(userId, input = {}) {
   return { ...result, page, pageSize };
 }
 
-async function get(userId, idValue, space = "star") {
-  const item = await itemModel.findById(userId, parseId(idValue, "id"), space);
+async function get(userId, idValue) {
+  const item = await itemModel.findById(userId, parseId(idValue, "id"));
   if (!item) throw new BookmarkError(404, "ITEM_NOT_FOUND", "收藏条目不存在");
   return item;
 }
 
 async function create(userId, input = {}) {
-  const space = parseSpace(input.space);
   const sourceUrl = typeof input.sourceUrl === "string" ? input.sourceUrl.trim() : input.sourceUrl;
   const normalized = optionalNormalizedUrl(sourceUrl);
-  const folderIds = await validateFolders(userId, input, space);
+  const folderIds = await validateFolders(userId, input);
   const folderId = folderIds[0] || null;
   const duplicate = normalized.normalizedUrl
-    ? await itemModel.findDuplicate(userId, normalized.normalizedUrl, space)
+    ? await itemModel.findDuplicate(userId, normalized.normalizedUrl)
     : null;
   if (duplicate && input.allowDuplicate !== true) {
     throw new BookmarkError(409, "DUPLICATE_BOOKMARK", "该链接已收藏", { duplicate });
   }
   const item = await itemModel.create(userId, {
-    space,
     itemType: input.itemType === "inspiration"
       ? "inspiration"
       : (!sourceUrl ? "note" : "link"),
@@ -203,23 +191,21 @@ async function create(userId, input = {}) {
 }
 
 async function update(userId, idValue, input = {}) {
-  const space = parseSpace(input.space);
   const id = parseId(idValue, "id");
-  const current = await get(userId, id, space);
+  const current = await get(userId, id);
   const sourceUrl = Object.hasOwn(input, "sourceUrl") ? input.sourceUrl : current.sourceUrl;
   const normalized = optionalNormalizedUrl(sourceUrl);
   const duplicate = normalized.normalizedUrl
-    ? await itemModel.findDuplicate(userId, normalized.normalizedUrl, space)
+     ? await itemModel.findDuplicate(userId, normalized.normalizedUrl)
     : null;
   if (duplicate && duplicate.id !== id) {
     throw new BookmarkError(409, "DUPLICATE_BOOKMARK", "该链接已收藏", { duplicate });
   }
   const folderIds = Object.hasOwn(input, "folderIds") || Object.hasOwn(input, "folderId")
-    ? await validateFolders(userId, input, space)
+     ? await validateFolders(userId, input)
     : (current.folderIds || (current.folderId ? [current.folderId] : []));
   const folderId = folderIds[0] || null;
   const item = await itemModel.update(userId, id, {
-    space,
     metadata: Object.hasOwn(input, "metadata") ? input.metadata : (current.metadata || {}),
     folderId,
     folderIds,
@@ -242,24 +228,23 @@ async function update(userId, idValue, input = {}) {
   return item;
 }
 
-async function remove(userId, idValue, space = "star") {
+async function remove(userId, idValue) {
   const id = parseId(idValue, "id");
-  if (!await itemModel.remove(userId, id, space)) {
+  if (!await itemModel.remove(userId, id)) {
     throw new BookmarkError(404, "ITEM_NOT_FOUND", "收藏条目不存在");
   }
 }
 
-async function pin(userId, idValue, folderId, pinned, spaceValue = "star") {
-  const space = parseSpace(spaceValue);
+async function pin(userId, idValue, folderId, pinned) {
   const id = parseId(idValue, "id");
-  if (!await itemModel.findById(userId, id, space)) {
+  if (!await itemModel.findById(userId, id)) {
     throw new BookmarkError(404, "ITEM_NOT_FOUND", "收藏条目不存在");
   }
   if (folderId !== null && folderId !== undefined && folderId !== "") {
-    const folder = await validateFolder(userId, folderId, space);
+    const folder = await validateFolder(userId, folderId);
     if (!folder) throw new BookmarkError(400, "INVALID_INPUT", "目录不存在");
   }
-  await itemModel.pin(userId, id, folderId || null, pinned, space);
+  await itemModel.pin(userId, id, folderId || null, pinned);
 }
 
-module.exports = { normalizeUrl, list, get, create, update, remove, pin, parseSpace, imageUrls };
+module.exports = { normalizeUrl, list, get, create, update, remove, pin, imageUrls };

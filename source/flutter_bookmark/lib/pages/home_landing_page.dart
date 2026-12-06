@@ -103,7 +103,6 @@ class _HomeLandingPageState extends State<HomeLandingPage> {
       final selectedItem = preferredCandidates.first;
       final result = await state.api.chatWithDirectory(
         context: {
-          'space': widget.appConfig.space,
           'profileDescription': state.profileDescription,
           'directoryName': '全部收藏',
           'directoryPath': '全部收藏',

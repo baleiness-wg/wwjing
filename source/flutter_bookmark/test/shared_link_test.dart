@@ -57,7 +57,6 @@ void main() {
     final state = AppState(
       api: ApiClient(
         baseUrl: 'https://api.example/api',
-        space: 'kitchen',
         tokenStore: tokens,
       ),
       tokenStore: tokens,
@@ -70,7 +69,7 @@ void main() {
     void Function(String)? shareCallback;
     final app = BookmarkApp(
       state: state,
-      appConfig: AppConfig.kitchen,
+      appConfig: AppConfig.current,
       shareService: FakeShareService(
         onListen: (cb) => shareCallback = cb,
       ),

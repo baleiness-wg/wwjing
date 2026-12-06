@@ -33,7 +33,7 @@ function scrollToBottom() {
 }
 
 function contextKey(context) {
-  return `${context.space}:${context.directoryId ?? "all"}:${context.directoryPath || ""}`;
+  return `${context.directoryId ?? "all"}:${context.directoryPath || ""}`;
 }
 
 function messageParts(content) {

@@ -43,7 +43,7 @@ class _AiChatSheetState extends State<AiChatSheet> {
   String? _failedMessage;
 
   String get _sessionKey =>
-      '${widget.directoryContext['space']}:${widget.directoryContext['directoryId'] ?? 'all'}';
+      '${widget.directoryContext['directoryId'] ?? 'all'}';
 
   @override
   void initState() {

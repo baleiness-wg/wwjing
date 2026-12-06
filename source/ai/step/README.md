@@ -1,4 +1,6 @@
-# Whaleland AI Agent 全貌
+# Whaleland AI Agent 核心修缮章节
+
+普通 AI API 接入已经基本完成，不需要重复修缮。下面只保留真正决定 Agent 能力的部分，按 `01` 到 `09` 顺序执行。
 
 ## 一句话理解
 
@@ -14,6 +16,20 @@ Agent 是：
 -> AI 根据结果继续处理
 -> 返回答案或请求用户确认
 ```
+
+## 章节顺序
+
+| 章节 | 内容 | 优先级 |
+| --- | --- | --- |
+| 01 | 可信上下文和权限边界 | P0 |
+| 02 | 收藏检索和 RAG | P0 |
+| 03 | Tool Calling 工具系统 | P0 |
+| 04 | Agent 决策循环 | P0 |
+| 05 | 写操作和人工确认 | P1 |
+| 06 | 多步骤工作流和状态 | P1 |
+| 07 | 记忆和个性化 | P2 |
+| 08 | Agent 评测和观测 | P1 |
+| 09 | 可靠性、成本和上线 | P1 |
 
 ## Agent 应用开发包含什么
 
@@ -32,39 +48,51 @@ Agent 是：
 | LangChain/LangGraph | 帮你组织上述能力的框架，不是 Agent 本身 |
 | Embedding、向量库、多模态、微调 | 更深入的扩展方向，后学 |
 
+## 当前项目关键文件
+
+- 前端聊天：`web/src/shared/components/AiChatPanel.vue`
+- 前端 AI API：`web/src/shared/api/ai.js`
+- 页面上下文：`web/src/features/whaleland/layouts/AppLayout.vue`
+- 后端 AI 路由：`server-node/src/routes/ai.routes.js`
+- 后端 AI 控制器：`server-node/src/controllers/ai.controller.js`
+- 后端 AI 服务：`server-node/src/services/ai.service.js`
+- 收藏路由：`server-node/src/routes/bookmark.routes.js`
+- 收藏服务：`server-node/src/services/bookmark-item.service.js`
+- 目录服务：`server-node/src/services/bookmark-folder.service.js`
+
+## 你当前应跳过的内容
+
+- API Key 配置、普通聊天请求、基础超时和基础重试：已有实现。
+- Transformer 数学、模型训练、RLHF、DPO：不是当前 Agent 修缮重点。
+- LangChain 和 LangGraph：先理解原始工具调用，再决定是否引入。
+
 ## 轻重缓急
 
-### 第一优先级：基础和安全
+### 第一优先级：可信数据和工具执行
 
-- 了解一次请求从前端到后端再到模型的完整流程。
-- API Key 只放服务端。
 - 后端根据当前用户查询数据，不能相信前端传来的权限和收藏内容。
-- Prompt 不是安全机制，权限和参数必须后端校验。
-- 增加超时、限流、错误处理和日志。
+- AI 只能通过后端工具访问收藏。
+- 工具参数、权限和结果必须由服务端校验。
 
-### 第二优先级：真正成为 Agent
+### 第二优先级：形成 Agent 闭环
 
-- 先实现只读工具：搜索收藏、查看收藏、列出目录、随机推荐。
-- 学会 Tool Calling：AI 选择工具，后端执行工具。
-- 用检索替代把全部收藏一次性塞进 Prompt。
-- 再增加写工具：新建、修改、移动收藏。
-- 删除、共享、批量操作必须人工确认。
+- 先实现只读工具和收藏检索。
+- 实现模型请求工具、后端执行、结果回传模型的循环。
+- 再增加写工具和人工确认。
+- 最后做多步骤工作流。
 
-### 第三优先级：工程化
+### 第三优先级：质量和生产能力
 
-- 多步骤工作流和任务状态。
-- 会话记忆和用户偏好。
 - 评测工具选择、参数、答案、权限和提示词注入。
+- 统计每次 Agent 运行的步骤、耗时、Token 和费用。
+- 做好幂等、重试、降级、部署和监控。
 - 统计耗时、Token、费用、失败率。
 - 做好幂等、重试、降级、部署和监控。
 
-### 第四优先级：深入方向
+### 暂后方向
 
-- LangChain、LangGraph。
-- Embedding、向量数据库、混合检索、Rerank。
-- 本地模型、模型部署、量化和 GPU。
-- 多模态、Fine-tuning、LoRA、DPO。
-- 数学、机器学习和深度学习原理。
+- LangChain、LangGraph、Embedding、向量数据库和多模态。
+- 本地模型、模型部署、量化、GPU 和 Fine-tuning。
 
 ## Whaleland 的机会
 

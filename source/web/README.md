@@ -9,3 +9,16 @@
 - 在 Chrome 或 Edge 打开网站，通过地址栏安装按钮或浏览器菜单安装 Whaleland，之后可从桌面或开始菜单打开独立窗口。
 - 功能需要连接现有服务端；断网时显示连接提示。页面及业务数据不由 Service Worker 缓存，重新加载即可获取最新版本。
 - 桌面图标由 `public/whale.svg` 生成透明 PNG；更新图标后若桌面仍显示旧图标，请关闭应用并重新安装，或刷新系统图标缓存。
+
+## 收藏接口
+
+收藏业务不再区分空间，所有收藏夹和收藏项统一展示和操作。请求不得发送或依赖 `space` 参数。
+
+- `GET /api/bookmarks/folders`：获取全部收藏夹。
+- `POST /api/bookmarks/folders`、`PATCH /api/bookmarks/folders/:id`：创建或更新收藏夹，请求体使用 `name`、`parentId`、`position` 等字段。
+- `DELETE /api/bookmarks/folders/:id`：删除收藏夹。
+- `GET /api/bookmarks/items`：按 `page`、`pageSize`、`query`、`folderId`、`folderIds`、`uncategorized` 等参数查询全部收藏项。
+- `POST /api/bookmarks/items`、`PATCH /api/bookmarks/items/:id`：创建或更新收藏项。
+- `GET /api/bookmarks/items/:id`、`DELETE /api/bookmarks/items/:id`：读取或删除收藏项。
+- `PATCH /api/bookmarks/items/:id/pin`：更新收藏项置顶状态，请求体为 `folderId` 和 `pinned`。
+- `GET /api/bookmarks/random`：按 `folderId`、`folderIds`、`uncategorized` 从全部收藏中随机获取一项。

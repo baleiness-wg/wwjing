@@ -20,7 +20,6 @@ test("AI service sends a bounded OpenAI-compatible request and returns the answe
   try {
     const result = await aiService.chat({
       context: {
-        space: "star",
         directoryId: "1",
         directoryName: "技术",
         directoryPath: "技术",
@@ -45,14 +44,14 @@ test("AI service sends a bounded OpenAI-compatible request and returns the answe
 
 test("AI service rejects missing configuration and provider timeout", async () => {
   Object.assign(config.ai, { apiKey: "", baseUrl: "", model: "" });
-  await assert.rejects(() => aiService.chat({ context: { space: "star", items: [] }, message: "问题", fetchImpl: async () => ({}) }), (error) => {
+  await assert.rejects(() => aiService.chat({ context: { items: [] }, message: "问题", fetchImpl: async () => ({}) }), (error) => {
     assert.equal(error.code, "AI_NOT_CONFIGURED");
     return true;
   });
 
   Object.assign(config.ai, { apiKey: "key", baseUrl: "https://agnes.example/v1", model: "model", timeoutMs: 1 });
   try {
-    await assert.rejects(() => aiService.chat({ context: { space: "star", items: [] }, message: "问题", fetchImpl: async () => {
+    await assert.rejects(() => aiService.chat({ context: { items: [] }, message: "问题", fetchImpl: async () => {
       const error = new Error("aborted");
       error.name = "AbortError";
       throw error;
@@ -69,7 +68,7 @@ test("AI service rejects an invalid provider response", async () => {
   Object.assign(config.ai, { apiKey: "key", baseUrl: "https://agnes.example/v1", model: "model" });
   try {
     await assert.rejects(() => aiService.chat({
-      context: { space: "star", items: [] },
+      context: { items: [] },
       message: "问题",
       fetchImpl: async () => ({ ok: true, json: async () => ({ choices: [] }) })
     }), (error) => {
@@ -86,7 +85,7 @@ test("AI service distinguishes invalid JSON from network failures", async () => 
   Object.assign(config.ai, { apiKey: "key", baseUrl: "https://agnes.example/v1", model: "model" });
   try {
     await assert.rejects(() => aiService.chat({
-      context: { space: "star", items: [] },
+      context: { items: [] },
       message: "问题",
       fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new Error("invalid json"); } })
     }), (error) => {
@@ -96,7 +95,7 @@ test("AI service distinguishes invalid JSON from network failures", async () => 
     });
 
     await assert.rejects(() => aiService.chat({
-      context: { space: "star", items: [] },
+      context: { items: [] },
       message: "问题",
       fetchImpl: async () => { throw new Error("network unavailable"); }
     }), (error) => {
@@ -114,7 +113,7 @@ test("AI service maps provider authentication, model, and rate-limit failures", 
   try {
     for (const [status, code] of [[401, "AI_AUTH_FAILED"], [404, "AI_MODEL_NOT_FOUND"], [429, "AI_RATE_LIMITED"]]) {
       await assert.rejects(() => aiService.chat({
-        context: { space: "star", items: [] },
+        context: { items: [] },
         message: "问题",
         fetchImpl: async () => ({ ok: false, status })
       }), (error) => {
@@ -133,7 +132,7 @@ test("AI service retries transient provider failures and does not retry auth fai
   try {
     let attempts = 0;
     const result = await aiService.chat({
-      context: { space: "star", items: [] },
+       context: { items: [] },
       message: "问题",
       fetchImpl: async () => {
         attempts += 1;
@@ -146,7 +145,7 @@ test("AI service retries transient provider failures and does not retry auth fai
 
     attempts = 0;
     await assert.rejects(() => aiService.chat({
-      context: { space: "star", items: [] },
+       context: { items: [] },
       message: "问题",
       fetchImpl: async () => {
         attempts += 1;
@@ -164,7 +163,6 @@ test("AI service retries transient provider failures and does not retry auth fai
 
 test("AI context uses an allowlist and truncates oversized items", () => {
   const result = aiService.sanitizeContext({
-    space: "star",
     directoryId: "1",
     apiKey: "do-not-send",
     items: Array.from({ length: 200 }, (_, index) => ({
@@ -185,12 +183,11 @@ test("AI context uses an allowlist and truncates oversized items", () => {
 test("AI request metadata does not include prompt, reply, or credentials", async () => {
   Object.assign(config.ai, { apiKey: "secret-key", baseUrl: "https://agnes.example/v1", model: "model" });
   const result = aiService.buildMessages({
-    context: { space: "star", items: [{ title: "private title", description: "private description" }] },
+    context: { items: [{ title: "private title", description: "private description" }] },
     message: "private question",
     history: []
   });
   const metadata = JSON.stringify({
-    space: result.context.space,
     itemCount: result.context.items.length,
     messageLength: "private question".length,
     durationMs: 1

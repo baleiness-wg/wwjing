@@ -109,7 +109,6 @@ test("list supports uncategorized keyword search and stable pagination inputs", 
     assert.deepEqual(received, {
     userId: "22",
     folderId: null,
-    space: "star",
     includeDescendants: false,
     uncategorized: true,
       query: "example",

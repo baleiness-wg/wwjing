@@ -1,7 +1,6 @@
 @baseUrl = http://localhost:3000/api
 @username = bookmark-demo
 @password = replace-with-password
-@space = star
 
 ### Office：使用创建房间后返回的房间 ID；中文及特殊字符密码需 URI 编码
 ### Office 请求使用 X-Office-Guest-Id 与 X-Office-Guest-Credential；必须保护凭证并使用 HTTPS
@@ -161,30 +160,16 @@ Content-Type: application/json
 GET http://localhost:3000/api/transfer/content
 Authorization: Bearer {{TOKEN}}
 
-### List folders in an app space
-GET {{baseUrl}}/bookmarks/folders?space={{space}}
+### List folders
+GET {{baseUrl}}/bookmarks/folders
 Authorization: Bearer {{TOKEN}}
 
-### List bookmark items in an app space
-GET {{baseUrl}}/bookmarks/items?space={{space}}&page=1&pageSize=20
+### List bookmark items
+GET {{baseUrl}}/bookmarks/items?page=1&pageSize=20
 Authorization: Bearer {{TOKEN}}
 
-### List cookie tags
-GET {{baseUrl}}/bookmarks/tags?space=cookie
-Authorization: Bearer {{TOKEN}}
-
-### Create a cookie tag
-POST {{baseUrl}}/bookmarks/tags
-Authorization: Bearer {{TOKEN}}
-Content-Type: application/json
-
-{
-  "space": "cookie",
-  "name": "快手"
-}
-
-### Pick a random cookie recipe (supports optional folderIds, e.g. folderIds=1,2,3)
-GET {{baseUrl}}/bookmarks/random?space=cookie&folderIds=1,2
+### Pick a random bookmark (supports optional folderIds, e.g. folderIds=1,2,3)
+GET {{baseUrl}}/bookmarks/random?folderIds=1,2
 Authorization: Bearer {{TOKEN}}
 
 ### Save text content
@@ -311,7 +296,6 @@ Content-Type: application/json
 
 {
   "context": {
-    "space": "star",
     "directoryId": "{{CHILD_FOLDER_ID}}",
     "directoryName": "技术文章",
     "directoryPath": "稍后阅读 / 技术文章",
@@ -339,14 +323,14 @@ PATCH {{baseUrl}}/bookmarks/folders/{{FOLDER_ID}}
 Authorization: Bearer {{TOKEN}}
 Content-Type: application/json
 
-{"space":"star","pinned":true}
+{"pinned":true}
 
 ### Share a folder with another username
 POST {{baseUrl}}/bookmarks/folders/{{FOLDER_ID}}/shares
 Authorization: Bearer {{TOKEN}}
 Content-Type: application/json
 
-{"space":"star","username":"other-user"}
+{"username":"other-user"}
 ### 收藏条目图片上传接口（预留）
 # 当前版本仅预留路由，尚未实现文件存储。
 POST {{baseUrl}}/api/bookmarks/items/{{itemId}}/images

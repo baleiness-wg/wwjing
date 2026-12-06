@@ -2,60 +2,58 @@ import { request } from "./http.js";
 
 const baseUrl = "/api/bookmarks";
 
-export function getBookmarkFolders(space = "star") {
-  return request(`${baseUrl}/folders?space=${encodeURIComponent(space)}`);
+export function getBookmarkFolders() {
+  return request(`${baseUrl}/folders`);
 }
 
-export function createBookmarkFolder(data, space) {
-  const payload = space ? { ...data, space } : (data.space ? data : { ...data, space: "star" });
+export function createBookmarkFolder(data) {
   return request(`${baseUrl}/folders`, {
     method: "POST",
-    body: JSON.stringify(payload)
+    body: JSON.stringify(data)
   });
 }
 
-export function updateBookmarkFolder(id, data, space) {
-  const payload = space ? { ...data, space } : { ...data };
+export function updateBookmarkFolder(id, data) {
   return request(`${baseUrl}/folders/${id}`, {
     method: "PATCH",
-    body: JSON.stringify(payload)
+    body: JSON.stringify(data)
   });
 }
 
-export function deleteBookmarkFolder(id, space = "star") {
-  return request(`${baseUrl}/folders/${id}?space=${encodeURIComponent(space)}`, { method: "DELETE" });
+export function deleteBookmarkFolder(id) {
+  return request(`${baseUrl}/folders/${id}`, { method: "DELETE" });
 }
 
-export function shareBookmarkFolder(id, username, space = "star") {
-  return request(`${baseUrl}/folders/${id}/shares`, { method: "POST", body: JSON.stringify({ username, space }) });
+export function shareBookmarkFolder(id, username) {
+  return request(`${baseUrl}/folders/${id}/shares`, { method: "POST", body: JSON.stringify({ username }) });
 }
 
-export function getBookmarkFolderShares(id, space = "star") {
-  return request(`${baseUrl}/folders/${id}/shares?space=${encodeURIComponent(space)}`);
+export function getBookmarkFolderShares(id) {
+  return request(`${baseUrl}/folders/${id}/shares`);
 }
 
-export function removeBookmarkFolderShare(id, userId, space = "star") {
-  return request(`${baseUrl}/folders/${id}/shares/${userId}?space=${encodeURIComponent(space)}`, { method: "DELETE" });
+export function removeBookmarkFolderShare(id, userId) {
+  return request(`${baseUrl}/folders/${id}/shares/${userId}`, { method: "DELETE" });
 }
 
-export function getBookmarkItems(filters = {}, space = "star") {
+export function getBookmarkItems(filters = {}) {
   const query = new URLSearchParams();
   Object.entries(filters).forEach(([key, value]) => {
     if (Array.isArray(value)) {
       if (value.length) query.set(key, value.join(","));
     } else if (value !== undefined && value !== null && value !== "") query.set(key, value);
   });
-  query.set("space", filters.space || space);
-  return request(`${baseUrl}/items?${query.toString()}`);
+  const queryString = query.toString();
+  return request(`${baseUrl}/items${queryString ? `?${queryString}` : ""}`);
 }
 
-export async function getAllBookmarkItems(filters = {}, space = "star") {
+export async function getAllBookmarkItems(filters = {}) {
   const pageSize = 100;
   const all = [];
   let page = 1;
   let totalPages = 1;
   do {
-    const result = await getBookmarkItems({ ...filters, page, pageSize }, space);
+    const result = await getBookmarkItems({ ...filters, page, pageSize });
     all.push(...(result.items || []));
     totalPages = Number(result.totalPages || Math.ceil((result.total || 0) / pageSize) || 1);
     page += 1;
@@ -70,46 +68,43 @@ export function detectBookmarkMetadata(sourceUrl) {
   });
 }
 
-export function createBookmarkItem(data, space) {
-  const payload = space ? { ...data, space } : { ...data };
+export function createBookmarkItem(data) {
   return request(`${baseUrl}/items`, {
     method: "POST",
-    body: JSON.stringify(payload)
+    body: JSON.stringify(data)
   });
 }
 
-export function updateBookmarkItem(id, data, space) {
-  const payload = space ? { ...data, space } : { ...data };
+export function updateBookmarkItem(id, data) {
   return request(`${baseUrl}/items/${id}`, {
     method: "PATCH",
-    body: JSON.stringify(payload)
+    body: JSON.stringify(data)
   });
 }
 
-export function getBookmarkItem(id, space = "star") {
-  return request(`${baseUrl}/items/${id}?space=${encodeURIComponent(space)}`);
+export function getBookmarkItem(id) {
+  return request(`${baseUrl}/items/${id}`);
 }
 
-export function pinBookmarkItem(id, folderId, pinned, space = "star") {
+export function pinBookmarkItem(id, folderId, pinned) {
   return request(`${baseUrl}/items/${id}/pin`, {
     method: "PATCH",
-    body: JSON.stringify({ folderId, pinned, space })
+    body: JSON.stringify({ folderId, pinned })
   });
 }
 
-export function uploadBookmarkImage(id, file, space = "star") {
+export function uploadBookmarkImage(id, file) {
   const form = new FormData();
   form.append("image", file);
-  form.append("space", space);
   return request(`${baseUrl}/items/${id}/images`, { method: "POST", body: form });
 }
 
-export function deleteBookmarkItem(id, space = "star") {
-  return request(`${baseUrl}/items/${id}?space=${encodeURIComponent(space)}`, { method: "DELETE" });
+export function deleteBookmarkItem(id) {
+  return request(`${baseUrl}/items/${id}`, { method: "DELETE" });
 }
 
-export function getRandomBookmark(space = "star", folderId = "", folderIds = [], uncategorized = false) {
-  const query = new URLSearchParams({ space });
+export function getRandomBookmark(folderId = "", folderIds = [], uncategorized = false) {
+  const query = new URLSearchParams();
   if (uncategorized) query.set("uncategorized", "true");
   if (folderIds.length) query.set("folderIds", folderIds.join(","));
   else if (folderId) {
