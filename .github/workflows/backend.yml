@@ -15,10 +15,6 @@ on:
       - ".github/workflows/backend.yml"
   workflow_dispatch:
 
-concurrency:
-  group: backend-production
-  cancel-in-progress: false
-
 jobs:
   ci:
     name: Test and build server-node
@@ -78,6 +74,9 @@ jobs:
     needs: ci
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    concurrency:
+      group: backend-production-deploy
+      cancel-in-progress: true
 
     steps:
       - name: Deploy through SSH
