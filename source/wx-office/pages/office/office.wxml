@@ -15,7 +15,7 @@
   <view wx:if="{{loading}}" class="loading">正在加载工作表…</view>
 
   <view class="workbench-shell">
-    <view wx:if="{{!roomRailCollapsed}}" class="room-rail"><view class="room-rail-head"><text>我的房间</text><view><text bindtap="openSearchDialog">⌕</text><text bindtap="openCreateDialog">＋</text><text class="collapse-button" bindtap="toggleRoomRail">‹</text></view></view><block wx:for="{{savedRooms}}" wx:key="id"><view class="room-item {{item.id === roomId ? 'room-item-active' : ''}}" data-index="{{index}}" bindtap="switchSavedRoom"><text>{{item.name}}</text><text class="room-item-more">⋯</text></view></block></view>
+    <view wx:if="{{!roomRailCollapsed}}" class="room-rail"><view class="room-rail-head"><text>我的房间</text><view><text bindtap="openSearchDialog">⌕</text><text bindtap="openCreateDialog">＋</text><text class="collapse-button" bindtap="toggleRoomRail">‹</text></view></view><block wx:for="{{savedRooms}}" wx:key="id"><view class="room-item {{item.id === roomId ? 'room-item-active' : ''}}" data-index="{{index}}" bindtap="switchSavedRoom"><text>{{item.name}}</text><text wx:if="{{roomUnreadCounts[item.id]}}" class="room-item-unread">{{roomUnreadCounts[item.id] > 99 ? '99+' : roomUnreadCounts[item.id]}}</text><text class="room-item-more">⋯</text></view></block></view>
     <view wx:else class="collapsed-room-rail"><text bindtap="toggleRoomRail">›</text></view>
     <view class="sheet-panel">
       <view wx:if="{{emptyState}}" class="empty-workspace"><text class="empty-title">加入或创建房间</text><text class="empty-subtitle">选择左侧已验证房间，或搜索/创建新房间。</text><view class="office-empty-actions"><button class="office-button" bindtap="openSearchDialog">搜索房间</button><button class="office-button" bindtap="openCreateDialog">＋ 创建房间</button></view></view>

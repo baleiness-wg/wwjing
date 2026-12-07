@@ -308,7 +308,7 @@ function attachOfficeWebSocket(server) {
              const latestEdit = room.attributes?.office?.latestEdit || null;
              const update = { ...message, type: "cell:updated", value: topic.cells[message.row][message.column], user: user.name, clientId: client.officeClientId, editedAt: topic.cellEditedAt?.[authorKey] || null, latestEdit, revision: room.revision };
               broadcast(room, update, client);
-              notifySameIdentityOtherRooms(client, room, { kind: "edit", topicId: message.topicId, row: message.row, column: message.column, user: user.name, clientId: client.officeClientId, editedAt: update.editedAt });
+              notifyOtherRoomClients(client, room, { kind: "edit", topicId: message.topicId, row: message.row, column: message.column, user: user.name, clientId: client.officeClientId, editedAt: update.editedAt });
              const editValue = nextValue.trim() ? nextValue : "清空内容";
              const editChat = { kind: "edit", topicId: message.topicId, row: message.row, column: message.column, value: nextValue, author: user.name, clientId: client.officeClientId || "", text: `编辑了 ${String.fromCharCode(65 + message.column)}${message.row - 1}：${editValue}`, at: Date.now() };
              await commitRoom(room, () => { topic.messages.push(editChat); });
@@ -390,7 +390,7 @@ function attachOfficeWebSocket(server) {
              }
               broadcast(room, { type: "chat:message", topicId: topic.id, message: chat });
               client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: chat }));
-              notifySameIdentityOtherRooms(client, room, { kind: "chat", topicId: topic.id, user: user.name, clientId: client.officeClientId, text: chat.text });
+               notifyOtherRoomClients(client, room, { kind: "chat", topicId: topic.id, user: user.name, clientId: client.officeClientId, text: chat.text });
              wechatOffice.notifyEdit({
                roomId: room.id,
                 excludeIdentityIds: [],
@@ -414,10 +414,9 @@ function attachOfficeWebSocket(server) {
     });
   });
 
-  function notifySameIdentityOtherRooms(sourceClient, room, message) {
-    if (!sourceClient.officeClientId) return;
+  function notifyOtherRoomClients(sourceClient, room, message) {
     for (const peer of connectedClients) {
-      if (peer === sourceClient || peer.readyState !== 1 || peer.officeClientId !== sourceClient.officeClientId || peer.officeRoomId === room.id) continue;
+      if (peer === sourceClient || peer.readyState !== 1 || peer.officeRoomId === room.id) continue;
       peer.send(JSON.stringify({ type: "room:activity", roomId: room.id, roomName: room.name, ...message }));
     }
   }
