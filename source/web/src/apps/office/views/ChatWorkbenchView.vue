@@ -829,6 +829,8 @@ const cellLocks = ref({});
 const unreadCells = ref({});
 const unreadCount = computed(() => Object.keys(unreadCells.value).length);
 const roomUnreadCounts = reactive({});
+const roomActivityMarkers = reactive({});
+let roomActivityPollInFlight = false;
 const lastCellUpdateRevisions = new Map();
 const drafts = reactive({});
 const pendingLocalValues = reactive({});
@@ -989,7 +991,7 @@ function notifyOffice(message, body) {
 }
 
 function notifyOtherRoom(message) {
-  if (!message.roomId || message.roomId === activeRoomId.value || isOwnEdit(message.clientId, message.user)) return;
+  if (!message.roomId || message.roomId === activeRoomId.value) return;
   noticeTarget.value = {
     roomId: message.roomId,
     topicId: message.topicId,
@@ -1008,6 +1010,43 @@ function notifyOtherRoom(message) {
     text: message.text
   };
   showOfficeMessage(message.roomName || "其他房间", `${message.user || "房间成员"}：${message.kind === "chat" ? message.text : "有新的编辑"}`);
+}
+
+async function pollOtherRoomActivity() {
+  if (!officeIdentityReady.value || !rooms.value.length || roomActivityPollInFlight) return;
+  roomActivityPollInFlight = true;
+  try {
+    await Promise.all(rooms.value
+      .filter((room) => room.id !== activeRoomId.value && localStorage.getItem(`office_room_password:${room.id}`))
+      .map(async (room) => {
+        const password = localStorage.getItem(`office_room_password:${room.id}`);
+        const response = await fetch("/api/office/snapshot", {
+          cache: "no-store",
+          headers: roomHeaders(room.id, password)
+        }).catch(() => null);
+        if (!response?.ok) return;
+        const snapshot = await response.json().catch(() => null);
+        const latest = snapshot?.attributes?.office?.latestEdit;
+        if (!latest?.editedAt) return;
+        const marker = `${latest.topicId}:${latest.row}:${latest.column}:${latest.editedAt}`;
+        const previous = roomActivityMarkers[room.id];
+        roomActivityMarkers[room.id] = marker;
+        if (previous && previous !== marker) {
+          notifyOtherRoom({
+            roomId: room.id,
+            roomName: room.name,
+            topicId: latest.topicId,
+            row: latest.row,
+            column: latest.column,
+            user: latest.user,
+            clientId: latest.clientId,
+            kind: "edit"
+          });
+        }
+      }));
+  } finally {
+    roomActivityPollInFlight = false;
+  }
 }
 
 function locateOfficeNotice() {
@@ -2533,7 +2572,8 @@ onMounted(() => {
   initializeOfficeIdentity();
   snapshotTimer = window.setInterval(() => {
     if (officeIdentityReady.value && (socket.value?.readyState !== WebSocket.OPEN || document.visibilityState === "visible")) loadSnapshotForCurrentRoom();
-  }, 15000);
+    pollOtherRoomActivity();
+  }, 5000);
 });
 watch(roomDialogVisible, (visible) => {
   if (!visible) {
