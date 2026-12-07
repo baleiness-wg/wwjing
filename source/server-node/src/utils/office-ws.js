@@ -393,7 +393,7 @@ function attachOfficeWebSocket(server) {
               notifySameIdentityOtherRooms(client, room, { kind: "chat", topicId: topic.id, user: user.name, clientId: client.officeClientId, text: chat.text });
              wechatOffice.notifyEdit({
                roomId: room.id,
-                excludeIdentityIds: [...new Set([...room.clients].filter((peer) => peer.officeBackground !== true).map((peer) => peer.officeUserId).filter(Boolean))],
+                excludeIdentityIds: [],
                roomName: room.name,
                author: user.name,
                position: latest?.topicId === topic.id ? `${String.fromCharCode(65 + Number(latest.column))}${Number(latest.row) - 1}` : "聊天",
