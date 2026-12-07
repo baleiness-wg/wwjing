@@ -37,6 +37,8 @@
 .room-item { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4rpx; padding: 14rpx 10rpx; color: #555; background: transparent; font-size: 22rpx; }
 .room-item-active { color: #4f5c58; background: #f0f2f1; border-left: 4rpx solid #217346; font-weight: 600; }
 .room-item-more { color: #777; font-size: 26rpx; }
+.room-item { position: relative; }
+.room-item-unread { position: absolute; top: 4rpx; right: 42rpx; min-width: 28rpx; padding: 2rpx 7rpx; color: #fff; background: #d34b4b; border-radius: 999rpx; font-size: 17rpx; line-height: 24rpx; text-align: center; }
 .sheet-panel { display: flex; flex: 1; min-width: 0; min-height: 0; height: 100%; flex-direction: column; background: #fff; }
 .empty-workspace { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; color: #666; }
 .empty-workspace .empty-title { margin-bottom: 14rpx; color: #444; font-size: 32rpx; font-weight: 600; }

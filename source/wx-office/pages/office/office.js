@@ -5,7 +5,7 @@ const DEFAULT_WIDTHS = [180, 240, 240, 240, 180, 180, 180, 180];
 Page({
   data: {
     roomId: "", roomName: "未命名房间", password: "", displayName: "用户", accountName: "", loading: false, emptyState: true,
-    connected: false, connectionText: "连接中", onlineCount: null, notice: "", noticeError: false, sheetTitle: "Book1", activeTopicId: "", topics: [], savedRooms: [], members: [], membersVisible: false, actionMenuVisible: false, hideMode: false, messages: [], chatDraft: "", chatSending: false, chatCollapsed: false, chatHeight: 920, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
+    connected: false, connectionText: "连接中", onlineCount: null, notice: "", noticeError: false, sheetTitle: "Book1", activeTopicId: "", topics: [], savedRooms: [], roomUnreadCounts: {}, members: [], membersVisible: false, actionMenuVisible: false, hideMode: false, messages: [], chatDraft: "", chatSending: false, chatCollapsed: false, chatHeight: 920, clientId: "", lastMessageId: "", scrollIntoView: "", dialogVisible: false, dialogMode: "search", dialogRoomId: "", dialogRoomName: "", dialogPassword: "", dialogLoading: false, dialogMessage: "",
     headers: [], rows: [], columnWidths: DEFAULT_WIDTHS, titleWidth: 0, sheetWidth: 0, scaledSheetWidth: 0, scaledSheetHeight: 0, statusText: "等待工作表", hasMoreRows: true, roomRailCollapsed: true, zoomScale: 1, zoomPercent: 100
   },
   socket: null,
@@ -56,7 +56,10 @@ Page({
       const account = session?.token ? await request("/api/office/guest") : null;
       const displayName = account?.username || wx.getStorageSync("office_display_name") || `游客${String(verifiedIdentity?.id || "").replace(/[^0-9]/g, "").slice(-4).padStart(4, "0")}`;
       wx.setStorageSync("office_display_name", displayName);
-      this.setData({ displayName, accountName: account?.username || "", clientId: account?.id ? `user:${account.id}` : `guest:${verifiedIdentity?.id || ""}` });
+      const clientId = account?.id
+        ? (String(account.id).startsWith("user:") ? String(account.id) : `user:${account.id}`)
+        : (verifiedIdentity?.id ? (String(verifiedIdentity.id).startsWith("guest:") ? String(verifiedIdentity.id) : `guest:${verifiedIdentity.id}`) : "");
+      this.setData({ displayName, accountName: account?.username || "", clientId });
       await this.reloadSnapshot();
       this.setData({ emptyState: false });
       this.connect();
@@ -99,6 +102,8 @@ Page({
   switchRoomInPlace(room, password) {
     this.closeSocket();
     this.chatSending = false;
+    const roomUnreadCounts = { ...(this.data.roomUnreadCounts || {}) };
+    delete roomUnreadCounts[room.id];
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
     this.reconnectDelay = 1000;
@@ -106,7 +111,7 @@ Page({
     this.topics = [];
     this.activeTopic = null;
     this.notificationPromptShown = false;
-    this.setData({ roomId: room.id, roomName: room.name, password, emptyState: false, dialogVisible: false, loading: true, connected: false, connectionText: "进入中", topics: [], rows: [], messages: [] });
+    this.setData({ roomId: room.id, roomName: room.name, password, roomUnreadCounts, emptyState: false, dialogVisible: false, loading: true, connected: false, connectionText: "进入中", topics: [], rows: [], messages: [] });
     this.reloadSnapshot()
       .then(() => { this.setData({ loading: false, emptyState: false }); this.connect(); })
       .catch(() => this.setData({ loading: false, emptyState: false, connectionText: "切换失败" }));
@@ -177,6 +182,7 @@ Page({
       for (let column = 0; column < columnCount; column += 1) {
         const key = `${topic.id}:${row}:${column}`;
         const author = topic.cellAuthors?.[`${row}:${column}`] || "";
+        const authorClientId = this.normalizeClientId(topic.cellAuthorIds?.[`${row}:${column}`]);
         const editedAt = topic.cellEditedAt?.[`${row}:${column}`] || null;
         const unread = Boolean(this.unreadCells[`${topic.id}:${row}:${column}`]);
         const cellKey = `${row}:${column}`;
@@ -184,7 +190,8 @@ Page({
         const selected = Boolean(this.data.hideMode && this.hideSelections?.[cellKey]);
         const located = Boolean(this.locatedLatestCell === `${topic.id}:${row}:${column}`);
         const lockOwner = this.dataLocks?.[key] || "";
-        cellItems.push({ row, column, value: source[column] ?? "", author, editedAt: this.formatCellTime(editedAt), ownAuthor: author === this.data.displayName, unread, hidden, selected, located, locked: Boolean(lockOwner), lockedByOther: Boolean(lockOwner && lockOwner !== this.data.displayName), width: widths[column] });
+        const ownAuthor = authorClientId ? authorClientId === this.data.clientId : author === this.data.displayName;
+        cellItems.push({ row, column, value: source[column] ?? "", author, editedAt: this.formatCellTime(editedAt), ownAuthor, unread, hidden, selected, located, locked: Boolean(lockOwner), lockedByOther: Boolean(lockOwner && lockOwner !== this.data.displayName), width: widths[column] });
       }
       rows.push({ rowIndex: row, displayRow: row - 1, cells: cellItems });
     }
@@ -290,6 +297,16 @@ Page({
   handleSocketMessage(message) {
     if (message.type === "snapshot") { this.applySnapshot(message); return; }
     if (message.type === "presence") { this.setData({ onlineCount: message.count, members: this.formatMembers(message.members || []) }); return; }
+    if (message.type === "room:activity") {
+      const body = message.kind === "chat"
+        ? `${message.user || "成员"}：${message.text || "收到新消息"}`
+        : `${message.user || "成员"} 更新了 ${this.columnLabel(message.column) || "单元格"}${Number.isInteger(message.row) ? message.row - 1 : ""}`;
+      const roomUnreadCounts = { ...(this.data.roomUnreadCounts || {}) };
+      roomUnreadCounts[message.roomId] = (roomUnreadCounts[message.roomId] || 0) + 1;
+      this.setData({ roomUnreadCounts });
+      this.showNotice(`${message.roomName || "其他房间"}：${body}`);
+      return;
+    }
     if (message.type === "cell:editing") { this.setData({}); this.applyLock(message.key, message.user); return; }
     if (message.type === "cell:editing-end") { this.applyLock(message.key, ""); return; }
     if (message.type === "cell:lock-rejected") { this.showNotice(`单元格正在被 ${message.user || "其他用户"} 编辑`, true); return; }
@@ -353,7 +370,14 @@ Page({
     topic.cellAuthors ||= {};
     topic.cellEditedAt ||= {};
     const key = `${message.row}:${message.column}`;
-    if (message.value) { topic.cellAuthors[key] = message.user; topic.cellEditedAt[key] = message.editedAt; } else delete topic.cellAuthors[key];
+    if (message.value) {
+      topic.cellAuthors[key] = message.user;
+      (topic.cellAuthorIds ||= {})[key] = this.normalizeClientId(message.clientId);
+      topic.cellEditedAt[key] = message.editedAt;
+    } else {
+      delete topic.cellAuthors[key];
+      if (topic.cellAuthorIds) delete topic.cellAuthorIds[key];
+    }
     this.renderSheet();
     const messageClientId = this.normalizeClientId(message.clientId);
     if (message.latestEdit?.topicId || messageClientId !== this.data.clientId) { this.lastOtherEdit = message.latestEdit || { topicId: message.topicId, row: message.row, column: message.column, user: message.user }; }
@@ -363,6 +387,8 @@ Page({
   normalizeClientId(clientId) {
     const value = String(clientId || "");
     if (!value) return value;
+    if (value.startsWith("user:user:")) return value.slice(5);
+    if (value.startsWith("guest:guest:")) return value.slice(6);
     if (value.startsWith("user:") || value.startsWith("guest:")) return value;
     const identity = getIdentity();
     return identity?.id === value ? `guest:${value}` : value;
