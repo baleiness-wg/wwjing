@@ -53,7 +53,7 @@ jobs:
         run: npm ci
 
       - name: Run tests
-        run: npm test
+        run: npm test -- --test-force-exit --test-timeout=120000
         env:
           DB_HOST: 127.0.0.1
           DB_PORT: 5432
@@ -62,7 +62,7 @@ jobs:
           DB_PASSWORD: postgres
 
       - name: Run Office database integration tests
-        run: node --test test/office-persistence.test.js
+        run: node --test --test-force-exit --test-timeout=120000 test/office-persistence.test.js
         env:
           OFFICE_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/office_test
 
