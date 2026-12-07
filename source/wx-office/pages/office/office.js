@@ -20,8 +20,15 @@ Page({
   pendingLocks: {},
   unreadCells: {},
   editingOriginalValues: {},
+  cellDrafts: {},
   notificationPromptShown: false,
   noticeTimer: null,
+  imageUrls: {},
+  imageLoading: {},
+  selectedCell: null,
+  roomActivityTimer: null,
+  roomActivityMarkers: {},
+  roomActivityPolling: false,
   onLoad(options) {
     const app = getApp();
     const displayName = wx.getStorageSync("office_display_name") || app.globalData.displayName || `游客${getIdentity()?.id?.slice(0, 8) || ""}`;
@@ -43,9 +50,10 @@ Page({
   onShow() {
     if (this.data.roomId && this.data.connected) this.send({ type: "client:visibility", background: false });
     else if (this.data.roomId) this.connect();
+    this.startRoomActivityPolling();
   },
   onHide() { this.send({ type: "client:visibility", background: true }); },
-  onUnload() { this.closingSocket = true; this.closeSocket(); },
+  onUnload() { this.closingSocket = true; clearInterval(this.roomActivityTimer); this.roomActivityTimer = null; this.closeSocket(); },
   onPullDownRefresh() { this.reloadSnapshot().finally(() => wx.stopPullDownRefresh()); },
   async start() {
     try {
@@ -71,6 +79,36 @@ Page({
   async prepareEmptyState() {
     try { await ensureGuest(); } catch (error) { this.showNotice(error.message, true); }
     this.setData({ savedRooms: wx.getStorageSync("office_joined_rooms") || [], emptyState: true });
+  },
+  startRoomActivityPolling() {
+    if (this.roomActivityTimer) return;
+    this.pollOtherRoomActivity();
+    this.roomActivityTimer = setInterval(() => this.pollOtherRoomActivity(), 5000);
+  },
+  async pollOtherRoomActivity() {
+    if (this.roomActivityPolling) return;
+    const rooms = this.data.savedRooms || [];
+    if (!rooms.length || !this.data.clientId) return;
+    this.roomActivityPolling = true;
+    try {
+      await Promise.all(rooms.filter((room) => room.id !== this.data.roomId && room.password).map(async (room) => {
+        const snapshot = await roomRequest("/api/office/snapshot", room.id, room.password, this.data.displayName).catch(() => null);
+        const activity = snapshot?.attributes?.office?.latestActivity || snapshot?.attributes?.office?.latestEdit;
+        const at = activity?.at || activity?.editedAt;
+        if (!activity || !at) return;
+        const marker = `${activity.kind || "edit"}:${activity.topicId || ""}:${activity.row ?? ""}:${activity.column ?? ""}:${at}`;
+        const previous = this.roomActivityMarkers[room.id];
+        this.roomActivityMarkers[room.id] = marker;
+        if (!previous || previous === marker) return;
+        const body = activity.kind === "chat"
+          ? `${activity.user || "成员"}：${activity.text || "收到新消息"}`
+          : `${activity.user || "成员"} 更新了 ${this.columnLabel(activity.column) || "单元格"}${Number.isInteger(activity.row) ? activity.row - 1 : ""}`;
+        const roomUnreadCounts = { ...(this.data.roomUnreadCounts || {}) };
+        roomUnreadCounts[room.id] = (roomUnreadCounts[room.id] || 0) + 1;
+        this.setData({ roomUnreadCounts });
+        this.showNotice(`${room.name || "其他房间"}：${body}`);
+      }));
+    } finally { this.roomActivityPolling = false; }
   },
   openSearchDialog() { this.setData({ dialogVisible: true, dialogMode: "search", dialogRoomName: "", dialogPassword: "", dialogMessage: "" }); },
   openCreateDialog() { this.setData({ dialogVisible: true, dialogMode: "create", dialogRoomName: "", dialogPassword: "", dialogMessage: "" }); },
@@ -110,6 +148,7 @@ Page({
     wx.setStorageSync("office_active_room", room.id);
     this.topics = [];
     this.activeTopic = null;
+    this.cellDrafts = {};
     this.notificationPromptShown = false;
     this.setData({ roomId: room.id, roomName: room.name, password, roomUnreadCounts, emptyState: false, dialogVisible: false, loading: true, connected: false, connectionText: "进入中", topics: [], rows: [], messages: [] });
     this.reloadSnapshot()
@@ -136,7 +175,8 @@ Page({
     const widths = Array.isArray(snapshot.columnWidths) && snapshot.columnWidths.length ? snapshot.columnWidths : DEFAULT_WIDTHS;
     this.setData({ topics: this.topics, activeTopicId: this.activeTopic?.id || "", onlineCount: Number.isFinite(snapshot.online) ? snapshot.online : null, members: this.formatMembers(snapshot.members || []), columnWidths: widths.map((item) => Math.max(120, Number(item) || 180)) });
     this.renderSheet();
-    this.chatMessages = this.topics.flatMap((topic) => (topic.messages || []).map((message) => ({ ...message, clientId: this.normalizeClientId(message.clientId), topicId: message.topicId || topic.id, timeLabel: this.formatChatTime(message.at) })))
+    this.topics.forEach((topic) => (topic.images || []).forEach((image) => this.loadImageUrl(image.id)));
+    this.chatMessages = this.topics.flatMap((topic) => (topic.messages || []).map((message) => ({ ...message, clientId: this.normalizeClientId(message.clientId), imageUrl: message.imageId ? this.imageUrls[message.imageId] || "" : "", topicId: message.topicId || topic.id, timeLabel: this.formatChatTime(message.at) })))
       .sort((left, right) => Number(left.at || 0) - Number(right.at || 0));
     const lastMessageId = this.chatMessages.length ? `message-${this.chatMessages.length - 1}` : "";
     this.setData({ messages: this.chatMessages, chatHeight: Math.min(520, Math.max(180, 150 + this.chatMessages.length * 52)), lastMessageId });
@@ -178,7 +218,7 @@ Page({
     const rows = [];
     for (let row = 2; row < Math.max(this.rowLimit + 2, cells.length); row += 1) {
       const source = Array.isArray(cells[row]) ? cells[row] : [];
-      const cellItems = [];
+        const cellItems = [];
       for (let column = 0; column < columnCount; column += 1) {
         const key = `${topic.id}:${row}:${column}`;
         const author = topic.cellAuthors?.[`${row}:${column}`] || "";
@@ -191,7 +231,10 @@ Page({
         const located = Boolean(this.locatedLatestCell === `${topic.id}:${row}:${column}`);
         const lockOwner = this.dataLocks?.[key] || "";
         const ownAuthor = authorClientId ? authorClientId === this.data.clientId : author === this.data.displayName;
-        cellItems.push({ row, column, value: source[column] ?? "", author, editedAt: this.formatCellTime(editedAt), ownAuthor, unread, hidden, selected, located, locked: Boolean(lockOwner), lockedByOther: Boolean(lockOwner && lockOwner !== this.data.displayName), width: widths[column] });
+        const draftKey = `${topic.id}:${row}:${column}`;
+        const value = Object.prototype.hasOwnProperty.call(this.cellDrafts, draftKey) ? this.cellDrafts[draftKey] : source[column] ?? "";
+        const images = (topic.images || []).filter((image) => image.row === row && image.column === column).map((image) => ({ ...image, url: this.imageUrls[image.id] || "" }));
+        cellItems.push({ row, column, value, images, author, editedAt: this.formatCellTime(editedAt), ownAuthor, unread, hidden, selected, located, locked: Boolean(lockOwner), lockedByOther: Boolean(lockOwner && lockOwner !== this.data.displayName), width: widths[column] });
       }
       rows.push({ rowIndex: row, displayRow: row - 1, cells: cellItems });
     }
@@ -323,8 +366,9 @@ Page({
     if (message.type === "cells:selection") { this.applySelectionMessage(message); return; }
     if (message.type === "chat:message") {
       this.chatMessages ||= [];
-      const incomingMessage = { ...message.message, clientId: this.normalizeClientId(message.message.clientId), timeLabel: this.formatChatTime(message.message.at) };
+      const incomingMessage = { ...message.message, clientId: this.normalizeClientId(message.message.clientId), imageUrl: message.message.imageId ? this.imageUrls[message.message.imageId] || "" : "", timeLabel: this.formatChatTime(message.message.at) };
       if (!this.chatMessages.some((item) => item.at === incomingMessage.at && item.clientId === incomingMessage.clientId && item.text === incomingMessage.text)) this.chatMessages.push(incomingMessage);
+      if (incomingMessage.imageId) this.loadImageUrl(incomingMessage.imageId);
       this.setData({ messages: this.chatMessages, lastMessageId: `message-${this.chatMessages.length - 1}` });
       if (message.message.kind === "edit" && this.normalizeClientId(message.message.clientId) !== this.data.clientId) {
         this.lastOtherEdit = message.message;
@@ -356,6 +400,27 @@ Page({
       this.renderSheet();
       return;
     }
+    if (message.type === "image:added") {
+      const topic = this.topics.find((item) => item.id === message.topicId);
+      if (!topic) return;
+      topic.images ||= [];
+      if (!topic.images.some((item) => item.id === message.image.id)) topic.images.push(message.image);
+      this.renderSheet();
+      this.loadImageUrl(message.image.id);
+      return;
+    }
+  },
+  loadImageUrl(imageId) {
+    if (!imageId || this.imageUrls[imageId] || this.imageLoading[imageId] || !this.data.roomId) return;
+    this.imageLoading[imageId] = true;
+    wx.request({ url: `${getApp().globalData.apiBaseUrl || ""}/api/office/image/${encodeURIComponent(imageId)}`, method: "GET", header: { ...require("../../utils/api").roomHeaders(this.data.roomId, this.data.password, this.data.displayName) }, responseType: "arraybuffer", success: (response) => {
+      if (response.statusCode !== 200) return;
+      const url = `data:${response.header?.["Content-Type"] || "image/jpeg"};base64,${wx.arrayBufferToBase64(response.data)}`;
+      this.imageUrls[imageId] = url;
+      this.chatMessages = (this.chatMessages || []).map((item) => item.imageId === imageId ? { ...item, imageUrl: url } : item);
+      this.setData({ messages: this.chatMessages });
+      this.renderSheet();
+    }, complete: () => { delete this.imageLoading[imageId]; } });
   },
   applyLock(key, owner) {
     this.dataLocks = this.dataLocks || {};
@@ -402,8 +467,16 @@ Page({
     this.pendingLocks[key] = true;
     this.editingOriginalValues[key] = String(this.activeTopic?.cells?.[row]?.[column] || "");
     this.editingCellKey = key;
+    const draftKey = `${this.activeTopic?.id}:${row}:${column}`;
+    if (!Object.prototype.hasOwnProperty.call(this.cellDrafts, draftKey)) this.cellDrafts[draftKey] = String(this.activeTopic?.cells?.[row]?.[column] ?? "");
     this.applyLock(key, this.data.displayName);
     this.send({ type: "cell:lock", topicId: this.activeTopic.id, row, column });
+  },
+  onCellInput(event) {
+    const row = Number(event.currentTarget.dataset.row);
+    const column = Number(event.currentTarget.dataset.column);
+    if (!this.activeTopic?.id || !Number.isInteger(row) || !Number.isInteger(column)) return;
+    this.cellDrafts[`${this.activeTopic.id}:${row}:${column}`] = event.detail.value;
   },
   async saveCell(event) {
     const row = Number(event.currentTarget.dataset.row);
@@ -412,9 +485,11 @@ Page({
     const topicId = this.activeTopic?.id;
     if (!topicId) return;
     const key = `${topicId}:${row}:${column}`;
+    const draftKey = `${topicId}:${row}:${column}`;
     if (this.editingOriginalValues[key] !== undefined && this.editingOriginalValues[key] === value) {
       this.send({ type: "cell:unlock", topicId, row, column });
       delete this.editingOriginalValues[key];
+      delete this.cellDrafts[draftKey];
       this.editingCellKey = "";
       this.applyLock(key, "");
       return;
@@ -439,6 +514,7 @@ Page({
     } catch (error) { this.showNotice(error.message, true); }
     this.send({ type: "cell:unlock", topicId, row, column });
     delete this.editingOriginalValues[key];
+    delete this.cellDrafts[draftKey];
     this.editingCellKey = "";
     this.applyLock(`${topicId}:${row}:${column}`, "");
   },
@@ -461,6 +537,30 @@ Page({
   applyHiddenMessage(message) { const topic = this.topics.find((item) => item.id === message.topicId); if (!topic) return; topic.hiddenCells ||= {}; (message.cells || []).forEach((cell) => { const key = `${cell.row}:${cell.column}`; if (message.hidden === false) delete topic.hiddenCells[key]; else topic.hiddenCells[key] = true; }); this.renderSheet(); },
   applySelectionMessage(message) { if (message.topicId !== this.activeTopic?.id) return; this.hideSelections = {}; (message.cells || []).forEach((cell) => { this.hideSelections[`${cell.row}:${cell.column}`] = true; }); this.renderSheet(); },
   onChatInput(event) { this.setData({ chatDraft: event.detail.value }); },
+  selectCellForImage(event) {
+    this.selectedCell = { row: Number(event.currentTarget.dataset.row), column: Number(event.currentTarget.dataset.column) };
+    if (this.data.hideMode) this.selectHideCell(event);
+  },
+  chooseOfficeImage() {
+    if (!this.activeTopic || !this.selectedCell) return this.showNotice("请先点击要插入图片的单元格", true);
+    wx.chooseMedia({ count: 1, mediaType: ["image"], sourceType: ["album", "camera"], success: (result) => this.uploadOfficeImage(result.tempFiles[0]) });
+  },
+  async uploadOfficeImage(file) {
+    if (!file?.tempFilePath) return;
+    const { row, column } = this.selectedCell;
+    this.setData({ statusText: "正在上传图片…" });
+    try {
+      const upload = await new Promise((resolve, reject) => wx.uploadFile({ url: `${getApp().globalData.apiBaseUrl || ""}/api/office/image`, filePath: file.tempFilePath, name: "file", formData: { topicId: this.activeTopic.id, row: String(row), column: String(column) }, header: require("../../utils/api").roomHeaders(this.data.roomId, this.data.password, this.data.displayName), success: (response) => { const data = JSON.parse(response.data || "{}"); response.statusCode >= 200 && response.statusCode < 300 ? resolve(data) : reject(new Error(data.message || "图片上传失败")); }, fail: reject }));
+      const image = upload.image;
+      const topic = this.topics.find((item) => item.id === this.activeTopic.id);
+      topic.images ||= [];
+      topic.images.push(image);
+      this.loadImageUrl(image.id);
+      await roomRequest("/api/office/chat", this.data.roomId, this.data.password, this.data.displayName, { method: "POST", data: { topicId: topic.id, text: "", imageId: image.id } });
+      this.setData({ statusText: "图片已发送" });
+      this.renderSheet();
+    } catch (error) { this.showNotice(error.message || "图片上传失败", true); }
+  },
   formatChatTime(value) {
     const time = Number(value);
     if (!Number.isFinite(time)) return "";
