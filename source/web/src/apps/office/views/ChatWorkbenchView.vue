@@ -992,7 +992,7 @@ function notifyOffice(message, body) {
 
 function notifyOtherRoom(message) {
   if (!message.roomId || message.roomId === activeRoomId.value) return;
-  noticeTarget.value = {
+  const target = {
     roomId: message.roomId,
     topicId: message.topicId,
     row: message.row,
@@ -1000,16 +1000,17 @@ function notifyOtherRoom(message) {
     user: message.user,
     text: message.text
   };
+  noticeTarget.value = target;
   roomUnreadCounts[message.roomId] = (roomUnreadCounts[message.roomId] || 0) + 1;
-  pendingNoticeByRoom[message.roomId] = {
-    roomId: message.roomId,
-    topicId: message.topicId,
-    row: message.row,
-    column: message.column,
-    user: message.user,
-    text: message.text
-  };
-  showOfficeMessage(message.roomName || "其他房间", `${message.user || "房间成员"}：${message.kind === "chat" ? message.text : "有新的编辑"}`);
+  pendingNoticeByRoom[message.roomId] = target;
+  const body = `${message.user || "房间成员"}：${message.kind === "chat" ? message.text : "有新的编辑"}`;
+  showOfficeMessage(message.roomName || "其他房间", body);
+  flashDocumentTitle(message.roomName || "其他房间", body);
+  notificationPermission.value = "Notification" in window ? Notification.permission : "unsupported";
+  const errorAlreadyShown = lastNotificationError;
+  if (notificationPermission.value === "granted" && !showDesktopOfficeNotification(`${message.roomName || "其他房间"}：${body}`, target) && !errorAlreadyShown) {
+    ElMessage.error("系统通知发送失败，请检查浏览器和系统通知设置");
+  }
 }
 
 async function pollOtherRoomActivity() {
