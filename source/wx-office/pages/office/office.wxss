@@ -68,8 +68,8 @@
 .data-cell.hide-selected { outline: 2rpx solid #888; outline-offset: -2rpx; }
 .data-cell.latest-located { outline: 3rpx solid #217346; outline-offset: -3rpx; }
 .data-cell.hidden-cell .cell-input { color: #888; font-style: italic; }
-.cell-input { min-width: 0; min-height: 38rpx; flex: 1; color: #20242b; font-size: 22rpx; }
-.cell-input[disabled] { color: #7b8490; }
+.cell-input { min-width: 0; min-height: 38rpx; flex: 1; padding: 0; color: #20242b; background: transparent; font-size: 22rpx; line-height: 38rpx; }
+.cell-input[disabled] { color: #20242b; opacity: 1; }
 .cell-meta { display: inline-flex; min-width: 0; max-width: 48%; align-items: center; flex: 0 1 auto; margin-right: 6rpx; overflow: hidden; }
 .author { position: static; max-width: 55%; margin-right: 5rpx; overflow: hidden; color: #5b86a8; font-size: 16rpx; text-overflow: ellipsis; white-space: nowrap; }
 .author.own { color: #25834a; }
