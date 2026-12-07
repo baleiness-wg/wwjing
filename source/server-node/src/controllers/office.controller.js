@@ -209,12 +209,15 @@ async function sendChat(req, res) {
     const room = verifyRoom(req.headers["x-office-room"], roomPassword(req));
     const topicId = String(req.body?.topicId || "");
     const text = String(req.body?.text || "").trim().slice(0, 2000);
-    if (!room || !text) return res.status(room ? 400 : 403).json({ message: room ? "聊天内容不能为空" : "房间密码错误" });
+    if (!room || (!text && !String(req.body?.imageId || "").trim())) return res.status(room ? 400 : 403).json({ message: room ? "聊天内容不能为空" : "房间密码错误" });
     const topic = room.topics.find((item) => item.id === topicId);
     if (!topic) return res.status(404).json({ message: "工作表不存在" });
     const identityId = req.auth.userId ? `user:${req.auth.userId}` : `guest:${req.auth.guestId || ""}`;
     const author = req.auth.userId ? req.auth.username : decodeOfficeHeader(req.headers["x-office-display-name"], req.auth.username || "用户");
-    const chat = { kind: "chat", author, clientId: identityId, text, at: Date.now() };
+    const imageId = String(req.body?.imageId || "").trim();
+    const image = imageId ? (topic.images || []).find((item) => item.id === imageId) : null;
+    if (imageId && !image) return res.status(404).json({ message: "图片不存在" });
+    const chat = { kind: "chat", author, clientId: identityId, text, imageId: image?.id || "", at: Date.now() };
     const latest = room.attributes?.office?.latestEdit;
     let filledCell = null;
     await commitRoom(room, () => {
@@ -228,6 +231,7 @@ async function sendChat(req, res) {
         user: author,
         clientId: identityId,
         text,
+        imageId: image?.id || "",
         at: chat.at,
         revision: room.revision
       };
