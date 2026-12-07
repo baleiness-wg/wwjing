@@ -1746,14 +1746,17 @@ function locateLatestOtherEdit() {
     if (target) selectTopic(topics.value.find((topic) => topic.id === target.topicId));
     else return ElMessage.info("暂无最新编辑");
   }
-  nextTick(() => {
+  // 扩展可见行数和切换工作表都会触发渲染，等待两轮更新后再查找目标单元格。
+  nextTick(() => nextTick(() => {
     visibleRowCount.value = Math.max(visibleRowCount.value, target.row - 1);
-    locatedLatestCell.value = `${target.topicId}:${target.row}:${target.column}`;
-    fitColumnWidth(target.column, false);
-    const cell = document.querySelector(`.workbench-sheet td[data-office-row="${target.row}"][data-office-column="${target.column}"]`);
-    cell?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
-    if (cell) selectedCell.value = `${String.fromCharCode(65 + target.column)}${target.row + 1}`;
-  });
+    nextTick(() => {
+      locatedLatestCell.value = `${target.topicId}:${target.row}:${target.column}`;
+      fitColumnWidth(target.column, false);
+      const cell = document.querySelector(`.workbench-sheet td[data-office-row="${target.row}"][data-office-column="${target.column}"]`);
+      cell?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+      if (cell) selectedCell.value = `${String.fromCharCode(65 + target.column)}${target.row + 1}`;
+    });
+  }));
 }
 
 function getOfficeCellPosition(target) {
