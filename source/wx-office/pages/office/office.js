@@ -548,7 +548,20 @@ Page({
       if (!latest || latest.topicId !== this.activeTopic.id || !Number.isInteger(latest.row) || !Number.isInteger(latest.column)) return this.showNotice("暂无最新编辑位置，请先编辑一个单元格", true);
       this.selectedCell = { row: latest.row + 1, column: latest.column };
     }
-    wx.chooseMedia({ count: 1, mediaType: ["image"], sourceType: ["album", "camera"], success: (result) => this.uploadOfficeImage(result.tempFiles[0]) });
+    const onSuccess = (result) => {
+      const file = result?.tempFiles?.[0] || (result?.tempFilePaths?.[0] ? { tempFilePath: result.tempFilePaths[0] } : null);
+      if (!file?.tempFilePath) return this.showNotice("没有选择图片", true);
+      this.uploadOfficeImage(file);
+    };
+    if (typeof wx.chooseMedia === "function") {
+      wx.chooseMedia({ count: 1, mediaType: ["image"], sourceType: ["album", "camera"], success: onSuccess, fail: (error) => this.showNotice(error?.errMsg || "选择图片失败", true) });
+      return;
+    }
+    if (typeof wx.chooseImage === "function") {
+      wx.chooseImage({ count: 1, sizeType: ["compressed"], sourceType: ["album", "camera"], success: onSuccess, fail: (error) => this.showNotice(error?.errMsg || "选择图片失败", true) });
+      return;
+    }
+    this.showNotice("当前微信基础库不支持选择图片，请升级微信或开发者工具", true);
   },
   async uploadOfficeImage(file) {
     if (!file?.tempFilePath) return;
