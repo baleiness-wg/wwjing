@@ -542,7 +542,12 @@ Page({
     if (this.data.hideMode) this.selectHideCell(event);
   },
   chooseOfficeImage() {
-    if (!this.activeTopic || !this.selectedCell) return this.showNotice("请先点击要插入图片的单元格", true);
+    if (!this.activeTopic) return this.showNotice("工作表尚未加载完成，请稍后重试", true);
+    if (!this.selectedCell) {
+      const latest = this.lastOtherEdit;
+      if (!latest || latest.topicId !== this.activeTopic.id || !Number.isInteger(latest.row) || !Number.isInteger(latest.column)) return this.showNotice("暂无最新编辑位置，请先编辑一个单元格", true);
+      this.selectedCell = { row: latest.row + 1, column: latest.column };
+    }
     wx.chooseMedia({ count: 1, mediaType: ["image"], sourceType: ["album", "camera"], success: (result) => this.uploadOfficeImage(result.tempFiles[0]) });
   },
   async uploadOfficeImage(file) {
@@ -550,7 +555,7 @@ Page({
     const { row, column } = this.selectedCell;
     this.setData({ statusText: "正在上传图片…" });
     try {
-      const upload = await new Promise((resolve, reject) => wx.uploadFile({ url: `${getApp().globalData.apiBaseUrl || ""}/api/office/image`, filePath: file.tempFilePath, name: "file", formData: { topicId: this.activeTopic.id, row: String(row), column: String(column) }, header: require("../../utils/api").roomHeaders(this.data.roomId, this.data.password, this.data.displayName), success: (response) => { const data = JSON.parse(response.data || "{}"); response.statusCode >= 200 && response.statusCode < 300 ? resolve(data) : reject(new Error(data.message || "图片上传失败")); }, fail: reject }));
+      const upload = await new Promise((resolve, reject) => wx.uploadFile({ url: `${getApp().globalData.apiBaseUrl || ""}/api/office/image`, filePath: file.tempFilePath, name: "file", formData: { topicId: this.activeTopic.id, row: String(row), column: String(column) }, header: require("../../utils/api").roomHeaders(this.data.roomId, this.data.password, this.data.displayName), success: (response) => { let data = {}; try { data = JSON.parse(response.data || "{}"); } catch { data = {}; } response.statusCode >= 200 && response.statusCode < 300 ? resolve(data) : reject(new Error(data.message || `图片上传失败（HTTP ${response.statusCode}）`)); }, fail: (error) => reject(new Error(error?.errMsg || "图片上传失败，请检查小程序 request/uploadFile 合法域名配置")) }));
       const image = upload.image;
       const topic = this.topics.find((item) => item.id === this.activeTopic.id);
       topic.images ||= [];
@@ -559,7 +564,7 @@ Page({
       await roomRequest("/api/office/chat", this.data.roomId, this.data.password, this.data.displayName, { method: "POST", data: { topicId: topic.id, text: "", imageId: image.id } });
       this.setData({ statusText: "图片已发送" });
       this.renderSheet();
-    } catch (error) { this.showNotice(error.message || "图片上传失败", true); }
+    } catch (error) { this.setData({ statusText: "图片上传失败" }); this.showNotice(error.message || "图片上传失败", true); }
   },
   formatChatTime(value) {
     const time = Number(value);
