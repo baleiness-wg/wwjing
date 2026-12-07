@@ -988,12 +988,43 @@ function notifyOffice(message, body) {
   }
 }
 
+function notifyOtherRoom(message) {
+  if (!message.roomId || message.roomId === activeRoomId.value || isOwnEdit(message.clientId, message.user)) return;
+  noticeTarget.value = {
+    roomId: message.roomId,
+    topicId: message.topicId,
+    row: message.row,
+    column: message.column,
+    user: message.user,
+    text: message.text
+  };
+  roomUnreadCounts[message.roomId] = (roomUnreadCounts[message.roomId] || 0) + 1;
+  pendingNoticeByRoom[message.roomId] = {
+    roomId: message.roomId,
+    topicId: message.topicId,
+    row: message.row,
+    column: message.column,
+    user: message.user,
+    text: message.text
+  };
+  showOfficeMessage(message.roomName || "其他房间", `${message.user || "房间成员"}：${message.kind === "chat" ? message.text : "有新的编辑"}`);
+}
+
 function locateOfficeNotice() {
   const target = noticeTarget.value;
-  if (!target || target.roomId !== activeRoomId.value) return;
+  if (!target) return;
+  if (target.roomId !== activeRoomId.value) {
+    const room = rooms.value.find((item) => item.id === target.roomId);
+    if (!room) return ElMessage.info("该房间不在当前列表中，请先搜索并进入");
+    const password = localStorage.getItem(`office_room_password:${room.id}`) || "";
+    pendingNoticeByRoom[room.id] = target;
+    enterRoom(room);
+    return;
+  }
   lastOtherEdit.value = target;
   latestOtherEditByRoom[activeRoomId.value] = target;
   locateLatestOtherEdit();
+  roomUnreadCounts[activeRoomId.value] = 0;
   delete pendingNoticeByRoom[activeRoomId.value];
   officeMessage.value = "";
 }
@@ -1236,6 +1267,15 @@ function applySnapshot(snapshot) {
   const defaultTopic = topics.value[topics.value.length - 1];
   const topicToSelect = noticeTopic || (initialSnapshot ? defaultTopic : selectedTopic) || defaultTopic;
   if (topicsChanged && topicToSelect) selectTopic(topicToSelect);
+  if (initialSnapshot && pendingNotice?.roomId === activeRoomId.value) {
+    lastOtherEdit.value = pendingNotice;
+    latestOtherEditByRoom[activeRoomId.value] = pendingNotice;
+    nextTick(() => {
+      locateLatestOtherEdit();
+      delete pendingNoticeByRoom[activeRoomId.value];
+      roomUnreadCounts[activeRoomId.value] = 0;
+    });
+  }
   if (initialSnapshot && selectedTopic && !selectedTopic.imported) scheduleFitAllColumnWidths(false);
   if (initialSnapshot) {
     if (roomEntryFallbackTimer) { window.clearTimeout(roomEntryFallbackTimer); roomEntryFallbackTimer = null; }
@@ -1297,6 +1337,10 @@ function connect() {
       if (Number.isInteger(count) && count >= 0) onlineCount.value = Math.max(1, count);
       else if (message.type === "snapshot" && onlineCount.value === null) onlineCount.value = 1;
       onlineMembers.value = Array.isArray(message.members) ? message.members.filter((member) => typeof member?.name === "string" && typeof member?.clientId === "string") : [];
+    }
+    if (message.type === "room:activity") {
+      notifyOtherRoom(message);
+      return;
     }
     if (["cell:updated", "cell:draft", "sheet:initialized", "sheet:replaced", "topic:created", "topic:renamed", "topic:deleted", "cells:hidden", "user:renamed", "image:added", "image:removed"].includes(message.type)) snapshotSequence += 1;
     if (message.type === "snapshot") {

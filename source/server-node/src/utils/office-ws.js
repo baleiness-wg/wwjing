@@ -17,6 +17,7 @@ function removeObjects(keys) {
 
 function attachOfficeWebSocket(server) {
   const wss = new WebSocketServer({ noServer: true, handleProtocols: (protocols) => protocols.has("office") ? "office" : false });
+  const connectedClients = new Set();
   const allowWrites = createRateLimiter({ limit: 300, windowMs: 10000 });
   // 及时回收断网后无法正常关闭的连接，避免在线人数和编辑锁长期残留。
   const heartbeat = setInterval(() => {
@@ -75,6 +76,9 @@ function attachOfficeWebSocket(server) {
     client.officeUserId = request.user.userId ? `user:${request.user.userId}` : `guest:${request.user.guestId || ""}`;
     client.officeBackground = false;
     client.officeClientId = request.user.identityId;
+    client.officeRoomId = room.id;
+    connectedClients.add(client);
+    client.on("close", () => connectedClients.delete(client));
     const browser = url.searchParams.get("browser");
     const deviceType = url.searchParams.get("deviceType");
     client.officeBrowser = ["Edge", "Chrome", "Firefox", "Safari", "Opera", "Samsung Internet"].includes(browser) ? browser : "未知浏览器";
@@ -303,7 +307,8 @@ function attachOfficeWebSocket(server) {
              });
              const latestEdit = room.attributes?.office?.latestEdit || null;
              const update = { ...message, type: "cell:updated", value: topic.cells[message.row][message.column], user: user.name, clientId: client.officeClientId, editedAt: topic.cellEditedAt?.[authorKey] || null, latestEdit, revision: room.revision };
-             broadcast(room, update, client);
+              broadcast(room, update, client);
+              notifySameIdentityOtherRooms(client, room, { kind: "edit", topicId: message.topicId, row: message.row, column: message.column, user: user.name, clientId: client.officeClientId, editedAt: update.editedAt });
              const editValue = nextValue.trim() ? nextValue : "清空内容";
              const editChat = { kind: "edit", topicId: message.topicId, row: message.row, column: message.column, value: nextValue, author: user.name, clientId: client.officeClientId || "", text: `编辑了 ${String.fromCharCode(65 + message.column)}${message.row - 1}：${editValue}`, at: Date.now() };
              await commitRoom(room, () => { topic.messages.push(editChat); });
@@ -383,8 +388,9 @@ function attachOfficeWebSocket(server) {
                // 发送者不在 broadcast 的接收范围内，也要收到本次聊天填充的单元格更新。
                client.send(JSON.stringify({ type: "cell:updated", ...filledCell }));
              }
-             broadcast(room, { type: "chat:message", topicId: topic.id, message: chat });
-             client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: chat }));
+              broadcast(room, { type: "chat:message", topicId: topic.id, message: chat });
+              client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: chat }));
+              notifySameIdentityOtherRooms(client, room, { kind: "chat", topicId: topic.id, user: user.name, clientId: client.officeClientId, text: chat.text });
              wechatOffice.notifyEdit({
                roomId: room.id,
                 excludeIdentityIds: [...new Set([...room.clients].filter((peer) => peer.officeBackground !== true).map((peer) => peer.officeUserId).filter(Boolean))],
@@ -407,6 +413,14 @@ function attachOfficeWebSocket(server) {
       if (room.clients.size) broadcast(room, { type: "presence", count: roster.length, members: roster });
     });
   });
+
+  function notifySameIdentityOtherRooms(sourceClient, room, message) {
+    if (!sourceClient.officeClientId) return;
+    for (const peer of connectedClients) {
+      if (peer === sourceClient || peer.readyState !== 1 || peer.officeClientId !== sourceClient.officeClientId || peer.officeRoomId === room.id) continue;
+      peer.send(JSON.stringify({ type: "room:activity", roomId: room.id, roomName: room.name, ...message }));
+    }
+  }
 }
 
 module.exports = { attachOfficeWebSocket };
