@@ -315,6 +315,10 @@ Page({
         this.lastOtherEdit = message.message;
         setTimeout(() => this.locateLatestEdit(), 80);
       }
+      if (this.normalizeClientId(message.message.clientId) !== this.data.clientId) {
+        this.setData({ roomUnread: true });
+        this.showNotice(`${message.message.author || "成员"}：${message.message.text}`);
+      }
       return;
     }
     if (message.type === "user:renamed") {

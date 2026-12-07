@@ -144,6 +144,7 @@ function beginWhaleDrag(event) {
   draggingWhale.value = true;
   whaleMoved = false;
   whaleStart = { x: event.clientX, y: event.clientY, right: whalePosition.right, top: whalePosition.top };
+  event.currentTarget?.setPointerCapture?.(event.pointerId);
   window.addEventListener("pointermove", moveWhale);
   window.addEventListener("pointerup", endWhaleDrag, { once: true });
   window.addEventListener("pointercancel", endWhaleDrag, { once: true });

@@ -1026,9 +1026,10 @@ async function pollOtherRoomActivity() {
         }).catch(() => null);
         if (!response?.ok) return;
         const snapshot = await response.json().catch(() => null);
-        const latest = snapshot?.attributes?.office?.latestEdit;
-        if (!latest?.editedAt) return;
-        const marker = `${latest.topicId}:${latest.row}:${latest.column}:${latest.editedAt}`;
+        const latest = snapshot?.attributes?.office?.latestActivity || snapshot?.attributes?.office?.latestEdit;
+        const activityAt = latest?.at || latest?.editedAt;
+        if (!latest || !activityAt) return;
+        const marker = `${latest.kind || "edit"}:${latest.topicId}:${latest.row ?? ""}:${latest.column ?? ""}:${activityAt}`;
         const previous = roomActivityMarkers[room.id];
         roomActivityMarkers[room.id] = marker;
         if (previous && previous !== marker) {
@@ -1040,7 +1041,8 @@ async function pollOtherRoomActivity() {
             column: latest.column,
             user: latest.user,
             clientId: latest.clientId,
-            kind: "edit"
+            kind: latest.kind || "edit",
+            text: latest.text
           });
         }
       }));

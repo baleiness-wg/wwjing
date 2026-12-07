@@ -218,6 +218,18 @@ async function sendChat(req, res) {
     let filledCell = null;
     await commitRoom(room, () => {
       topic.messages.push(chat);
+      room.revision = (room.revision || 0) + 1;
+      room.attributes ||= {};
+      room.attributes.office ||= {};
+      room.attributes.office.latestActivity = {
+        kind: "chat",
+        topicId,
+        user: author,
+        clientId: identityId,
+        text,
+        at: chat.at,
+        revision: room.revision
+      };
       if (latest?.topicId === topicId && validCell(Number(latest.row) + 1, latest.column)) {
         const row = Number(latest.row) + 1;
         const column = Number(latest.column);
@@ -230,7 +242,6 @@ async function sendChat(req, res) {
         topic.cellAuthors[key] = author;
         topic.cellAuthorIds[key] = identityId;
         topic.cellEditedAt[key] = Date.now();
-        room.revision = (room.revision || 0) + 1;
         room.attributes ||= {};
         room.attributes.office ||= {};
         room.attributes.office.latestEdit = { topicId, row, column, user: author, clientId: identityId, editedAt: topic.cellEditedAt[key] };
@@ -240,10 +251,9 @@ async function sendChat(req, res) {
     if (filledCell) broadcast(room, { type: "cell:updated", ...filledCell });
     broadcast(room, { type: "chat:message", topicId, message: chat });
     // 仅排除仍在前台的客户端；后台客户端需要收到微信订阅消息。
-    const onlineIdentities = new Set([...room.clients].filter((client) => client.officeBackground !== true).map((client) => client.officeUserId).filter(Boolean));
     wechatOffice.notifyEdit({
       roomId: room.id,
-      excludeIdentityIds: [...onlineIdentities],
+      excludeIdentityIds: [],
       roomName: room.name,
       author,
       position: filledCell ? `${String.fromCharCode(65 + filledCell.column)}${filledCell.row - 1}` : "聊天",
