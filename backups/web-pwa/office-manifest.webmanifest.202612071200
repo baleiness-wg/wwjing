@@ -1,0 +1,16 @@
+{
+  "id": "/wwjing/office/",
+  "name": "Wwjing Office",
+  "short_name": "Wwjing Office",
+  "description": "Wwjing Office 协作工作台",
+  "start_url": "/wwjing/office/",
+  "scope": "/wwjing/office/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#f5f7f4",
+  "theme_color": "#155e56",
+  "icons": [
+    { "src": "/wwjing/office-excel.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
