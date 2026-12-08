@@ -390,8 +390,8 @@ function attachOfficeWebSocket(server) {
                // 发送者不在 broadcast 的接收范围内，也要收到本次聊天填充的单元格更新。
                client.send(JSON.stringify({ type: "cell:updated", ...filledCell }));
              }
-              broadcast(room, { type: "chat:message", topicId: topic.id, message: chat });
-              client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: chat }));
+               broadcast(room, { type: "chat:message", topicId: topic.id, message: { ...chat, topicId: topic.id } });
+               client.send(JSON.stringify({ type: "chat:message", topicId: topic.id, message: { ...chat, topicId: topic.id } }));
                 notifySameIdentityOtherRooms(client, room, { kind: "chat", topicId: topic.id, user: user.name, clientId: client.officeClientId, text: chat.text });
              wechatOffice.notifyEdit({
                roomId: room.id,
