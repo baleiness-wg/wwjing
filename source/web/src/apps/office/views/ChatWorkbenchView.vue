@@ -165,7 +165,9 @@ async function initializeOfficeIdentity() {
     officeAccount.value = identity.account || null;
     officeSessionToken = identity.token || "";
     officeGuestIdentity = identity.account ? null : identity;
-    officeClientId = identity.account?.id || identity.id;
+    officeClientId = identity.account
+      ? (String(identity.account.id).startsWith("user:") ? String(identity.account.id) : `user:${identity.account.id}`)
+      : (String(identity.id).startsWith("guest:") ? String(identity.id) : `guest:${identity.id}`);
     if (!identity.account) guestName.value = `游客${identity.id.slice(0, 8)}`;
     officeIdentityReady.value = true;
     officeIdentityError.value = "";
@@ -2577,7 +2579,7 @@ onMounted(() => {
   document.addEventListener("pointerdown", handleOfficePointerDown, true);
   initializeOfficeIdentity();
   snapshotTimer = window.setInterval(() => {
-    if (officeIdentityReady.value && (socket.value?.readyState !== WebSocket.OPEN || document.visibilityState === "visible")) loadSnapshotForCurrentRoom();
+     if (officeIdentityReady.value && socket.value?.readyState !== WebSocket.OPEN) loadSnapshotForCurrentRoom();
     pollOtherRoomActivity();
   }, 5000);
 });
