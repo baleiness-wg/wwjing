@@ -11,6 +11,7 @@ Page({
   socket: null,
   socketTimer: null,
   reconnectTimer: null,
+  snapshotFallbackTimer: null,
   reconnectDelay: 1000,
   closingSocket: false,
   pendingSocketMessages: [],
@@ -53,7 +54,7 @@ Page({
     this.startRoomActivityPolling();
   },
   onHide() { this.send({ type: "client:visibility", background: true }); },
-  onUnload() { this.closingSocket = true; clearInterval(this.roomActivityTimer); this.roomActivityTimer = null; this.closeSocket(); },
+  onUnload() { this.closingSocket = true; clearInterval(this.roomActivityTimer); this.roomActivityTimer = null; clearTimeout(this.snapshotFallbackTimer); this.snapshotFallbackTimer = null; this.closeSocket(); },
   onPullDownRefresh() { this.reloadSnapshot().finally(() => wx.stopPullDownRefresh()); },
   async start() {
     try {
@@ -145,15 +146,19 @@ Page({
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
     this.reconnectDelay = 1000;
+    clearTimeout(this.snapshotFallbackTimer);
+    this.snapshotFallbackTimer = null;
     wx.setStorageSync("office_active_room", room.id);
     this.topics = [];
     this.activeTopic = null;
     this.cellDrafts = {};
     this.notificationPromptShown = false;
     this.setData({ roomId: room.id, roomName: room.name, password, roomUnreadCounts, emptyState: false, dialogVisible: false, loading: true, connected: false, connectionText: "进入中", topics: [], rows: [], messages: [] });
-    this.reloadSnapshot()
-      .then(() => { this.setData({ loading: false, emptyState: false }); this.connect(); })
-      .catch(() => this.setData({ loading: false, emptyState: false, connectionText: "切换失败" }));
+    this.connect();
+    this.snapshotFallbackTimer = setTimeout(() => {
+      this.snapshotFallbackTimer = null;
+      if (!this.data.connected && this.data.roomId === room.id) this.reloadSnapshot().catch(() => this.setData({ loading: false, emptyState: false, connectionText: "切换失败" }));
+    }, 2000);
   },
   async reloadSnapshot() {
     if (!this.data.roomId) return;
@@ -248,6 +253,8 @@ Page({
     this.socket = connectRoomSocket(this.data.roomId, this.data.password, this.data.displayName, {
       onOpen: () => {
         clearTimeout(this.socketTimer);
+        clearTimeout(this.snapshotFallbackTimer);
+        this.snapshotFallbackTimer = null;
         clearTimeout(this.reconnectTimer);
         this.reconnectDelay = 1000;
         this.closingSocket = false;
@@ -575,8 +582,10 @@ Page({
       topic.images.push(image);
       this.loadImageUrl(image.id);
       await roomRequest("/api/office/chat", this.data.roomId, this.data.password, this.data.displayName, { method: "POST", data: { topicId: topic.id, text: "", imageId: image.id } });
+      this.lastOtherEdit = { topicId: topic.id, row, column, user: this.data.displayName, clientId: this.data.clientId, editedAt: image.at || Date.now() };
       this.setData({ statusText: "图片已发送" });
       this.renderSheet();
+      setTimeout(() => this.locateLatestEdit(), 80);
     } catch (error) { this.setData({ statusText: "图片上传失败" }); this.showNotice(error.message || "图片上传失败", true); }
   },
   formatChatTime(value) {
