@@ -1,6 +1,6 @@
 const crypto = require("node:crypto");
 const multer = require("multer");
-const { verifyRoom, broadcast, countOnlineUsers, commitRoom, withRoomOperation, snapshotTopics, getRoom, listConnectedRooms } = require("../services/room-manager");
+const { verifyRoom, broadcast, countOnlineUsers, commitRoom, withRoomOperation, snapshotTopics, getRoom } = require("../services/room-manager");
 const { validCell } = require("../utils/write-limits");
 const oss = require("../services/oss.service");
 const wechatOffice = require("../services/wechat-office.service");
@@ -182,7 +182,6 @@ async function updateCell(req, res) {
    const chat = { kind: "edit", topicId, row, column, value: nextValue, author: displayName, clientId: req.auth.identityId || "", text: `编辑了 ${String.fromCharCode(65 + column)}${row - 1}：${editValue}`, at: Date.now() };
    await commitRoom(room, () => { topic.messages.push(chat); });
    broadcast(room, { type: "chat:message", topicId, message: chat });
-   broadcastOtherRoomActivity(room, { kind: "edit", topicId, row, column, user: displayName, clientId: req.auth.identityId, editedAt: topic.cellEditedAt[authorKey] || null });
   const currentIdentity = req.auth.userId ? `user:${req.auth.userId}` : `guest:${req.auth.guestId || ""}`;
   const onlineIdentities = new Set([...room.clients].map((client) => client.officeUserId).filter(Boolean));
   // HTTP 兜底可能紧跟 WebSocket 写入执行；在线身份不应因兜底请求消耗一次性订阅额度。
@@ -255,7 +254,6 @@ async function sendChat(req, res) {
     });
     if (filledCell) broadcast(room, { type: "cell:updated", ...filledCell });
      broadcast(room, { type: "chat:message", topicId, message: chat });
-     broadcastOtherRoomActivity(room, { kind: "chat", topicId, user: author, clientId: identityId, text });
     // 仅排除仍在前台的客户端；后台客户端需要收到微信订阅消息。
     wechatOffice.notifyEdit({
       roomId: room.id,
@@ -271,15 +269,6 @@ async function sendChat(req, res) {
 }
 
 module.exports.sendChat = sendChat;
-
-function broadcastOtherRoomActivity(room, message) {
-  for (const peerRoom of listConnectedRooms()) {
-    if (peerRoom === room) continue;
-    for (const client of peerRoom.clients || []) {
-      if (client.readyState === 1) client.send(JSON.stringify({ type: "room:activity", roomId: room.id, roomName: room.name, ...message }));
-    }
-  }
-}
 
 async function updateLock(req, res) {
   return withRoomOperation("office", async () => {
