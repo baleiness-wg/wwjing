@@ -45,5 +45,4 @@ test("改名同步本人跨房间的作者，保留同名其他用户", async (t
   assert.equal(second.topics[0].cellAuthors["2:0"], "新名");
   assert.equal(second.topics[0].cellAuthors["3:0"], "同名");
   assert.equal(second.topics[0].cellAuthors["4:0"], "同名");
-  ws.terminate();
 });
