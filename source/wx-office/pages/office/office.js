@@ -376,8 +376,15 @@ Page({
     if (message.type === "cells:selection") { this.applySelectionMessage(message); return; }
     if (message.type === "chat:message") {
       this.chatMessages ||= [];
-      const incomingMessage = { ...message.message, clientId: this.normalizeClientId(message.message.clientId), imageUrl: message.message.imageId ? this.imageUrls[message.message.imageId] || "" : "", timeLabel: this.formatChatTime(message.message.at) };
-      if (!this.chatMessages.some((item) => item.at === incomingMessage.at && item.clientId === incomingMessage.clientId && item.text === incomingMessage.text)) this.chatMessages.push(incomingMessage);
+      const incomingMessage = { ...message.message, clientId: this.normalizeClientId(message.message.clientId), topicId: message.message.topicId || message.topicId, imageUrl: message.message.imageId ? this.imageUrls[message.message.imageId] || "" : "", timeLabel: this.formatChatTime(message.message.at) };
+      const optimisticIndex = incomingMessage.clientId === this.data.clientId
+        ? this.chatMessages.findIndex((item) => item.optimistic && item.clientId === incomingMessage.clientId && item.topicId === incomingMessage.topicId && item.text === incomingMessage.text)
+        : -1;
+      const existingIndex = incomingMessage.clientId === this.data.clientId
+        ? this.chatMessages.findIndex((item) => item.clientId === incomingMessage.clientId && item.topicId === incomingMessage.topicId && item.text === incomingMessage.text)
+        : -1;
+      if (optimisticIndex >= 0) this.chatMessages.splice(optimisticIndex, 1, incomingMessage);
+      else if (existingIndex < 0 && !this.chatMessages.some((item) => item.at === incomingMessage.at && item.clientId === incomingMessage.clientId && item.text === incomingMessage.text)) this.chatMessages.push(incomingMessage);
       if (incomingMessage.imageId) this.loadImageUrl(incomingMessage.imageId);
       this.setData({ messages: this.chatMessages, lastMessageId: `message-${this.chatMessages.length - 1}` });
       if (message.message.kind === "edit" && this.normalizeClientId(message.message.clientId) !== this.data.clientId) {
@@ -625,12 +632,21 @@ Page({
     if (!this.data.roomId || !this.activeTopic) return this.showNotice("房间尚未加载完成，请稍后重试", true);
     const roomId = this.data.roomId;
     const topicId = this.activeTopic.id;
+    const optimisticMessage = { kind: "chat", author: this.data.displayName, clientId: this.data.clientId, text, at: Date.now(), topicId, optimistic: true, timeLabel: this.formatChatTime(Date.now()) };
+    this.chatMessages ||= [];
+    this.chatMessages.push(optimisticMessage);
     this.chatSending = true;
-    this.setData({ chatSending: true, statusText: "正在发送…" });
+    this.setData({ chatDraft: "", messages: this.chatMessages, lastMessageId: `message-${this.chatMessages.length - 1}`, chatSending: true, statusText: "正在发送…" });
     try {
       const result = await roomRequest("/api/office/chat", roomId, this.data.password, this.data.displayName, { method: "POST", data: { topicId, text } });
       if (roomId !== this.data.roomId) return;
-      this.setData({ chatDraft: "" });
+      const savedMessage = result.message ? { ...result.message, clientId: this.normalizeClientId(result.message.clientId), topicId, timeLabel: this.formatChatTime(result.message.at) } : null;
+      const optimisticIndex = this.chatMessages.findIndex((item) => item.optimistic && item.clientId === this.data.clientId && item.topicId === topicId && item.text === text);
+      if (optimisticIndex >= 0) {
+        if (savedMessage) this.chatMessages.splice(optimisticIndex, 1, savedMessage);
+        else this.chatMessages[optimisticIndex].optimistic = false;
+      }
+      this.setData({ messages: this.chatMessages, lastMessageId: `message-${this.chatMessages.length - 1}` });
       if (result.filledCell) {
         // HTTP 聊天写入成功后，立即定位到实际填充的单元格。
         this.applyCellUpdate(result.filledCell);
@@ -639,7 +655,12 @@ Page({
       }
       this.setData({ statusText: "已发送" });
     }
-    catch (error) { this.showNotice(error.message || "消息发送失败，请检查房间连接", true); }
+    catch (error) {
+      const optimisticIndex = this.chatMessages.findIndex((item) => item.optimistic && item.clientId === this.data.clientId && item.text === text);
+      if (optimisticIndex >= 0) this.chatMessages.splice(optimisticIndex, 1);
+      this.setData({ messages: this.chatMessages, lastMessageId: this.chatMessages.length ? `message-${this.chatMessages.length - 1}` : "" });
+      this.showNotice(error.message || "消息发送失败，请检查房间连接", true);
+    }
     finally {
       this.chatSending = false;
       if (roomId === this.data.roomId) this.setData({ chatSending: false, statusText: this.data.statusText === "正在发送…" ? "发送失败" : this.data.statusText });
