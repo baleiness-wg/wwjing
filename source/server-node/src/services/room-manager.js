@@ -208,17 +208,6 @@ async function renameClientAuthors(clientId, previousName, nextName, currentRoom
         if (clientId && image.author === clientId) images.push(image);
         else if (!clientId && room === currentRoom && image.authorName === previousName) images.push(image);
       }
-      for (const message of topic.messages || []) {
-        if (message.clientId !== `guest:${guestId}` && message.clientId !== guestId) continue;
-        message.clientId = accountId;
-        message.author = user.username;
-        changed = true;
-      }
-      if (data.attributes?.office?.latestEdit?.clientId === `guest:${guestId}` || data.attributes?.office?.latestEdit?.clientId === guestId) {
-        data.attributes.office.latestEdit.clientId = accountId;
-        data.attributes.office.latestEdit.user = user.username;
-        changed = true;
-      }
     }
     if (matches.length || images.length) {
       await commitRoom(room, () => {
