@@ -1,0 +1,48 @@
+const pool = require("../db");
+
+function identityOf(auth) {
+  if (auth?.userId) return { type: "user", id: String(auth.userId), key: `user:${auth.userId}` };
+  if (auth?.guestId) return { type: "guest", id: String(auth.guestId), key: `guest:${auth.guestId}` };
+  return null;
+}
+
+async function joinRoom(roomId, auth) {
+  const identity = identityOf(auth);
+  if (!identity || !roomId) return false;
+  try {
+    await pool.query(`INSERT INTO office_room_members(room_id, identity_type, identity_id)
+      VALUES ($1, $2, $3) ON CONFLICT (room_id, identity_type, identity_id) DO NOTHING`, [roomId, identity.type, identity.id]);
+    return true;
+  } catch (error) {
+    // 房间主链路仍可用；部署迁移完成后会自动补登记。
+    console.warn("Office 房间成员登记失败", error.message);
+    return false;
+  }
+}
+
+async function listRoomMemberKeys(roomId) {
+  try {
+    const result = await pool.query("SELECT identity_type, identity_id FROM office_room_members WHERE room_id = $1", [roomId]);
+    return new Set(result.rows.map((row) => `${row.identity_type}:${row.identity_id}`));
+  } catch (error) {
+    console.warn("Office 房间成员查询失败", error.message);
+    return null;
+  }
+}
+
+async function migrateGuestToUser(guestId, userId) {
+  if (!guestId || !userId) return;
+  try {
+    await pool.query(`INSERT INTO office_room_members(room_id, identity_type, identity_id, joined_at, last_read_revision)
+      SELECT room_id, 'user', $2, joined_at, last_read_revision
+      FROM office_room_members WHERE identity_type = 'guest' AND identity_id = $1
+      ON CONFLICT (room_id, identity_type, identity_id) DO UPDATE SET
+        joined_at = LEAST(office_room_members.joined_at, EXCLUDED.joined_at),
+        last_read_revision = GREATEST(office_room_members.last_read_revision, EXCLUDED.last_read_revision)`, [guestId, String(userId)]);
+    await pool.query("DELETE FROM office_room_members WHERE identity_type = 'guest' AND identity_id = $1", [guestId]);
+  } catch (error) {
+    console.warn("Office 房间成员迁移失败", error.message);
+  }
+}
+
+module.exports = { identityOf, joinRoom, listRoomMemberKeys, migrateGuestToUser };

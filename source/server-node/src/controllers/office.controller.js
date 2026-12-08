@@ -4,6 +4,7 @@ const { verifyRoom, broadcast, countOnlineUsers, commitRoom, withRoomOperation, 
 const { validCell } = require("../utils/write-limits");
 const oss = require("../services/oss.service");
 const wechatOffice = require("../services/wechat-office.service");
+const officeMembers = require("../services/office-members.service");
 
 const ALLOWED_IMAGE = /^image\/(jpeg|jpg|png|webp|gif)$/i;
 const MAX_IMAGES_PER_TOPIC = 60;
@@ -14,8 +15,9 @@ async function snapshot(req, res) {
   res.set("Pragma", "no-cache");
   res.set("Expires", "0");
   const roomId = req.headers["x-office-room"];
-  const room = roomId ? verifyRoom(roomId, roomPassword(req)) : null;
-  if (!room) return res.status(403).json({ message: "房间密码错误" });
+   const room = roomId ? verifyRoom(roomId, roomPassword(req)) : null;
+   if (!room) return res.status(403).json({ message: "房间密码错误" });
+    await officeMembers.joinRoom(room.id, req.auth);
   res.json({
     user: { id: String(req.auth.sub), name: req.auth.username || "用户" },
     room: { id: room.id, name: room.name, protected: Boolean(room.password), online: countOnlineUsers(room) },
@@ -209,6 +211,7 @@ async function sendChat(req, res) {
     const topicId = String(req.body?.topicId || "");
     const text = String(req.body?.text || "").trim().slice(0, 2000);
     if (!room || (!text && !String(req.body?.imageId || "").trim())) return res.status(room ? 400 : 403).json({ message: room ? "聊天内容不能为空" : "房间密码错误" });
+    await officeMembers.joinRoom(room.id, req.auth);
     const topic = room.topics.find((item) => item.id === topicId);
     if (!topic) return res.status(404).json({ message: "工作表不存在" });
     const identityId = req.auth.userId ? `user:${req.auth.userId}` : `guest:${req.auth.guestId || ""}`;

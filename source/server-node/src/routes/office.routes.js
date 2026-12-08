@@ -8,6 +8,7 @@ const mainAuth = require("../middlewares/auth");
 const usersModel = require("../models/users.model");
 const { migrateGuestIdentity, withRoomOperation } = require("../services/room-manager");
 const wechatOffice = require("../services/wechat-office.service");
+const officeMembers = require("../services/office-members.service");
 
 const router = express.Router();
 const allowWrite = createRateLimiter({ limit: 120, windowMs: 10000 });
@@ -37,6 +38,7 @@ router.post("/token-login", limitWrites, mainAuth, async (req, res) => {
     if (!guest) return res.status(401).json({ message: "游客身份无效，无法迁移" });
     token = newSecret();
     await withRoomOperation("office", () => migrateGuestIdentity(guest.guestId, user, digest(token)));
+    await officeMembers.migrateGuestToUser(guest.guestId, user.id);
   } else {
     token = await createSession(user.id);
   }
@@ -52,6 +54,7 @@ router.post("/login", limitWrites, async (req, res) => {
   const result = await authService.login(req.body || {});
   const token = newSecret();
   await withRoomOperation("office", () => migrateGuestIdentity(req.auth.guestId, result.user, digest(token)));
+  await officeMembers.migrateGuestToUser(req.auth.guestId, result.user.id);
   res.set("Cache-Control", "no-store");
   res.json({ user: { id: result.user.id, username: result.user.username }, token });
 });
