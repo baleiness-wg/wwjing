@@ -832,6 +832,7 @@ const unreadCells = ref({});
 const unreadCount = computed(() => Object.keys(unreadCells.value).length);
 const roomUnreadCounts = reactive({});
 const roomActivityMarkers = reactive({});
+let roomActivityGeneration = 0;
 let roomActivityPollInFlight = false;
 const lastCellUpdateRevisions = new Map();
 const drafts = reactive({});
@@ -1017,6 +1018,7 @@ function notifyOtherRoom(message) {
 
 async function pollOtherRoomActivity() {
   if (!officeIdentityReady.value || !rooms.value.length || roomActivityPollInFlight) return;
+  const generation = roomActivityGeneration;
   roomActivityPollInFlight = true;
   try {
     await Promise.all(rooms.value
@@ -1035,6 +1037,7 @@ async function pollOtherRoomActivity() {
         const marker = `${latest.kind || "edit"}:${latest.topicId}:${latest.row ?? ""}:${latest.column ?? ""}:${activityAt}`;
         const previous = roomActivityMarkers[room.id];
         roomActivityMarkers[room.id] = marker;
+        if (generation !== roomActivityGeneration) return;
         if (previous && previous !== marker) {
           notifyOtherRoom({
             roomId: room.id,
@@ -2340,6 +2343,7 @@ function activateRoom(roomId, password, snapshot = null) {
   flushEditingCell();
   flushFixedCellWrites();
   roomConnectionSequence += 1;
+  roomActivityGeneration += 1;
   cancelledRoomEntries.delete(roomId);
   renameInFlight = false;
   window.clearTimeout(reconnectTimer);
@@ -2356,6 +2360,14 @@ function activateRoom(roomId, password, snapshot = null) {
   pendingRoomId.value = "";
   pendingRoom.value = null;
   roomPassword.value = password;
+  noticeTarget.value = null;
+  window.clearTimeout(officeMessageTimer);
+  officeMessage.value = "";
+  window.clearTimeout(desktopOfficeMessageTimer);
+  desktopOfficeMessage?.close?.();
+  desktopOfficeMessage = null;
+  window.clearInterval(titleFlashTimer);
+  document.title = defaultDocumentTitle;
   localStorage.setItem("office_active_room", roomId);
   localStorage.setItem(`office_room_password:${roomId}`, password);
   snapshotSequence += 1;
