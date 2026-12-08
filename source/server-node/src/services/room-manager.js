@@ -161,10 +161,6 @@ function countOnlineUsers(room) {
   return listOnlineUsers(room).length;
 }
 
-function listConnectedRooms() {
-  return [...rooms.values()].filter((room) => room.clients instanceof Set && room.clients.size);
-}
-
 function listRooms() {
   return [...rooms.values()].map((room) => ({ id: room.id, name: room.name, online: countOnlineUsers(room), protected: Boolean(room.password) }));
 }
@@ -324,4 +320,4 @@ function removeClient(roomId, client) {
   // 连接和编辑锁是临时状态，断线时释放，不写入数据库。
 }
 
-module.exports = { getRoom, listRooms, listRoomsByOwner, findRoomByName, createNamedRoom, verifyRoom, removeRoom, countOnlineUsers, listOnlineUsers, listConnectedRooms, broadcast, removeClient, initializeTopic, defaultColumnWidths, renameClientAuthors, migrateGuestIdentity, initializeRoomStorage, commitRoom, withRoomOperation, snapshotTopics, listRoomImageKeys };
+module.exports = { getRoom, listRooms, listRoomsByOwner, findRoomByName, createNamedRoom, verifyRoom, removeRoom, countOnlineUsers, listOnlineUsers, broadcast, removeClient, initializeTopic, defaultColumnWidths, renameClientAuthors, migrateGuestIdentity, initializeRoomStorage, commitRoom, withRoomOperation, snapshotTopics, listRoomImageKeys };
