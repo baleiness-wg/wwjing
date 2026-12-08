@@ -592,11 +592,22 @@ Page({
       topic.images.push(image);
       this.loadImageUrl(image.id);
       await roomRequest("/api/office/chat", this.data.roomId, this.data.password, this.data.displayName, { method: "POST", data: { topicId: topic.id, text: "", imageId: image.id } });
+      const imageMessage = { kind: "chat", author: this.data.displayName, clientId: this.data.clientId, text: "", imageId: image.id, imageUrl: this.imageUrls[image.id] || "", topicId: topic.id, at: Date.now(), timeLabel: this.formatChatTime(Date.now()) };
+      this.chatMessages ||= [];
+      this.chatMessages.push(imageMessage);
+      this.setData({ messages: this.chatMessages, lastMessageId: `message-${this.chatMessages.length - 1}` });
       this.lastOtherEdit = { topicId: topic.id, row, column, user: this.data.displayName, clientId: this.data.clientId, editedAt: image.at || Date.now() };
+      this.selectedCell = { row: row + 1, column };
       this.setData({ statusText: "图片已发送" });
       this.renderSheet();
       setTimeout(() => this.locateLatestEdit(), 80);
     } catch (error) { this.setData({ statusText: "图片上传失败" }); this.showNotice(error.message || "图片上传失败", true); }
+  },
+  previewOfficeImage(event) {
+    const imageId = event.currentTarget.dataset.imageId;
+    const url = this.imageUrls[imageId];
+    if (url) wx.previewImage({ current: url, urls: [url] });
+    else this.loadImageUrl(imageId);
   },
   formatChatTime(value) {
     const time = Number(value);

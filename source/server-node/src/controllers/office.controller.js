@@ -237,7 +237,7 @@ async function sendChat(req, res) {
         at: chat.at,
         revision: room.revision
       };
-      if (latest?.topicId === topicId && validCell(Number(latest.row) + 1, latest.column)) {
+      if (text && latest?.topicId === topicId && validCell(Number(latest.row) + 1, latest.column)) {
         const row = Number(latest.row) + 1;
         const column = Number(latest.column);
         topic.cells[row] ||= [];
