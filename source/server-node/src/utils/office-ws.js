@@ -4,6 +4,7 @@ const { verifyRoom, getRoom, broadcast, removeClient, listOnlineUsers, initializ
 const { validCell, createRateLimiter } = require("./write-limits");
 const oss = require("../services/oss.service");
 const wechatOffice = require("../services/wechat-office.service");
+const officeMembers = require("../services/office-members.service");
 
 // 身份复查周期：连接时验证一次，之后每分钟复查，避免每条消息都查询数据库。
 const IDENTITY_CHECK_INTERVAL = 60000;
@@ -77,6 +78,7 @@ function attachOfficeWebSocket(server) {
     client.officeBackground = false;
     client.officeClientId = request.user.identityId;
     client.officeRoomId = room.id;
+    await officeMembers.joinRoom(room.id, request.user);
     connectedClients.add(client);
     client.on("close", () => connectedClients.delete(client));
     const browser = url.searchParams.get("browser");
@@ -416,10 +418,15 @@ function attachOfficeWebSocket(server) {
 
   function notifySameIdentityOtherRooms(sourceClient, room, message) {
     if (!sourceClient.officeClientId) return;
-    for (const peer of connectedClients) {
-      if (peer === sourceClient || peer.readyState !== 1 || peer.officeClientId !== sourceClient.officeClientId || peer.officeRoomId === room.id) continue;
-      peer.send(JSON.stringify({ type: "room:activity", roomId: room.id, roomName: room.name, ...message }));
-    }
+    officeMembers.listRoomMemberKeys(room.id).then((members) => {
+      for (const peer of connectedClients) {
+        if (peer === sourceClient || peer.readyState !== 1 || peer.officeRoomId === room.id) continue;
+        const sameIdentity = peer.officeClientId === sourceClient.officeClientId;
+        const memberIdentity = members?.has(peer.officeUserId);
+        if (!sameIdentity && !memberIdentity) continue;
+        peer.send(JSON.stringify({ type: "room:activity", roomId: room.id, roomName: room.name, ...message }));
+      }
+    }).catch(() => {});
   }
 }
 

@@ -169,6 +169,9 @@ Page({
     } catch (error) { this.showNotice(error.message, true); throw error; }
   },
   applySnapshot(snapshot) {
+    clearTimeout(this.snapshotFallbackTimer);
+    this.snapshotFallbackTimer = null;
+    this.setData({ loading: false, emptyState: false });
     this.snapshotAttributes = snapshot.attributes || {};
     this.topics = Array.isArray(snapshot.topics) ? snapshot.topics : [];
     this.activeTopic = this.topics.find((topic) => topic.id === this.data.activeTopicId) || this.topics[this.topics.length - 1] || null;
@@ -345,7 +348,7 @@ Page({
     return false;
   },
   handleSocketMessage(message) {
-    if (message.type === "snapshot") { this.applySnapshot(message); return; }
+    if (message.type === "snapshot") { this.applySnapshot(message); this.setData({ loading: false, emptyState: false, connectionText: this.data.connected ? "已连接" : "等待实时连接" }); return; }
     if (message.type === "presence") { this.setData({ onlineCount: message.count, members: this.formatMembers(message.members || []) }); return; }
     if (message.type === "room:activity") {
       const body = message.kind === "chat"
