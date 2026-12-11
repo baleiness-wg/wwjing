@@ -79,8 +79,9 @@ function attachOfficeWebSocket(server) {
     client.officeClientId = request.user.identityId;
     client.officeRoomId = room.id;
     await officeMembers.joinRoom(room.id, request.user);
+    officeMembers.registerClient(client);
     connectedClients.add(client);
-    client.on("close", () => connectedClients.delete(client));
+    client.on("close", () => { connectedClients.delete(client); officeMembers.unregisterClient(client); });
     const browser = url.searchParams.get("browser");
     const deviceType = url.searchParams.get("deviceType");
     client.officeBrowser = ["Edge", "Chrome", "Firefox", "Safari", "Opera", "Samsung Internet"].includes(browser) ? browser : "未知浏览器";
@@ -417,16 +418,7 @@ function attachOfficeWebSocket(server) {
   });
 
   function notifySameIdentityOtherRooms(sourceClient, room, message) {
-    if (!sourceClient.officeClientId) return;
-    officeMembers.listRoomMemberKeys(room.id).then((members) => {
-      for (const peer of connectedClients) {
-        if (peer === sourceClient || peer.readyState !== 1 || peer.officeRoomId === room.id) continue;
-        const sameIdentity = peer.officeClientId === sourceClient.officeClientId;
-        const memberIdentity = members?.has(peer.officeUserId);
-        if (!sameIdentity && !memberIdentity) continue;
-        peer.send(JSON.stringify({ type: "room:activity", roomId: room.id, roomName: room.name, ...message }));
-      }
-    }).catch(() => {});
+    officeMembers.notifyRoomMembers(room, message, sourceClient.officeClientId).catch(() => {});
   }
 }
 

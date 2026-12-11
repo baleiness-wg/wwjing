@@ -1,4 +1,5 @@
 const pool = require("../db");
+const connectedClients = new Set();
 
 function identityOf(auth) {
   if (auth?.userId) return { type: "user", id: String(auth.userId), key: `user:${auth.userId}` };
@@ -45,4 +46,18 @@ async function migrateGuestToUser(guestId, userId) {
   }
 }
 
-module.exports = { identityOf, joinRoom, listRoomMemberKeys, migrateGuestToUser };
+function registerClient(client) { connectedClients.add(client); }
+function unregisterClient(client) { connectedClients.delete(client); }
+
+async function notifyRoomMembers(room, message, sourceIdentityId = "") {
+  const members = await listRoomMemberKeys(room.id);
+  if (!members) return;
+  for (const client of connectedClients) {
+    if (client.readyState !== 1 || client.officeRoomId === room.id) continue;
+    if (client.officeClientId === sourceIdentityId || members.has(client.officeUserId)) {
+      client.send(JSON.stringify({ type: "room:activity", roomId: room.id, roomName: room.name, ...message }));
+    }
+  }
+}
+
+module.exports = { identityOf, joinRoom, listRoomMemberKeys, migrateGuestToUser, registerClient, unregisterClient, notifyRoomMembers };

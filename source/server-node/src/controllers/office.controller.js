@@ -255,8 +255,9 @@ async function sendChat(req, res) {
         filledCell = { source: "chat", topicId, row, column, value: text, user: author, clientId: identityId, editedAt: topic.cellEditedAt[key], latestEdit: room.attributes.office.latestEdit, revision: room.revision };
       }
     });
-    if (filledCell) broadcast(room, { type: "cell:updated", ...filledCell });
-     broadcast(room, { type: "chat:message", topicId, message: chat });
+     if (filledCell) broadcast(room, { type: "cell:updated", ...filledCell });
+      broadcast(room, { type: "chat:message", topicId, message: chat });
+      officeMembers.notifyRoomMembers(room, { kind: "chat", topicId, user: author, clientId: identityId, text, imageId: image?.id || "" }, identityId).catch(() => {});
     // 仅排除仍在前台的客户端；后台客户端需要收到微信订阅消息。
     wechatOffice.notifyEdit({
       roomId: room.id,

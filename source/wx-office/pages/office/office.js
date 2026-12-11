@@ -26,12 +26,15 @@ Page({
   noticeTimer: null,
   imageUrls: {},
   imageLoading: {},
+  imageUploading: false,
   selectedCell: null,
   roomActivityTimer: null,
   roomActivityMarkers: {},
   roomActivityPolling: false,
   onLoad(options) {
     const app = getApp();
+    const systemInfo = wx.getSystemInfoSync();
+    const defaultChatHeight = Math.round((Number(systemInfo.windowHeight) || 0) * 750 / (Number(systemInfo.windowWidth) || 375) * 0.6);
     const displayName = wx.getStorageSync("office_display_name") || app.globalData.displayName || `游客${getIdentity()?.id?.slice(0, 8) || ""}`;
     const savedRooms = wx.getStorageSync("office_joined_rooms") || [];
     const savedRoom = savedRooms.find((room) => room.id === wx.getStorageSync("office_active_room")) || savedRooms[0] || null;
@@ -42,7 +45,9 @@ Page({
       savedRooms,
       roomName: decodeURIComponent(options.roomName || savedRoom?.name || "未命名房间"),
       password: decodeURIComponent(options.password || savedRoom?.password || wx.getStorageSync(`office_room_password:${roomId}`) || ""),
-      displayName
+      displayName,
+      chatHeight: defaultChatHeight || 920,
+      chatStyle: "height: 0; flex: 3 1 0; flex-basis: 0;"
     });
     this.notificationTarget = options?.topicId ? { topicId: options.topicId, row: Number(options.row), column: Number(options.column) } : null;
     if (roomId) this.start();
@@ -97,12 +102,13 @@ Page({
         const activity = snapshot?.attributes?.office?.latestActivity || snapshot?.attributes?.office?.latestEdit;
         const at = activity?.at || activity?.editedAt;
         if (!activity || !at) return;
-        const marker = `${activity.kind || "edit"}:${activity.topicId || ""}:${activity.row ?? ""}:${activity.column ?? ""}:${at}`;
+        const marker = `${activity.kind || "edit"}:${activity.topicId || ""}:${activity.row ?? ""}:${activity.column ?? ""}:${activity.imageId || ""}:${at}`;
         const previous = this.roomActivityMarkers[room.id];
         this.roomActivityMarkers[room.id] = marker;
         if (!previous || previous === marker) return;
+        if (this.isSelfClient(activity.clientId) || (!activity.clientId && this.isSelfAuthor(activity.user))) return;
         const body = activity.kind === "chat"
-          ? `${activity.user || "成员"}：${activity.text || "收到新消息"}`
+          ? (activity.imageId ? `${activity.user || "成员"}：发送了一张图片` : `${activity.user || "成员"}：${activity.text || "收到新消息"}`)
           : `${activity.user || "成员"} 更新了 ${this.columnLabel(activity.column) || "单元格"}${Number.isInteger(activity.row) ? activity.row - 1 : ""}`;
         const roomUnreadCounts = { ...(this.data.roomUnreadCounts || {}) };
         roomUnreadCounts[room.id] = (roomUnreadCounts[room.id] || 0) + 1;
@@ -186,8 +192,14 @@ Page({
     this.topics.forEach((topic) => (topic.images || []).forEach((image) => this.loadImageUrl(image.id)));
     this.chatMessages = this.topics.flatMap((topic) => (topic.messages || []).map((message) => ({ ...message, clientId: this.normalizeClientId(message.clientId), imageUrl: message.imageId ? this.imageUrls[message.imageId] || "" : "", topicId: message.topicId || topic.id, timeLabel: this.formatChatTime(message.at) })))
       .sort((left, right) => Number(left.at || 0) - Number(right.at || 0));
-    const lastMessageId = this.chatMessages.length ? `message-${this.chatMessages.length - 1}` : "";
-    this.setData({ messages: this.chatMessages, chatHeight: Math.min(520, Math.max(180, 150 + this.chatMessages.length * 52)), lastMessageId });
+    const lastMessageId = this.chatMessages.length ? "chat-bottom-anchor" : "";
+    this.setData({ messages: this.chatMessages, chatHeight: Math.min(520, Math.max(180, 150 + this.chatMessages.length * 52)), lastMessageId, chatScrollTop: 999999 }, () => {
+      if (!lastMessageId) return;
+      // 房间切换会同时重建聊天节点和面板高度，分两次等待布局完成后再触底。
+      this.scrollChatToBottom();
+      setTimeout(() => this.scrollChatToBottom(), 120);
+      setTimeout(() => this.scrollChatToBottom(), 320);
+    });
     // 快照成功后触发，覆盖手动进入和默认恢复上次房间两条路径。
     if (!this.notificationPromptShown) {
       this.notificationPromptShown = true;
@@ -197,6 +209,8 @@ Page({
       const target = this.notificationTarget;
       this.lastOtherEdit = target;
       this.notificationTarget = null;
+      setTimeout(() => this.locateLatestEdit(), 100);
+    } else if (this.lastOtherEdit?.topicId) {
       setTimeout(() => this.locateLatestEdit(), 100);
     }
   },
@@ -351,6 +365,7 @@ Page({
     if (message.type === "snapshot") { this.applySnapshot(message); this.setData({ loading: false, emptyState: false, connectionText: this.data.connected ? "已连接" : "等待实时连接" }); return; }
     if (message.type === "presence") { this.setData({ onlineCount: message.count, members: this.formatMembers(message.members || []) }); return; }
     if (message.type === "room:activity") {
+      if (this.isSelfClient(message.clientId) || (!message.clientId && this.isSelfAuthor(message.user))) return;
       const body = message.kind === "chat"
         ? `${message.user || "成员"}：${message.text || "收到新消息"}`
         : `${message.user || "成员"} 更新了 ${this.columnLabel(message.column) || "单元格"}${Number.isInteger(message.row) ? message.row - 1 : ""}`;
@@ -386,12 +401,12 @@ Page({
       if (optimisticIndex >= 0) this.chatMessages.splice(optimisticIndex, 1, incomingMessage);
       else if (existingIndex < 0 && !this.chatMessages.some((item) => item.at === incomingMessage.at && item.clientId === incomingMessage.clientId && item.text === incomingMessage.text)) this.chatMessages.push(incomingMessage);
       if (incomingMessage.imageId) this.loadImageUrl(incomingMessage.imageId);
-      this.setData({ messages: this.chatMessages, lastMessageId: `message-${this.chatMessages.length - 1}` });
-      if (message.message.kind === "edit" && this.normalizeClientId(message.message.clientId) !== this.data.clientId) {
+      this.setData({ messages: this.chatMessages }, () => this.scrollChatToBottom());
+      if (message.message.kind === "edit" && !this.isSelfClient(message.message.clientId)) {
         this.lastOtherEdit = message.message;
         setTimeout(() => this.locateLatestEdit(), 80);
       }
-      if (this.normalizeClientId(message.message.clientId) !== this.data.clientId) {
+      if (!this.isSelfClient(message.message.clientId)) {
         this.setData({ roomUnread: true });
         this.showNotice(`${message.message.author || "成员"}：${message.message.text}`);
       }
@@ -462,9 +477,9 @@ Page({
     }
     this.renderSheet();
     const messageClientId = this.normalizeClientId(message.clientId);
-    if (message.latestEdit?.topicId || messageClientId !== this.data.clientId) { this.lastOtherEdit = message.latestEdit || { topicId: message.topicId, row: message.row, column: message.column, user: message.user }; }
+    if (message.latestEdit?.topicId || !this.isSelfClient(message.clientId)) { this.lastOtherEdit = message.latestEdit || { topicId: message.topicId, row: message.row, column: message.column, user: message.user }; }
     const cellKey = `${message.topicId}:${message.row}:${message.column}`;
-    if (messageClientId !== this.data.clientId && !this.editingCellKey) { this.unreadCells[cellKey] = true; this.showNotice(`${message.user || "成员"} 更新了 ${this.columnLabel(message.column)}${message.row - 1}`); }
+    if (!this.isSelfClient(message.clientId) && !this.editingCellKey) { this.unreadCells[cellKey] = true; this.showNotice(`${message.user || "成员"} 更新了 ${this.columnLabel(message.column)}${message.row - 1}`); }
   },
   normalizeClientId(clientId) {
     const value = String(clientId || "");
@@ -474,6 +489,25 @@ Page({
     if (value.startsWith("user:") || value.startsWith("guest:")) return value;
     const identity = getIdentity();
     return identity?.id === value ? `guest:${value}` : value;
+  },
+  isSelfClient(clientId) {
+    const text = String(clientId || "");
+    if (!text) return false;
+    const identity = getIdentity();
+    const guestId = String(identity?.id || "");
+    const current = String(this.data.clientId || "");
+    const guestForms = new Set([guestId, `guest:${guestId}`, `guest:guest:${guestId}`].filter(Boolean));
+    if (guestForms.has(text) || guestForms.has(current) && guestForms.has(text)) return true;
+    const normalizeAccount = (value) => {
+      const source = String(value || "");
+      if (source.startsWith("user:user:")) return source.slice(5);
+      return source.startsWith("user:") ? source : `user:${source}`;
+    };
+    return normalizeAccount(text) === normalizeAccount(current);
+  },
+  isSelfAuthor(author) {
+    const name = String(author || "").trim();
+    return Boolean(name && name === String(this.data.displayName || "").trim());
   },
   lockCell(event) {
     const row = Number(event.currentTarget.dataset.row);
@@ -581,7 +615,8 @@ Page({
     this.showNotice("当前微信基础库不支持选择图片，请升级微信或开发者工具", true);
   },
   async uploadOfficeImage(file) {
-    if (!file?.tempFilePath) return;
+    if (!file?.tempFilePath || this.imageUploading) return;
+    this.imageUploading = true;
     const { row, column } = this.selectedCell;
     this.setData({ statusText: "正在上传图片…" });
     try {
@@ -589,19 +624,20 @@ Page({
       const image = upload.image;
       const topic = this.topics.find((item) => item.id === this.activeTopic.id);
       topic.images ||= [];
-      topic.images.push(image);
+      if (!topic.images.some((item) => item.id === image.id)) topic.images.push(image);
       this.loadImageUrl(image.id);
       await roomRequest("/api/office/chat", this.data.roomId, this.data.password, this.data.displayName, { method: "POST", data: { topicId: topic.id, text: "", imageId: image.id } });
       const imageMessage = { kind: "chat", author: this.data.displayName, clientId: this.data.clientId, text: "", imageId: image.id, imageUrl: this.imageUrls[image.id] || "", topicId: topic.id, at: Date.now(), timeLabel: this.formatChatTime(Date.now()) };
       this.chatMessages ||= [];
       this.chatMessages.push(imageMessage);
-      this.setData({ messages: this.chatMessages, lastMessageId: `message-${this.chatMessages.length - 1}` });
+       this.setData({ messages: this.chatMessages }, () => this.scrollChatToBottom());
       this.lastOtherEdit = { topicId: topic.id, row, column, user: this.data.displayName, clientId: this.data.clientId, editedAt: image.at || Date.now() };
       this.selectedCell = { row: row + 1, column };
       this.setData({ statusText: "图片已发送" });
       this.renderSheet();
       setTimeout(() => this.locateLatestEdit(), 80);
     } catch (error) { this.setData({ statusText: "图片上传失败" }); this.showNotice(error.message || "图片上传失败", true); }
+    finally { this.imageUploading = false; }
   },
   previewOfficeImage(event) {
     const imageId = event.currentTarget.dataset.imageId;
@@ -623,7 +659,14 @@ Page({
     const pad = (number) => String(number).padStart(2, "0");
     return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
   },
-  toggleChat() { this.setData({ chatCollapsed: !this.data.chatCollapsed }); },
+  toggleChat() {
+    const chatCollapsed = !this.data.chatCollapsed;
+    this.setData({ chatCollapsed, chatStyle: chatCollapsed ? "height: 54rpx; flex: 0 0 54rpx;" : "height: 0; flex: 3 1 0; flex-basis: 0;" });
+  },
+  scrollChatToBottom() {
+    this.setData({ lastMessageId: "chat-bottom-anchor", chatScrollTop: 999999 });
+    setTimeout(() => this.setData({ lastMessageId: "chat-bottom-anchor", chatScrollTop: 999999 }), 80);
+  },
   startChatResize(event) {
     if (this.data.chatCollapsed) return;
     this.chatResizeStartY = event.touches[0].clientY;
@@ -633,7 +676,7 @@ Page({
     if (!this.chatResizeStartY) return;
     const delta = this.chatResizeStartY - event.touches[0].clientY;
     const chatHeight = Math.max(160, Math.min(700, this.chatResizeStartHeight + delta * 2));
-    this.setData({ chatHeight });
+    this.setData({ chatHeight, chatStyle: `height: ${chatHeight}rpx; flex: 0 0 ${chatHeight}rpx;` });
   },
   endChatResize() { this.chatResizeStartY = 0; },
   async sendChat() {
@@ -647,7 +690,7 @@ Page({
     this.chatMessages ||= [];
     this.chatMessages.push(optimisticMessage);
     this.chatSending = true;
-    this.setData({ chatDraft: "", messages: this.chatMessages, lastMessageId: `message-${this.chatMessages.length - 1}`, chatSending: true, statusText: "正在发送…" });
+     this.setData({ chatDraft: "", messages: this.chatMessages, chatSending: true, statusText: "正在发送…" }, () => this.scrollChatToBottom());
     try {
       const result = await roomRequest("/api/office/chat", roomId, this.data.password, this.data.displayName, { method: "POST", data: { topicId, text } });
       if (roomId !== this.data.roomId) return;
@@ -657,7 +700,7 @@ Page({
         if (savedMessage) this.chatMessages.splice(optimisticIndex, 1, savedMessage);
         else this.chatMessages[optimisticIndex].optimistic = false;
       }
-      this.setData({ messages: this.chatMessages, lastMessageId: `message-${this.chatMessages.length - 1}` });
+       this.setData({ messages: this.chatMessages }, () => this.scrollChatToBottom());
       if (result.filledCell) {
         // HTTP 聊天写入成功后，立即定位到实际填充的单元格。
         this.applyCellUpdate(result.filledCell);
@@ -669,7 +712,7 @@ Page({
     catch (error) {
       const optimisticIndex = this.chatMessages.findIndex((item) => item.optimistic && item.clientId === this.data.clientId && item.text === text);
       if (optimisticIndex >= 0) this.chatMessages.splice(optimisticIndex, 1);
-      this.setData({ messages: this.chatMessages, lastMessageId: this.chatMessages.length ? `message-${this.chatMessages.length - 1}` : "" });
+       this.setData({ messages: this.chatMessages }, () => this.scrollChatToBottom());
       this.showNotice(error.message || "消息发送失败，请检查房间连接", true);
     }
     finally {
