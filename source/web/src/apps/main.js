@@ -23,7 +23,7 @@ async function removeLegacyRootWorker() {
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     removeLegacyRootWorker().catch(() => {});
-    const workerName = isOffice ? "office-sw.js" : "whaleland-sw.js";
+    const workerName = isOffice ? "office/sw.js" : "whaleland/sw.js";
      const workerScope = isOffice ? "office/" : "whaleland/";
     navigator.serviceWorker.register(`${import.meta.env.BASE_URL}${workerName}`, {
       scope: `${import.meta.env.BASE_URL}${workerScope}`,

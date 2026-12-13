@@ -23,7 +23,7 @@ import AiChatPanel from "../../../shared/components/AiChatPanel.vue";
 const router = useRouter();
 const route = useRoute();
 const assetBase = import.meta.env.BASE_URL;
-const whaleAsset = `${assetBase}whale.svg?v=202612030520`;
+const whaleAsset = `${assetBase}whaleland/whale.svg?v=202612120829`;
 const isMobile = () => window.matchMedia("(max-width: 640px)").matches;
 const menuVisible = ref(!isMobile());
 const toolsExpanded = ref(route.path.startsWith("/tools"));
