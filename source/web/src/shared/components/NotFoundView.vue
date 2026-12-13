@@ -4,7 +4,7 @@ import { useRouter } from "vue-router";
 const router = useRouter();
 
 function goHome() {
-  router.push({ name: "transfer" });
+  router.push({ path: "/" });
 }
 </script>
 
@@ -12,7 +12,7 @@ function goHome() {
   <main class="not-found-page">
     <section class="not-found-card" aria-labelledby="not-found-title">
       <p class="not-found-code">404</p>
-      <p class="eyebrow">Whaleland</p>
+      <p class="eyebrow">Wwjing</p>
       <h1 id="not-found-title">页面不存在</h1>
       <p class="not-found-message">你访问的地址没有对应页面，请检查链接是否正确。</p>
       <div class="not-found-actions">

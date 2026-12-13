@@ -1,3 +1,5 @@
+import { getAppContext } from "../utils/app-context.js";
+
 export async function request(url, options = {}) {
   const headers = new Headers(options.headers);
   const token = localStorage.getItem("wwjing_token");
@@ -15,8 +17,8 @@ export async function request(url, options = {}) {
     if (response.status === 401 && !window.location.pathname.endsWith("/login")) {
       localStorage.removeItem("wwjing_token");
       localStorage.removeItem("wwjing_user");
-      const loginPath = `${import.meta.env.BASE_URL}login`.replace(/\/+/g, "/");
-      if (window.location.pathname !== loginPath) window.location.replace(loginPath);
+      const { appBasePath } = getAppContext();
+      if (window.location.pathname !== appBasePath) window.location.replace(appBasePath);
     }
 
     const details = payload.error || payload;
