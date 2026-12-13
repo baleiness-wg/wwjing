@@ -32,3 +32,6 @@ source/web/dist/
 **/.env
 **/.env.*
 !**/.env.example
+
+# 任意层级的 backups 目录
+**/backups/
