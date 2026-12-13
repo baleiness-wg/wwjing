@@ -2,6 +2,12 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { changePassword } from "../../../shared/api/auth";
+import OfficeRoomSidebar from "../components/OfficeRoomSidebar.vue";
+import OfficeSheetTabs from "../components/OfficeSheetTabs.vue";
+import OfficeSheetToolbar from "../components/OfficeSheetToolbar.vue";
+import OfficeDialogs from "../components/OfficeDialogs.vue";
+import { excelCellStyle, normalizeImportedRows } from "../utils/excel.js";
+import { identifyOfficeDevice, officeDeviceLabel } from "../utils/device.js";
 
 const columns = ref([]);
 const topics = ref([]);
@@ -793,27 +799,7 @@ const lockedCellDetails = computed(() => Object.entries(cellLocks.value)
 const connectionText = ref("连接中");
 const onlineCount = ref(null);
 const onlineMembers = ref([]);
-function identifyOfficeDevice(info) {
-  const ua = String(info?.userAgent || "");
-  let browser = "未知浏览器";
-  if (/Edg(?:e|A|iOS)?\//i.test(ua)) browser = "Edge";
-  else if (/SamsungBrowser\//i.test(ua)) browser = "Samsung Internet";
-  else if (/(?:OPR|OPT|Opera)\//i.test(ua)) browser = "Opera";
-  else if (/(?:Firefox|FxiOS)\//i.test(ua)) browser = "Firefox";
-  else if (/(?:Chrome|CriOS)\//i.test(ua)) browser = "Chrome";
-  else if (/Safari\//i.test(ua)) browser = "Safari";
-  let deviceType = "unknown";
-  if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && Number(info?.maxTouchPoints) > 1) || (/Android/i.test(ua) && !/Mobile/i.test(ua))) deviceType = "tablet";
-  else if (/(?:iPhone|iPod|Android.+Mobile|Windows Phone)/i.test(ua)) deviceType = "phone";
-  else if (/(?:Windows NT|Macintosh|Mac OS X|X11|Linux)/i.test(ua)) deviceType = "desktop";
-  return { browser, deviceType };
-}
 const officeDevice = identifyOfficeDevice(typeof navigator === "undefined" ? null : navigator);
-function officeDeviceLabel(member) {
-  const browser = ["Edge", "Chrome", "Firefox", "Safari", "Opera", "Samsung Internet"].includes(member.browser) ? member.browser : "未知浏览器";
-  const type = { desktop: "电脑", phone: "手机", tablet: "平板", unknown: "未知设备" }[member.deviceType] || "未知设备";
-  return `${browser} · ${type}`;
-}
 const displayedOnlineMembers = computed(() => {
   const counts = new Map();
   const indices = new Map();
@@ -1976,46 +1962,6 @@ function deleteTopic(topic) {
   send({ type: "topic:delete", topicId: topic.id });
 }
 
-function normalizeImportedRows(rows) {
-  const normalized = rows.slice(0, 500).map((row) => row.slice(0, 26).map((value) => value == null ? "" : String(value)));
-  while (normalized.length && normalized[normalized.length - 1].every((value) => !value.trim())) normalized.pop();
-  return normalized.length ? normalized : [["导入工作表"], ["列1"]];
-}
-
-function excelColor(color) {
-  if (!color) return "";
-  if (color.argb?.length === 8) return `#${color.argb.slice(2)}`;
-  if (color.rgb) return color.rgb.startsWith("#") ? color.rgb : `#${color.rgb}`;
-  return "";
-}
-
-function excelBorder(border) {
-  if (!border?.style) return "";
-  const colors = excelColor(border.color);
-  return `${Math.max(1, border.style === "thick" ? 2 : 1)}px solid ${colors || "#999"}`;
-}
-
-function excelCellStyle(cell) {
-  const font = cell.font || {};
-  const fill = cell.fill?.type === "pattern" ? excelColor(cell.fill.fgColor) : "";
-  return {
-    fill,
-    color: excelColor(font.color),
-    fontFamily: font.name,
-    fontSize: font.size,
-    bold: Boolean(font.bold),
-    italic: Boolean(font.italic),
-    underline: Boolean(font.underline),
-    horizontal: cell.alignment?.horizontal,
-    vertical: cell.alignment?.vertical,
-    wrapText: Boolean(cell.alignment?.wrapText),
-    borderTop: excelBorder(cell.border?.top),
-    borderRight: excelBorder(cell.border?.right),
-    borderBottom: excelBorder(cell.border?.bottom),
-    borderLeft: excelBorder(cell.border?.left)
-  };
-}
-
 async function importExcel(event) {
   const file = event.target.files?.[0];
   event.target.value = "";
@@ -2675,31 +2621,22 @@ onUnmounted(() => {
       <span class="ribbon-tool">筛选</span>
     </nav>
     <section class="workbench-shell">
-      <aside v-if="!roomListCollapsed" class="office-room-list">
-        <div class="office-room-head">
-          <strong>我的房间</strong>
-          <span>
-            <button type="button" title="搜索房间" aria-label="搜索房间" :disabled="roomActionLoading" @click="openRoomSearch">⌕</button>
-            <button type="button" title="新建房间" :disabled="roomActionLoading" @click="beginCreateRoom">＋</button>
-            <button type="button" class="room-collapse-button" title="收起房间列表" aria-label="收起房间列表" @click="roomListCollapsed = true">‹</button>
-          </span>
-        </div>
-        <div v-for="room in rooms" :key="room.id" class="office-room-row">
-           <button type="button" class="office-room-item" :class="{ 'is-active': room.id === activeRoomId || room.id === pendingRoomId }" @click="enterRoom(room)"><span class="office-room-name">{{ room.name }}<small>{{ room.protected ? '🔒' : '' }}</small></span><strong v-if="roomUnreadCounts[room.id]" class="office-room-unread">{{ roomUnreadCounts[room.id] > 99 ? '99+' : roomUnreadCounts[room.id] }}</strong></button>
-          <el-dropdown trigger="click">
-            <button type="button" class="office-room-more">⋯</button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item @click="forgetRoom(room)">从列表移除</el-dropdown-item>
-                <el-dropdown-item @click="changeRoomName(room)">修改房间名</el-dropdown-item>
-                <el-dropdown-item @click="changeRoomPassword(room)">修改密码</el-dropdown-item>
-                <el-dropdown-item divided @click="deleteRoom(room)">删除房间</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </div>
-      </aside>
-      <button v-else type="button" class="office-room-expand" title="展开房间列表" aria-label="展开房间列表" @click="roomListCollapsed = false">›</button>
+      <OfficeRoomSidebar
+        :room-list-collapsed="roomListCollapsed"
+        :rooms="rooms"
+        :active-room-id="activeRoomId"
+        :pending-room-id="pendingRoomId"
+        :room-unread-counts="roomUnreadCounts"
+        :room-action-loading="roomActionLoading"
+        @update:room-list-collapsed="roomListCollapsed = $event"
+        @search="openRoomSearch"
+        @create="beginCreateRoom"
+        @enter="enterRoom"
+        @forget="forgetRoom"
+        @rename="changeRoomName"
+        @change-password="changeRoomPassword"
+        @delete="deleteRoom"
+      />
       <div v-if="!officeIdentityReady" class="office-empty-room">
         <h2>加载中</h2>
         <p>{{ officeIdentityError || '正在验证身份…' }}</p>
@@ -2714,50 +2651,25 @@ onUnmounted(() => {
         </div>
       </div>
       <div v-else class="sheet-panel" :class="{ 'is-imported-sheet': importedSheet }">
-        <div class="sheet-toolbar">
-          <div class="sheet-tab"><span class="sheet-tab-icon">▦</span> 工作表</div>
-          <div class="sheet-actions">
-            <button type="button" class="sheet-clear-button" @click="clearCurrentSheet">初始化</button>
-            <button type="button" @click="importFileInput?.click()">导入 Excel</button>
-            <input ref="importFileInput" class="office-hidden-file-input" type="file" accept=".xlsx,.xlsm" @change="importExcel">
-          </div>
-          <span class="sheet-save-state">{{ saveState }}</span>
-           <div class="sheet-toolbar-right">
-            <el-dropdown class="office-mobile-actions" trigger="click">
-              <button type="button" class="office-mobile-menu-button" aria-label="打开工作表操作菜单">☰</button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item @click="clearCurrentSheet">初始化当前页面</el-dropdown-item>
-                  <el-dropdown-item @click="toggleHideMode">{{ hideMode ? '取消选择隐藏单元格' : '选择隐藏单元格' }}</el-dropdown-item>
-                   <el-dropdown-item @click="toggleEyeVisibility">{{ hideSelectionCount ? eyeActionLabel : '隐藏/恢复图片' }}</el-dropdown-item>
-                  <el-dropdown-item @click="locateLatestOtherEdit">定位最新编辑</el-dropdown-item>
-                  <el-dropdown-item @click="configureOfficeNotifications">{{ notificationButtonText }}</el-dropdown-item>
-                  <el-dropdown-item @click="roomListCollapsed = !roomListCollapsed">{{ roomListCollapsed ? '展开房间列表' : '收起房间列表' }}</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-            <button type="button" class="office-notification-button" :class="{ 'is-active': hideMode }" @click="toggleHideMode">{{ hideMode ? '取消选择' : '选择隐藏单元格' }}</button>
-             <button type="button" class="office-eye-button" :title="hideSelectionCount ? eyeActionLabel : '请先选择单元格'" :aria-label="hideSelectionCount ? eyeActionLabel : '请先选择单元格'" @click="toggleEyeVisibility">{{ hideSelectionCount ? eyeActionIcon : '⊘' }}</button>
-            <button type="button" class="office-notification-button" @click="locateLatestOtherEdit">定位最新编辑</button>
-            <button type="button" class="office-notification-button" @click="configureOfficeNotifications">{{ notificationButtonText }}</button>
-            <el-popover placement="bottom-end" trigger="click" :width="280">
-              <template #reference>
-                <button type="button" class="office-online-count" aria-label="查看当前房间在线人员">在线{{ onlineCount === null ? '—' : onlineCount }}人</button>
-              </template>
-              <div class="office-presence-list">
-                <strong>当前房间在线人员</strong>
-                <p v-if="onlineCount === null">连接中，在线状态暂不可用</p>
-                <p v-else-if="!displayedOnlineMembers.length">暂无在线人员详情</p>
-                <ul v-else>
-                  <li v-for="(member, index) in displayedOnlineMembers" :key="member.clientId || index">
-                    <span>{{ member.label }}</span>
-                    <small>{{ member.deviceLabel }}</small>
-                  </li>
-                </ul>
-              </div>
-            </el-popover>
-          </div>
-        </div>
+        <OfficeSheetToolbar
+          :save-state="saveState"
+          :hide-mode="hideMode"
+          :hide-selection-count="hideSelectionCount"
+          :eye-action-label="eyeActionLabel"
+          :eye-action-icon="eyeActionIcon"
+          :notification-button-text="notificationButtonText"
+          :online-count="onlineCount"
+          :displayed-online-members="displayedOnlineMembers"
+          :room-list-collapsed="roomListCollapsed"
+          @clear-sheet="clearCurrentSheet"
+          @import-file="importFileInput?.click()"
+          @toggle-hide-mode="toggleHideMode"
+          @toggle-eye-visibility="toggleEyeVisibility"
+          @locate-latest="locateLatestOtherEdit"
+          @configure-notifications="configureOfficeNotifications"
+          @toggle-room-list="roomListCollapsed = !roomListCollapsed"
+        />
+        <input ref="importFileInput" class="office-hidden-file-input" type="file" accept=".xlsx,.xlsm" @change="importExcel">
         <div class="formula-bar">
           <span class="name-box">{{ selectedCell }}</span>
           <span class="formula-symbol">fx</span>
@@ -2816,74 +2728,46 @@ onUnmounted(() => {
           </table>
         </div>
         <footer class="sheet-status"><span>{{ statusText }}</span><span>◉ {{ user.name }}</span></footer>
-         <div class="office-sheet-tabs">
-           <button v-for="topic in topics" :key="topic.id" type="button" :class="{ 'is-active': topic.id === activeTopicId }" @click="selectTopic(topic)" @dblclick="renameTopic(topic)" @contextmenu.prevent="deleteTopic(topic)">▦ {{ topic.name }}</button>
-           <button type="button" class="add-sheet" title="新增页面" @click="addTopic">＋</button>
-        </div>
+        <OfficeSheetTabs
+          :topics="topics"
+          :active-topic-id="activeTopicId"
+          @select="selectTopic"
+          @rename="renameTopic"
+          @delete="deleteTopic"
+          @add="addTopic"
+        />
       </div>
     </section>
-    <el-dialog v-model="roomDialogVisible" @closed="handleRoomDialogClosed" :title="roomDialogMode === 'create' ? '新建聊天房间' : roomDialogMode === 'search' ? '搜索房间' : '进入聊天房间'" width="min(92vw, 380px)" :show-close="!roomActionLoading" :close-on-click-modal="!roomActionLoading" :close-on-press-escape="!roomActionLoading">
-      <el-form label-position="top" @submit.prevent>
-        <el-form-item v-if="roomDialogMode !== 'enter'" label="房间名称">
-          <el-input v-model="roomName" maxlength="80" :disabled="roomActionLoading" @keyup.enter="roomDialogMode === 'search' ? searchRoom() : createRoom()" />
-        </el-form-item>
-        <p v-if="roomDialogMode === 'enter' && pendingRoom">{{ pendingRoom.name }}</p>
-        <el-form-item v-if="roomDialogMode !== 'search'" label="房间密码">
-          <el-input v-model="roomPasswordInput" type="password" show-password :disabled="roomActionLoading" @keyup.enter="roomDialogMode === 'create' ? createRoom() : confirmEnterRoom()" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button :disabled="roomActionLoading" @click="roomDialogVisible = false; roomEntrySequence++">取消</el-button>
-        <el-button type="primary" :loading="roomActionLoading" @click="roomDialogMode === 'create' ? createRoom() : roomDialogMode === 'search' ? searchRoom() : confirmEnterRoom()">{{ roomDialogMode === 'create' ? '创建' : roomDialogMode === 'search' ? '搜索' : '进入' }}</el-button>
-      </template>
-    </el-dialog>
-    <el-dialog :model-value="Boolean(imagePreviewUrl)" title="图片预览" width="min(92vw, 900px)" @update:model-value="imagePreviewUrl = ''">
-      <img v-if="imagePreviewUrl" class="office-image-preview" :src="imagePreviewUrl" alt="粘贴图片预览">
-    </el-dialog>
-    <el-dialog v-model="officeLoginVisible" title="登录 Office" width="min(92vw, 380px)" :close-on-click-modal="!officeLoginLoading">
-      <el-form label-position="top" @submit.prevent="submitOfficeLogin">
-        <el-form-item label="用户名">
-          <el-input v-model="officeLoginForm.username" autocomplete="username" :disabled="officeLoginLoading" />
-        </el-form-item>
-        <el-form-item label="密码">
-          <el-input v-model="officeLoginForm.password" type="password" show-password autocomplete="current-password" :disabled="officeLoginLoading" @keyup.enter="submitOfficeLogin" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button :disabled="officeLoginLoading" @click="officeLoginVisible = false">取消</el-button>
-        <el-button type="primary" :loading="officeLoginLoading" @click="submitOfficeLogin">登录</el-button>
-      </template>
-    </el-dialog>
-    <el-dialog v-model="roomPasswordDialogVisible" title="修改房间密码" width="min(92vw, 380px)" :close-on-click-modal="!roomPasswordLoading">
-      <el-form label-position="top" @submit.prevent="submitRoomPasswordChange">
-        <el-form-item label="旧密码">
-          <el-input v-model="roomPasswordForm.currentPassword" type="password" show-password autocomplete="current-password" :disabled="roomPasswordLoading" />
-        </el-form-item>
-        <el-form-item label="新密码">
-          <el-input v-model="roomPasswordForm.newPassword" type="password" show-password autocomplete="new-password" :disabled="roomPasswordLoading" @keyup.enter="submitRoomPasswordChange" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button :disabled="roomPasswordLoading" @click="roomPasswordDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="roomPasswordLoading" @click="submitRoomPasswordChange">确认修改</el-button>
-      </template>
-    </el-dialog>
-    <el-dialog v-model="passwordDialogVisible" title="修改密码" width="min(92vw, 420px)">
-      <el-form label-position="top" @submit.prevent="submitPassword">
-        <el-form-item label="当前密码">
-          <el-input v-model="passwordForm.currentPassword" type="password" show-password />
-        </el-form-item>
-        <el-form-item label="新密码">
-          <el-input v-model="passwordForm.newPassword" type="password" show-password />
-        </el-form-item>
-        <el-form-item label="确认新密码">
-          <el-input v-model="passwordForm.confirmPassword" type="password" show-password @keyup.enter="submitPassword" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="passwordDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="passwordLoading" @click="submitPassword">确认修改</el-button>
-      </template>
-    </el-dialog>
+    <OfficeDialogs
+      :room-dialog-visible="roomDialogVisible"
+      :room-dialog-mode="roomDialogMode"
+      :room-action-loading="roomActionLoading"
+      :room-name="roomName"
+      :pending-room="pendingRoom"
+      :room-password-input="roomPasswordInput"
+      :image-preview-url="imagePreviewUrl"
+      :office-login-visible="officeLoginVisible"
+      :office-login-loading="officeLoginLoading"
+      :office-login-form="officeLoginForm"
+      :room-password-dialog-visible="roomPasswordDialogVisible"
+      :room-password-loading="roomPasswordLoading"
+      :room-password-form="roomPasswordForm"
+      :password-dialog-visible="passwordDialogVisible"
+      :password-loading="passwordLoading"
+      :password-form="passwordForm"
+      @update:room-dialog-visible="roomDialogVisible = $event"
+      @update:room-name="roomName = $event"
+      @update:room-password-input="roomPasswordInput = $event"
+      @room-dialog-closed="handleRoomDialogClosed"
+      @update:image-preview-url="imagePreviewUrl = $event"
+      @update:office-login-visible="officeLoginVisible = $event"
+      @update:room-password-dialog-visible="roomPasswordDialogVisible = $event"
+      @update:password-dialog-visible="passwordDialogVisible = $event"
+      @cancel-room="roomDialogVisible = false; roomEntrySequence++"
+      @submit-room="roomDialogMode === 'create' ? createRoom() : roomDialogMode === 'search' ? searchRoom() : confirmEnterRoom()"
+      @submit-office-login="submitOfficeLogin"
+      @submit-room-password-change="submitRoomPasswordChange"
+      @submit-password="submitPassword"
+    />
   </div>
 </template>
