@@ -1,7 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
-import { changePassword } from "../../../shared/api/auth";
 import OfficeRoomSidebar from "../components/OfficeRoomSidebar.vue";
 import OfficeSheetTabs from "../components/OfficeSheetTabs.vue";
 import OfficeSheetToolbar from "../components/OfficeSheetToolbar.vue";
@@ -199,15 +198,6 @@ async function initializeOfficeIdentity() {
   } finally { officeIdentityPending = null; }
 }
 const displayName = ref(localStorage.getItem("office_display_name") || "");
-function getLoggedInUsername() {
-  if (!localStorage.getItem("wwjing_token")) return "";
-  try {
-    const username = JSON.parse(localStorage.getItem("wwjing_user") || "null")?.username;
-    return typeof username === "string" ? username.trim().slice(0, 40) : "";
-  } catch {
-    return "";
-  }
-}
 const currentDisplayName = computed(() => officeAccount.value?.username || displayName.value || guestName.value);
 const defaultDocumentTitle = document.title || "Whaleland";
 let titleFlashTimer;
@@ -790,12 +780,6 @@ function syncCellLockBadges() {
   });
 }
 
-const lockedCellDetails = computed(() => Object.entries(cellLocks.value)
-  .filter(([, name]) => name && name !== currentDisplayName.value)
-  .map(([key, name]) => {
-    const [, row, column] = key.split(":");
-    return `${name} · ${String.fromCharCode(65 + Number(column))}${Number(row) + 1}`;
-  }));
 const connectionText = ref("连接中");
 const onlineCount = ref(null);
 const onlineMembers = ref([]);
@@ -828,9 +812,6 @@ const pendingCellSaves = new Map();
 const cellSaveVersions = new Map();
 const failedCellSaves = new Set();
 const saveState = ref("已同步");
-const passwordDialogVisible = ref(false);
-const passwordLoading = ref(false);
-const passwordForm = reactive({ currentPassword: "", newPassword: "", confirmPassword: "" });
 watch(cellLocks, syncCellLockBadges, { deep: true });
 watch(unreadCells, syncCellLockBadges, { deep: true });
 watch(unreadCells, () => {
@@ -1146,10 +1127,6 @@ function cellKey(row, column) {
   return `${activeTopicId.value}:${row}:${column}`;
 }
 
-function markCellRead(key) {
-  delete unreadCells.value[key];
-}
-
 function beginCellEdit(row, column) {
   const key = cellKey(row, column);
   if (cellLocks.value[key] && cellLocks.value[key] !== currentDisplayName.value) return false;
@@ -1160,15 +1137,6 @@ function beginCellEdit(row, column) {
   drafts[key] = editingOriginalValue.value;
   editingLockSent.value = false;
   return true;
-}
-
-function endCellEdit(row, column, value) {
-  updateCell(row - 2, column, value, true);
-  const key = cellKey(row, column);
-  delete cellLocks.value[key];
-  editingCell.value = null;
-  send({ type: "cell:unlock", topicId: activeTopicId.value, row, column });
-  updateLockFallback(row, column, false);
 }
 
 async function updateCellFallback(topicId, row, column, value, roomId = activeRoomId.value, password = roomPassword.value) {
@@ -1555,12 +1523,7 @@ function connect() {
   };
 }
 
-function currentIdentity() {
-  const savedUser = JSON.parse(localStorage.getItem("wwjing_user") || "null");
-  return savedUser?.username || guestName.value;
-}
-
-function updateCell(rowIndex, cellIndex, value, sync = true) {
+function updateCell(rowIndex, cellIndex, value) {
   const key = `${activeTopicId.value}:${rowIndex + 2}:${cellIndex}`;
   if (editingCell.value !== key) beginCellEdit(rowIndex + 2, cellIndex);
   if (!editingLockSent.value) {
@@ -1916,12 +1879,6 @@ function formatEditedAt(value) {
   return value ? editedTimeFormatter.format(new Date(value)) : "";
 }
 
-function displayAuthor(rowIndex, cellIndex) {
-  const author = cellAuthor(rowIndex, cellIndex);
-  const editedAt = activeTopic.value?.cellEditedAt?.[`${rowIndex + 2}:${cellIndex}`];
-  return author ? `${author} ${formatEditedAt(editedAt)}` : "";
-}
-
 function fixedCellAuthor(rowIndex, cellIndex) {
   const key = `${rowIndex}:${cellIndex}`;
   return activeTopic.value?.cellAuthors?.[key] || "";
@@ -1930,14 +1887,6 @@ function fixedCellAuthor(rowIndex, cellIndex) {
 function cellEditor(row, column) {
   const editor = cellLocks.value[cellKey(row, column)];
   return editor && editor !== currentDisplayName.value ? editor : "";
-}
-
-function cellIsLocked(row, column) {
-  return Boolean(cellEditor(row, column));
-}
-
-function isCellLockedByOther(row, column) {
-  return Boolean(cellEditor(row, column));
 }
 
 function addTopic() {
@@ -2505,27 +2454,6 @@ function syncPendingRename() {
   }
 }
 
-function openPasswordDialog() {
-  Object.assign(passwordForm, { currentPassword: "", newPassword: "", confirmPassword: "" });
-  passwordDialogVisible.value = true;
-}
-
-async function submitPassword() {
-  if (!passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmPassword) return ElMessage.warning("请填写完整密码信息");
-  if (passwordForm.newPassword !== passwordForm.confirmPassword) return ElMessage.warning("两次输入的新密码不一致");
-  passwordLoading.value = true;
-  try {
-    await changePassword(passwordForm);
-    showOfficeMessage("", "密码修改成功，请重新登录");
-    passwordDialogVisible.value = false;
-    logout();
-  } catch (error) {
-    ElMessage.error(error.message);
-  } finally {
-    passwordLoading.value = false;
-  }
-}
-
 onMounted(() => {
   document.addEventListener("scroll", handleOfficeScroll, true);
   document.addEventListener("visibilitychange", resumeOffice);
@@ -2752,9 +2680,6 @@ onUnmounted(() => {
       :room-password-dialog-visible="roomPasswordDialogVisible"
       :room-password-loading="roomPasswordLoading"
       :room-password-form="roomPasswordForm"
-      :password-dialog-visible="passwordDialogVisible"
-      :password-loading="passwordLoading"
-      :password-form="passwordForm"
       @update:room-dialog-visible="roomDialogVisible = $event"
       @update:room-name="roomName = $event"
       @update:room-password-input="roomPasswordInput = $event"
@@ -2762,12 +2687,10 @@ onUnmounted(() => {
       @update:image-preview-url="imagePreviewUrl = $event"
       @update:office-login-visible="officeLoginVisible = $event"
       @update:room-password-dialog-visible="roomPasswordDialogVisible = $event"
-      @update:password-dialog-visible="passwordDialogVisible = $event"
       @cancel-room="roomDialogVisible = false; roomEntrySequence++"
       @submit-room="roomDialogMode === 'create' ? createRoom() : roomDialogMode === 'search' ? searchRoom() : confirmEnterRoom()"
       @submit-office-login="submitOfficeLogin"
       @submit-room-password-change="submitRoomPasswordChange"
-      @submit-password="submitPassword"
     />
   </div>
 </template>

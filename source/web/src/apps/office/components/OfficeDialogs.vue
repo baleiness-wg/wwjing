@@ -13,9 +13,6 @@ defineProps({
   roomPasswordDialogVisible: Boolean,
   roomPasswordLoading: Boolean,
   roomPasswordForm: { type: Object, required: true },
-  passwordDialogVisible: Boolean,
-  passwordLoading: Boolean,
-  passwordForm: { type: Object, required: true }
 });
 
 defineEmits([
@@ -25,16 +22,11 @@ defineEmits([
   "room-dialog-closed",
   "update:image-preview-url",
   "update:office-login-visible",
-  "update:office-login-form",
   "update:room-password-dialog-visible",
-  "update:room-password-form",
-  "update:password-dialog-visible",
-  "update:password-form",
   "cancel-room",
   "submit-room",
   "submit-office-login",
   "submit-room-password-change",
-  "submit-password"
 ]);
 </script>
 
@@ -76,17 +68,6 @@ defineEmits([
     <template #footer>
       <el-button :disabled="roomPasswordLoading" @click="$emit('update:room-password-dialog-visible', false)">取消</el-button>
       <el-button type="primary" :loading="roomPasswordLoading" @click="$emit('submit-room-password-change')">确认修改</el-button>
-    </template>
-    </el-dialog>
-    <el-dialog :model-value="passwordDialogVisible" title="修改密码" width="min(92vw, 420px)" @update:model-value="$emit('update:password-dialog-visible', $event)">
-    <el-form label-position="top" @submit.prevent="$emit('submit-password')">
-      <el-form-item label="当前密码"><el-input v-model="passwordForm.currentPassword" type="password" show-password /></el-form-item>
-      <el-form-item label="新密码"><el-input v-model="passwordForm.newPassword" type="password" show-password /></el-form-item>
-      <el-form-item label="确认新密码"><el-input v-model="passwordForm.confirmPassword" type="password" show-password @keyup.enter="$emit('submit-password')" /></el-form-item>
-    </el-form>
-    <template #footer>
-      <el-button @click="$emit('update:password-dialog-visible', false)">取消</el-button>
-      <el-button type="primary" :loading="passwordLoading" @click="$emit('submit-password')">确认修改</el-button>
     </template>
     </el-dialog>
   </div>
