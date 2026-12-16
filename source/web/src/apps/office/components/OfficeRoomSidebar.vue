@@ -14,11 +14,11 @@ defineEmits(["update:roomListCollapsed", "search", "create", "enter", "forget", 
 <template>
   <aside v-if="!roomListCollapsed" class="office-room-list">
     <div class="office-room-head">
-      <strong>我的房间</strong>
+      <strong>My Room</strong>
       <span>
-        <button type="button" title="搜索房间" aria-label="搜索房间" :disabled="roomActionLoading" @click="$emit('search')">⌕</button>
-        <button type="button" title="新建房间" :disabled="roomActionLoading" @click="$emit('create')">＋</button>
-        <button type="button" class="room-collapse-button" title="收起房间列表" aria-label="收起房间列表" @click="$emit('update:roomListCollapsed', true)">‹</button>
+        <button type="button" title="Search" aria-label="Search" :disabled="roomActionLoading" @click="$emit('search')">⌕</button>
+        <button type="button" title="New" :disabled="roomActionLoading" @click="$emit('create')">＋</button>
+        <button type="button" class="room-collapse-button" title="Collapse" aria-label="Collapse" @click="$emit('update:roomListCollapsed', true)">‹</button>
       </span>
     </div>
     <div v-for="room in rooms" :key="room.id" class="office-room-row">
@@ -30,14 +30,14 @@ defineEmits(["update:roomListCollapsed", "search", "create", "enter", "forget", 
         <button type="button" class="office-room-more">⋯</button>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item @click="$emit('forget', room)">从列表移除</el-dropdown-item>
-            <el-dropdown-item @click="$emit('rename', room)">修改房间名</el-dropdown-item>
-            <el-dropdown-item @click="$emit('change-password', room)">修改密码</el-dropdown-item>
-            <el-dropdown-item divided @click="$emit('delete', room)">删除房间</el-dropdown-item>
+            <el-dropdown-item @click="$emit('forget', room)">Remove Room</el-dropdown-item>
+            <el-dropdown-item @click="$emit('rename', room)">Change Name</el-dropdown-item>
+            <el-dropdown-item @click="$emit('change-password', room)">Change Password</el-dropdown-item>
+            <el-dropdown-item divided @click="$emit('delete', room)">Delete Room</el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
     </div>
   </aside>
-  <button v-else type="button" class="office-room-expand" title="展开房间列表" aria-label="展开房间列表" @click="$emit('update:roomListCollapsed', false)">›</button>
+  <button v-else type="button" class="office-room-expand" title="Expand Room List" aria-label="Expand Room List" @click="$emit('update:roomListCollapsed', false)">›</button>
 </template>

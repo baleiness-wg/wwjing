@@ -7,6 +7,7 @@ import OfficeSheetToolbar from "../components/OfficeSheetToolbar.vue";
 import OfficeDialogs from "../components/OfficeDialogs.vue";
 import { excelCellStyle, normalizeImportedRows } from "../utils/excel.js";
 import { identifyOfficeDevice, officeDeviceLabel } from "../utils/device.js";
+import { useOfficeIdentity } from "../composables/useOfficeIdentity.js";
 
 const columns = ref([]);
 const topics = ref([]);
@@ -45,160 +46,50 @@ const officeIdentityError = ref("");
 let officeGuestIdentity = null;
 const officeAccount = ref(null);
 let officeSessionToken = "";
-let officeIdentityPending = null;
 let officeDisposed = false;
 const officeCredentialKey = "office_guest_identity_v1";
 const officeSessionKey = "office_account_session_v1";
 const officeResetKey = "office_guest_identity_reset_v1";
-
-function officeIdentityHeaders(identity = officeGuestIdentity) {
-  if (officeSessionToken && identity === officeGuestIdentity) return { "X-Office-Session": officeSessionToken };
-  return identity ? { "X-Office-Guest-Id": identity.id, "X-Office-Guest-Credential": identity.credential } : {};
-}
-
-async function initializeOfficeIdentity() {
-  if (officeIdentityPending) return officeIdentityPending;
-  officeIdentityReady.value = false;
-  officeIdentityError.value = "";
-  officeIdentityPending = (async () => {
-    const initialize = async () => {
-      const savedSession = localStorage.getItem(officeSessionKey);
-      if (savedSession) {
-        const session = JSON.parse(savedSession);
-        if (!/^[A-Za-z0-9_-]{43}$/.test(session.token || "")) throw new Error("Office 登录凭证损坏，请联系管理员处理");
-        const response = await fetch("/api/office/guest", { cache: "no-store", headers: { "X-Office-Session": session.token } });
-        if (response.status === 401) throw new Error("Office 登录状态已失效，请联系管理员处理");
-        if (!response.ok) throw new Error("无法验证 Office 登录状态，请检查服务连接");
-        const user = await response.json();
-        if (user.type !== "user" || !user.username || !user.id) throw new Error("Office 登录状态无效");
-        const mainToken = localStorage.getItem("wwjing_token");
-        if (mainToken) {
-          const response = await fetch("/api/office/token-login", { method: "POST", cache: "no-store", headers: { Authorization: mainToken, "X-Office-Session": session.token } });
-          if (!response.ok) throw new Error("无法验证鲸界登录状态");
-          const refreshed = await response.json();
-          if (!refreshed.user?.id || !refreshed.user?.username || !/^[A-Za-z0-9_-]{43}$/.test(refreshed.token || "")) throw new Error("Office 登录响应无效");
-          localStorage.setItem(officeSessionKey, JSON.stringify({ token: refreshed.token }));
-          localStorage.setItem("office_room_list_owner_v1", `user:${refreshed.user.id}`);
-          return { account: { id: `user:${refreshed.user.id}`, username: refreshed.user.username }, token: refreshed.token };
-        }
-        localStorage.removeItem(officeCredentialKey);
-        localStorage.removeItem("office_pending_renames");
-        localStorage.setItem("office_room_list_owner_v1", user.id);
-        return { account: user, token: session.token };
-      }
-      const mainToken = localStorage.getItem("wwjing_token");
-      if (mainToken) {
-        const savedGuest = localStorage.getItem(officeCredentialKey);
-        let guest;
-        if (savedGuest) {
-          try { guest = JSON.parse(savedGuest); } catch { throw new Error("本地游客凭证损坏，无法迁移"); }
-          if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(guest?.id || "") || !/^[A-Za-z0-9_-]{43}$/.test(guest?.credential || "")) throw new Error("本地游客凭证损坏，无法迁移");
-        }
-        const response = await fetch("/api/office/token-login", { method: "POST", cache: "no-store", headers: { Authorization: mainToken, ...officeIdentityHeaders(guest) } });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.message || "无法验证鲸界登录状态");
-        if (!result.user?.id || !result.user?.username || !/^[A-Za-z0-9_-]{43}$/.test(result.token || "")) throw new Error("Office 登录响应无效");
-        if (!localStorage.getItem(officeResetKey)) {
-          const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
-          keys.filter((key) => key?.startsWith("office_room_password:")).forEach((key) => localStorage.removeItem(key));
-          localStorage.removeItem("office_joined_rooms");
-          localStorage.removeItem("office_active_room");
-          localStorage.removeItem("office_pending_renames");
-          localStorage.removeItem("office_display_name");
-          localStorage.setItem(officeResetKey, "1");
-        }
-        const account = { id: `user:${result.user.id}`, username: result.user.username, type: "user" };
-        localStorage.setItem(officeSessionKey, JSON.stringify({ token: result.token }));
-        localStorage.removeItem(officeCredentialKey);
-        localStorage.removeItem("office_pending_renames");
-        localStorage.setItem("office_room_list_owner_v1", account.id);
-        return { account, token: result.token };
-      }
-      let identity;
-      const saved = localStorage.getItem(officeCredentialKey);
-      if (saved) {
-        try { identity = JSON.parse(saved); } catch { throw new Error("本地游客凭证损坏，请恢复原有凭证"); }
-        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identity?.id || "") || !/^[A-Za-z0-9_-]{43}$/.test(identity?.credential || "")) throw new Error("本地游客凭证损坏，请恢复原有凭证");
-        const response = await fetch("/api/office/guest", { cache: "no-store", headers: officeIdentityHeaders(identity) });
-        if (response.status === 401) throw new Error("游客凭证无效，请恢复原有凭证");
-        if (!response.ok) throw new Error("无法验证游客身份，请检查服务连接");
-        if ((await response.json()).id !== identity.id) throw new Error("游客身份验证结果不匹配");
-      } else {
-        const response = await fetch("/api/office/guest", { method: "POST", cache: "no-store" });
-        if (!response.ok) throw new Error("无法创建游客身份，请检查服务连接");
-        identity = await response.json();
-        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identity?.id || "") || !/^[A-Za-z0-9_-]{43}$/.test(identity?.credential || "")) throw new Error("服务端游客凭证无效");
-        localStorage.setItem(officeCredentialKey, JSON.stringify(identity));
-      }
-      if (!localStorage.getItem(officeResetKey)) {
-        // 本次升级清除旧房间及其本地入口，不清除其他业务数据。
-        const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
-        keys.filter((key) => key?.startsWith("office_room_password:")).forEach((key) => localStorage.removeItem(key));
-        localStorage.removeItem("office_joined_rooms");
-        localStorage.removeItem("office_active_room");
-        localStorage.removeItem("office_client_id");
-        localStorage.removeItem("office_pending_renames");
-        localStorage.removeItem("office_display_name");
-        displayName.value = "";
-        localStorage.setItem(officeResetKey, "1");
-      }
-      // 不同游客身份不能继承先前浏览器中保存的私有房间入口。
-      const ownerKey = "office_room_list_owner_v1";
-      if (localStorage.getItem(ownerKey) && localStorage.getItem(ownerKey) !== identity.id) {
-        const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
-        keys.filter((key) => key?.startsWith("office_room_password:")).forEach((key) => localStorage.removeItem(key));
-        localStorage.removeItem("office_joined_rooms");
-        localStorage.removeItem("office_active_room");
-        localStorage.removeItem("office_pending_renames");
-        localStorage.removeItem("office_display_name");
-        displayName.value = "";
-      }
-      localStorage.setItem(ownerKey, identity.id);
-      // 未配置登录昵称时使用服务端唯一 ID 的短格式作为游客显示名。
-      guestName.value = `游客${identity.id.slice(0, 8)}`;
-      localStorage.setItem("office_guest_name", guestName.value);
-      localStorage.setItem("office_guest_name_id", identity.id);
-      return identity;
-    };
-    // 浏览器锁保证同一浏览器的多个标签不会同时注册不同身份。
-    if (!navigator.locks?.request) throw new Error("浏览器不支持跨标签身份同步，请更新浏览器");
-    return navigator.locks.request("office-guest-registration", initialize);
-  })();
-  try {
-    const identity = await officeIdentityPending;
-    if (officeDisposed) return;
-    officeAccount.value = identity.account || null;
-    officeSessionToken = identity.token || "";
-    officeGuestIdentity = identity.account ? null : identity;
-    officeClientId = identity.account
-      ? (String(identity.account.id).startsWith("user:") ? String(identity.account.id) : `user:${identity.account.id}`)
-      : (String(identity.id).startsWith("guest:") ? String(identity.id) : `guest:${identity.id}`);
-    if (!identity.account) guestName.value = `游客${identity.id.slice(0, 8)}`;
-    officeIdentityReady.value = true;
-    officeIdentityError.value = "";
-    activeRoomId.value = localStorage.getItem("office_active_room") || "";
-    roomPassword.value = localStorage.getItem(`office_room_password:${activeRoomId.value}`) || "";
-    if (activeRoomId.value && roomPassword.value) {
-      pendingRoomId.value = activeRoomId.value;
-      activateRoom(activeRoomId.value, roomPassword.value);
+const displayName = ref(localStorage.getItem("office_display_name") || "");
+const currentDisplayName = computed(() => officeAccount.value?.username || displayName.value || guestName.value);
+const identityState = {
+  guestName,
+  officeIdentityReady,
+  officeIdentityError,
+  officeAccount,
+  officeCredentialKey,
+  officeSessionKey,
+  officeResetKey
+};
+for (const key of ["officeGuestIdentity", "officeSessionToken", "officeClientId"]) {
+  Object.defineProperty(identityState, key, {
+    get: () => ({ officeGuestIdentity, officeSessionToken, officeClientId }[key]),
+    set: (value) => {
+      if (key === "officeGuestIdentity") officeGuestIdentity = value;
+      if (key === "officeSessionToken") officeSessionToken = value;
+      if (key === "officeClientId") officeClientId = value;
     }
-    loadRooms();
-  } catch (error) {
+  });
+}
+const { officeIdentityHeaders, initializeOfficeIdentity } = useOfficeIdentity({
+  state: identityState,
+  displayName,
+  activeRoomId,
+  roomPassword,
+  pendingRoomId,
+  roomDialogVisible,
+  onActivateRoom: (roomId, password) => activateRoom(roomId, password),
+  onLoadRooms: () => loadRooms(),
+  onResetConnection: () => {
     roomConnectionSequence += 1;
     snapshotSequence += 1;
     window.clearTimeout(reconnectTimer);
     socket.value?.close();
     socket.value = null;
-    officeGuestIdentity = null;
-    officeSessionToken = "";
-    officeAccount.value = null;
-    officeIdentityReady.value = false;
-    roomDialogVisible.value = false;
-    if (!officeDisposed) officeIdentityError.value = error.message || "游客身份初始化失败，请检查网络后重试";
-  } finally { officeIdentityPending = null; }
-}
-const displayName = ref(localStorage.getItem("office_display_name") || "");
-const currentDisplayName = computed(() => officeAccount.value?.username || displayName.value || guestName.value);
+  },
+  isDisposed: () => officeDisposed
+});
+
 const defaultDocumentTitle = document.title || "Whaleland";
 let titleFlashTimer;
 let titleFlashIndex = 0;
@@ -812,15 +703,6 @@ const pendingCellSaves = new Map();
 const cellSaveVersions = new Map();
 const failedCellSaves = new Set();
 const saveState = ref("已同步");
-watch(cellLocks, syncCellLockBadges, { deep: true });
-watch(unreadCells, syncCellLockBadges, { deep: true });
-watch(unreadCells, () => {
-  if (activeRoomId.value) roomUnreadCounts[activeRoomId.value] = unreadCount.value;
-}, { deep: true });
-watch(activeTopicId, syncCellLockBadges);
-watch(() => activeTopic.value?.cellAuthors, syncCellLockBadges, { deep: true });
-watch(currentDisplayName, syncCellLockBadges);
-watch(visibleRowCount, syncCellLockBadges);
 let snapshotTimer;
 let snapshotSequence = 0;
 let lastSnapshotRevision = null;
@@ -2465,16 +2347,11 @@ onMounted(() => {
   document.addEventListener("pointerdown", handleOfficePointerDown, true);
   initializeOfficeIdentity();
   snapshotTimer = window.setInterval(() => {
-     if (officeIdentityReady.value && socket.value?.readyState !== WebSocket.OPEN) loadSnapshotForCurrentRoom();
+    if (officeIdentityReady.value && socket.value?.readyState !== WebSocket.OPEN) loadSnapshotForCurrentRoom();
     pollOtherRoomActivity();
   }, 5000);
 });
-watch(roomDialogVisible, (visible) => {
-  if (!visible) {
-    roomEntrySequence += 1;
-    if (pendingRoomId.value) cancelledRoomEntries.add(pendingRoomId.value);
-  }
-}, { flush: "sync" });
+
 onUnmounted(() => {
   for (const timer of imageReadTimers.values()) window.clearTimeout(timer);
   imageReadTimers.clear();
@@ -2511,6 +2388,17 @@ onUnmounted(() => {
   document.removeEventListener("click", handleCellClick, true);
   document.removeEventListener("pointerdown", handleOfficePointerDown, true);
 });
+
+watch(cellLocks, syncCellLockBadges, { deep: true });
+watch(unreadCells, syncCellLockBadges, { deep: true });
+watch(unreadCells, () => {
+  if (activeRoomId.value) roomUnreadCounts[activeRoomId.value] = unreadCount.value;
+}, { deep: true });
+watch(activeTopicId, syncCellLockBadges);
+watch(() => activeTopic.value?.cellAuthors, syncCellLockBadges, { deep: true });
+watch(currentDisplayName, syncCellLockBadges);
+watch(visibleRowCount, syncCellLockBadges);
+
 </script>
 
 <template>
