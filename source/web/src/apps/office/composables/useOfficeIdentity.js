@@ -1,12 +1,8 @@
 export function useOfficeIdentity({
   state,
   displayName,
-  activeRoomId,
-  roomPassword,
-  pendingRoomId,
   roomDialogVisible,
-  onActivateRoom,
-  onLoadRooms,
+  callback,
   onResetConnection,
   isDisposed
 }) {
@@ -144,13 +140,7 @@ export function useOfficeIdentity({
       if (!identity.account) guestName.value = `游客${identity.id.slice(0, 8)}`;
       officeIdentityReady.value = true;
       officeIdentityError.value = "";
-      activeRoomId.value = localStorage.getItem("office_active_room") || "";
-      roomPassword.value = localStorage.getItem(`office_room_password:${activeRoomId.value}`) || "";
-      if (activeRoomId.value && roomPassword.value) {
-        pendingRoomId.value = activeRoomId.value;
-        onActivateRoom(activeRoomId.value, roomPassword.value);
-      }
-      onLoadRooms();
+      callback();
     } catch (error) {
       onResetConnection();
       state.officeGuestIdentity = null;

@@ -74,12 +74,8 @@ for (const key of ["officeGuestIdentity", "officeSessionToken", "officeClientId"
 const { officeIdentityHeaders, initializeOfficeIdentity } = useOfficeIdentity({
   state: identityState,
   displayName,
-  activeRoomId,
-  roomPassword,
-  pendingRoomId,
   roomDialogVisible,
-  onActivateRoom: (roomId, password) => activateRoom(roomId, password),
-  onLoadRooms: () => loadRooms(),
+  callback: () => loadRooms(),
   onResetConnection: () => {
     roomConnectionSequence += 1;
     snapshotSequence += 1;
@@ -577,6 +573,7 @@ function endRowResize() {
   window.removeEventListener("mouseup", endRowResize);
 }
 const statusText = computed(() => `${dataRows.value.length} 行 · ${columns.value.length} 列 · 实时协作`);
+const displayConnectionText = computed(() => activeRoomId.value ? connectionText.value : "空闲");
 
 function handleSheetScroll(event) {
   const element = event.target;
@@ -671,7 +668,7 @@ function syncCellLockBadges() {
   });
 }
 
-const connectionText = ref("连接中");
+const connectionText = ref("空闲");
 const onlineCount = ref(null);
 const onlineMembers = ref([]);
 const officeDevice = identifyOfficeDevice(typeof navigator === "undefined" ? null : navigator);
@@ -713,14 +710,18 @@ let roomConnectionSequence = 0;
 let roomEntrySequence = 0;
 const cancelledRoomEntries = new Set();
 let snapshotInFlight = null;
-let snapshotFallbackTimer;
-let roomEntryFallbackTimer = null;
+let snapshotFallbackTimer = null;
 let previousRoomRef = null;
 let roomSnapshotReady = false;
 let renameInFlight = false;
 
 function send(message) {
   if (socket.value?.readyState === WebSocket.OPEN) socket.value.send(JSON.stringify(message));
+}
+
+function clearSnapshotFallbackTimer() {
+  if (snapshotFallbackTimer !== null) window.clearTimeout(snapshotFallbackTimer);
+  snapshotFallbackTimer = null;
 }
 
 function resetRoomState() {
@@ -1075,6 +1076,7 @@ async function loadSnapshotForCurrentRoom() {
 
 function applySnapshot(snapshot) {
   if (Number.isFinite(snapshot.revision) && lastSnapshotRevision !== null && snapshot.revision < lastSnapshotRevision) return;
+  clearSnapshotFallbackTimer();
   if (snapshot.room?.id === activeRoomId.value) rememberRoom(snapshot.room);
   notifySnapshotUpdate(snapshot);
   for (const localKey of new Set([...Object.keys(pendingLocalValues), ...Object.keys(drafts)])) {
@@ -1121,7 +1123,7 @@ function applySnapshot(snapshot) {
   const initialSnapshot = !roomSnapshotReady;
   roomSnapshotReady = true;
   user.value = { ...snapshot.user, name: currentDisplayName.value };
-  if (snapshot.type === "snapshot" && socket.value?.readyState === WebSocket.OPEN) connectionText.value = "实时";
+  if (snapshot.type === "snapshot" && socket.value?.readyState === WebSocket.OPEN) connectionText.value = "已连接";
   const revision = Number.isFinite(snapshot.revision) ? snapshot.revision : null;
   // 用 revision 判断是否需要替换工作表，避免对大体积单元格和图片数据做 JSON 字符串比较。
   const topicsChanged = initialSnapshot || revision === null || revision !== appliedTopicsRevision;
@@ -1161,7 +1163,7 @@ function applySnapshot(snapshot) {
   }
   if (initialSnapshot && selectedTopic && !selectedTopic.imported) scheduleFitAllColumnWidths(false);
   if (initialSnapshot) {
-    if (roomEntryFallbackTimer) { window.clearTimeout(roomEntryFallbackTimer); roomEntryFallbackTimer = null; }
+    clearSnapshotFallbackTimer();
     previousRoomRef = null;
     perfMark("snapshot");
     fillVisibleSheet();
@@ -1176,8 +1178,8 @@ function connect() {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   const protocols = officeSessionToken ? ["office", `office-session.${officeSessionToken}`] : ["office", `office-id.${officeGuestIdentity.id}`, `office-secret.${officeGuestIdentity.credential}`];
   socket.value = new WebSocket(`${protocol}//${window.location.host}/api/office/ws?displayName=${encodeURIComponent(currentDisplayName.value)}&browser=${encodeURIComponent(officeDevice.browser)}&deviceType=${encodeURIComponent(officeDevice.deviceType)}&roomId=${encodeURIComponent(activeRoomId.value)}&password=${encodeURIComponent(roomPassword.value)}`, protocols);
-  socket.value.onopen = () => { if (connectionSequence === roomConnectionSequence) { reconnectDelay = 1000; connectionText.value = "实时"; } };
-  socket.value.onerror = () => { if (connectionSequence === roomConnectionSequence) connectionText.value = "已加载"; };
+  socket.value.onopen = () => { if (connectionSequence === roomConnectionSequence) { reconnectDelay = 1000; connectionText.value = "已连接"; } };
+  socket.value.onerror = () => { if (connectionSequence === roomConnectionSequence) connectionText.value = "重连中"; };
   socket.value.onclose = (event) => {
     if (connectionSequence !== roomConnectionSequence || connectionRoomId !== activeRoomId.value) return;
     onlineCount.value = null;
@@ -1205,8 +1207,8 @@ function connect() {
       resolveRoomConnectionFailure(connectionRoomId, connectionSequence);
       return;
     }
-    connectionText.value = "轮询";
-    window.clearTimeout(snapshotFallbackTimer);
+    connectionText.value = "重连中";
+    clearSnapshotFallbackTimer();
     loadSnapshotForCurrentRoom();
     window.clearTimeout(reconnectTimer);
     reconnectTimer = window.setTimeout(connect, reconnectDelay);
@@ -1227,7 +1229,6 @@ function connect() {
     }
     if (["cell:updated", "cell:draft", "sheet:initialized", "sheet:replaced", "topic:created", "topic:renamed", "topic:deleted", "cells:hidden", "user:renamed", "image:added", "image:removed"].includes(message.type)) snapshotSequence += 1;
     if (message.type === "snapshot") {
-      window.clearTimeout(snapshotFallbackTimer);
       if (renameInFlight) return;
       syncPendingRename();
       if (roomSnapshotReady && Number.isFinite(message.revision) && Number.isFinite(lastSnapshotRevision) && message.revision < lastSnapshotRevision) return;
@@ -1840,21 +1841,28 @@ async function loadRooms() {
     const saved = JSON.parse(localStorage.getItem("office_joined_rooms") || "[]");
     rooms.value = Array.isArray(saved) ? saved.filter((room) => typeof room?.id === "string" && typeof room?.name === "string") : [];
   } catch { rooms.value = []; }
-  if (activeRoomId.value && !rooms.value.some((room) => room.id === activeRoomId.value)) {
-    // 旧版本可能只保存了当前房间 ID；先保留入口，供用户手动移除或重新搜索。
-    rooms.value.push({ id: activeRoomId.value, name: "未命名房间", protected: true, unresolved: true });
+  const savedRoomId = localStorage.getItem("office_active_room");
+  const savedRoom = rooms.value.find((room) => room.id === savedRoomId);
+  const savedPassword = savedRoomId ? localStorage.getItem(`office_room_password:${savedRoomId}`) || "" : "";
+  if (savedRoomId && savedRoom) {
+    if (savedPassword) {
+      activeRoomId.value = savedRoomId;
+      roomPassword.value = savedPassword;
+      activateRoom(savedRoomId, savedPassword);
+    } else {
+      pendingRoomId.value = savedRoomId;
+      pendingRoom.value = savedRoom;
+      roomDialogMode.value = "enter";
+      roomDialogVisible.value = true;
+    }
+  } else {
+    localStorage.removeItem("office_active_room");
+    activeRoomId.value = "";
+    roomPassword.value = "";
+    connectionText.value = "空闲";
   }
   if (rooms.value.length) reconcileSavedRooms();
   syncAccountRooms();
-  const savedRoomId = localStorage.getItem("office_active_room");
-  const savedRoom = rooms.value.find((room) => room.id === savedRoomId);
-  if (savedRoomId && !localStorage.getItem(`office_room_password:${savedRoomId}`)) {
-    localStorage.removeItem("office_active_room");
-    activeRoomId.value = "";
-    if (savedRoom) enterRoom(savedRoom);
-    return;
-  }
-  if (savedRoom && !socket.value && !roomActionLoading.value) enterRoom(savedRoom);
 }
 
 async function fetchRoomByName(name) {
@@ -2026,7 +2034,7 @@ function forgetRoom(room, { discardChanges = false } = {}) {
   roomConnectionSequence += 1;
   snapshotSequence += 1;
   window.clearTimeout(reconnectTimer);
-  window.clearTimeout(snapshotFallbackTimer);
+  clearSnapshotFallbackTimer();
   socket.value?.close();
   socket.value = null;
   localStorage.removeItem("office_active_room");
@@ -2124,8 +2132,7 @@ function activateRoom(roomId, password, snapshot = null) {
   cancelledRoomEntries.delete(roomId);
   renameInFlight = false;
   window.clearTimeout(reconnectTimer);
-  window.clearTimeout(snapshotFallbackTimer);
-  if (roomEntryFallbackTimer) { window.clearTimeout(roomEntryFallbackTimer); roomEntryFallbackTimer = null; }
+  clearSnapshotFallbackTimer();
   if (fitColumnsTimer) fitAllColumnWidths(true);
   cancelFitColumns();
   lastSnapshotRevision = null;
@@ -2156,8 +2163,8 @@ function activateRoom(roomId, password, snapshot = null) {
     applySnapshot(snapshot);
   } else {
     // WS 快照优先；2 秒内未收到再用 HTTP 快照兜底。
-    roomEntryFallbackTimer = window.setTimeout(() => {
-      roomEntryFallbackTimer = null;
+    snapshotFallbackTimer = window.setTimeout(() => {
+      snapshotFallbackTimer = null;
       if (!roomSnapshotReady && activeRoomId.value === roomId) loadSnapshotForCurrentRoom();
     }, 2000);
   }
@@ -2234,7 +2241,7 @@ function logout() {
   onlineMembers.value = [];
   socket.value?.close();
   window.clearInterval(snapshotTimer);
-  connectionText.value = "已退出房间";
+  connectionText.value = "空闲";
 }
 
 function renameGuest() {
@@ -2367,7 +2374,7 @@ onUnmounted(() => {
   roomEntrySequence += 1;
   roomConnectionSequence += 1;
   snapshotSequence += 1;
-  window.clearTimeout(snapshotFallbackTimer);
+  clearSnapshotFallbackTimer();
   if (fitColumnsTimer) fitAllColumnWidths(true);
   cancelFitColumns();
   if (scrollFrame !== null) window.cancelAnimationFrame(scrollFrame);
@@ -2409,7 +2416,7 @@ watch(visibleRowCount, syncCellLockBadges);
       <strong>{{ activeRoomName }}</strong>
       <span class="office-save">{{ title }}</span>
        <span class="office-online">
-          <span class="presence-dot"></span>{{ pendingRoomId && pendingRoomId !== activeRoomId ? '进入中…' : roomActionLoading && roomDialogMode === 'create' ? '创建中…' : connectionText }}
+           <span class="presence-dot"></span>{{ pendingRoomId && pendingRoomId !== activeRoomId ? '进入中…' : roomActionLoading && roomDialogMode === 'create' ? '创建中…' : displayConnectionText }}
       </span>
       <el-dropdown trigger="click">
         <button type="button" class="office-user" :disabled="!officeIdentityReady || officeLoginLoading">{{ currentDisplayName }}⌄</button>
