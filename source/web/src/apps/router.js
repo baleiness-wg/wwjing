@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from "vue-router";
 import ChatWorkbenchView from "./office/views/ChatWorkbenchView.vue";
+import OfficeLoginView from "./office/views/OfficeLoginView.vue";
 import AppLayout from "./whaleland/layouts/AppLayout.vue";
 import LoginView from "./whaleland/views/LoginView.vue";
 import TransferView from "./whaleland/views/TransferView.vue";
@@ -11,6 +12,7 @@ const { appName, appBasePath } = getAppContext();
 const appRoutes = {
   office: [
     { path: "/", name: "office", component: ChatWorkbenchView },
+    { path: "/login", name: "office-login", component: OfficeLoginView },
     { path: "/:pathMatch(.*)*", name: "office-not-found", component: NotFoundView }
   ],
   whaleland: [

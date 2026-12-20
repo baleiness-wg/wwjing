@@ -2258,48 +2258,10 @@ function renameGuest() {
   user.value = { ...user.value, name: displayName.value };
 }
 
-const officeLoginVisible = ref(false);
 const officeLoginLoading = ref(false);
-const officeLoginForm = reactive({ username: "", password: "" });
 let officeIdentityTransition = false;
 function beginOfficeLogin() {
-  officeLoginForm.username = "";
-  officeLoginForm.password = "";
-  officeLoginVisible.value = true;
-}
-
-async function submitOfficeLogin() {
-  if (officeLoginLoading.value || !officeGuestIdentity) return;
-  if (!officeLoginForm.username.trim() || !officeLoginForm.password) return ElMessage.warning("请输入用户名和密码");
-  officeLoginLoading.value = true;
-  try {
-    await flushEditingCell();
-    const fixedSaves = flushFixedCellWrites();
-    await Promise.all([...pendingCellSaves.values()]);
-    if ((await Promise.all([...fixedCellSaves, ...fixedSaves])).some((saved) => !saved)) return ElMessage.error("表头保存失败，请重试后登录");
-    if (failedCellSaves.size) return ElMessage.error("请先重试保存失败的单元格");
-    officeIdentityTransition = true;
-    const response = await fetch("/api/office/login", { method: "POST", headers: { "Content-Type": "application/json", ...officeIdentityHeaders() }, body: JSON.stringify({ username: officeLoginForm.username.trim(), password: officeLoginForm.password }) });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) return ElMessage.error(result.message || "登录失败");
-    if (!result.user?.id || !result.user?.username || !/^[A-Za-z0-9_-]{43}$/.test(result.token || "")) return ElMessage.error("登录响应无效");
-    localStorage.setItem(officeSessionKey, JSON.stringify({ token: result.token }));
-    localStorage.removeItem(officeCredentialKey);
-    localStorage.removeItem("office_pending_renames");
-    localStorage.removeItem("office_display_name");
-    localStorage.setItem("office_room_list_owner_v1", `user:${result.user.id}`);
-    officeSessionToken = result.token;
-    officeGuestIdentity = null;
-    officeAccount.value = { id: `user:${result.user.id}`, username: result.user.username };
-    officeClientId = officeAccount.value.id;
-    displayName.value = "";
-    officeLoginVisible.value = false;
-    officeLoginForm.password = "";
-    if (activeRoomId.value) activateRoom(activeRoomId.value, roomPassword.value);
-    syncAccountRooms();
-    showOfficeMessage("", "登录成功");
-  } catch { ElMessage.error("登录失败，请检查网络后重试"); }
-  finally { officeIdentityTransition = false; officeLoginLoading.value = false; }
+  window.location.href = "login";
 }
 
 async function logoutOfficeAccount() {
@@ -2569,9 +2531,6 @@ watch(visibleRowCount, syncCellLockBadges);
       :pending-room="pendingRoom"
       :room-password-input="roomPasswordInput"
       :image-preview-url="imagePreviewUrl"
-      :office-login-visible="officeLoginVisible"
-      :office-login-loading="officeLoginLoading"
-      :office-login-form="officeLoginForm"
       :room-password-dialog-visible="roomPasswordDialogVisible"
       :room-password-loading="roomPasswordLoading"
       :room-password-form="roomPasswordForm"
@@ -2580,11 +2539,9 @@ watch(visibleRowCount, syncCellLockBadges);
       @update:room-password-input="roomPasswordInput = $event"
       @room-dialog-closed="handleRoomDialogClosed"
       @update:image-preview-url="imagePreviewUrl = $event"
-      @update:office-login-visible="officeLoginVisible = $event"
       @update:room-password-dialog-visible="roomPasswordDialogVisible = $event"
       @cancel-room="roomDialogVisible = false; roomEntrySequence++"
       @submit-room="roomDialogMode === 'create' ? createRoom() : roomDialogMode === 'search' ? searchRoom() : confirmEnterRoom()"
-      @submit-office-login="submitOfficeLogin"
       @submit-room-password-change="submitRoomPasswordChange"
     />
   </div>

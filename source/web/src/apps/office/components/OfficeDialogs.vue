@@ -7,9 +7,6 @@ defineProps({
   pendingRoom: { type: Object, default: null },
   roomPasswordInput: { type: String, default: "" },
   imagePreviewUrl: { type: String, default: "" },
-  officeLoginVisible: Boolean,
-  officeLoginLoading: Boolean,
-  officeLoginForm: { type: Object, required: true },
   roomPasswordDialogVisible: Boolean,
   roomPasswordLoading: Boolean,
   roomPasswordForm: { type: Object, required: true },
@@ -21,11 +18,9 @@ defineEmits([
   "update:room-password-input",
   "room-dialog-closed",
   "update:image-preview-url",
-  "update:office-login-visible",
   "update:room-password-dialog-visible",
   "cancel-room",
   "submit-room",
-  "submit-office-login",
   "submit-room-password-change",
 ]);
 </script>
@@ -49,16 +44,6 @@ defineEmits([
     </el-dialog>
     <el-dialog :model-value="Boolean(imagePreviewUrl)" title="Image Preview" width="min(92vw, 900px)" @update:model-value="$emit('update:image-preview-url', $event ? imagePreviewUrl : '')">
       <img v-if="imagePreviewUrl" class="office-image-preview" :src="imagePreviewUrl" alt="Pasted Image Preview">
-    </el-dialog>
-    <el-dialog :model-value="officeLoginVisible" title="Log in to Office" width="min(92vw, 380px)" :close-on-click-modal="!officeLoginLoading" @update:model-value="$emit('update:office-login-visible', $event)">
-    <el-form label-position="top" @submit.prevent="$emit('submit-office-login')">
-      <el-form-item label="Username"><el-input v-model="officeLoginForm.username" autocomplete="username" :disabled="officeLoginLoading" /></el-form-item>
-      <el-form-item label="Password"><el-input v-model="officeLoginForm.password" type="password" show-password autocomplete="current-password" :disabled="officeLoginLoading" @keyup.enter="$emit('submit-office-login')" /></el-form-item>
-    </el-form>
-    <template #footer>
-      <el-button :disabled="officeLoginLoading" @click="$emit('update:office-login-visible', false)">Cancel</el-button>
-      <el-button type="primary" :loading="officeLoginLoading" @click="$emit('submit-office-login')">Log in</el-button>
-    </template>
     </el-dialog>
     <el-dialog :model-value="roomPasswordDialogVisible" title="Change Room Password" width="min(92vw, 380px)" :close-on-click-modal="!roomPasswordLoading" @update:model-value="$emit('update:room-password-dialog-visible', $event)">
     <el-form label-position="top" @submit.prevent="$emit('submit-room-password-change')">
