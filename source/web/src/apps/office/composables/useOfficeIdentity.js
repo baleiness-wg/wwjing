@@ -39,7 +39,7 @@ export function useOfficeIdentity({
           if (user.type !== "user" || !user.username || !user.id) throw new Error("Office 登录状态无效");
           const mainToken = localStorage.getItem("wwjing_token");
           if (mainToken) {
-            const response = await fetch("/api/office/token-login", { method: "POST", cache: "no-store", headers: { Authorization: mainToken, "X-Office-Session": session.token } });
+            const response = await fetch("/api/office/session", { method: "POST", cache: "no-store", headers: { Authorization: mainToken, "X-Office-Session": session.token } });
             if (!response.ok) throw new Error("无法验证鲸界登录状态");
             const refreshed = await response.json();
             if (!refreshed.user?.id || !refreshed.user?.username || !/^[A-Za-z0-9_-]{43}$/.test(refreshed.token || "")) throw new Error("Office 登录响应无效");
@@ -61,7 +61,7 @@ export function useOfficeIdentity({
             try { guest = JSON.parse(savedGuest); } catch { throw new Error("本地游客凭证损坏，无法迁移"); }
             if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(guest?.id || "") || !/^[A-Za-z0-9_-]{43}$/.test(guest?.credential || "")) throw new Error("本地游客凭证损坏，无法迁移");
           }
-          const response = await fetch("/api/office/token-login", { method: "POST", cache: "no-store", headers: { Authorization: mainToken, ...officeIdentityHeaders(guest) } });
+          const response = await fetch("/api/office/session", { method: "POST", cache: "no-store", headers: { Authorization: mainToken, ...officeIdentityHeaders(guest) } });
           const result = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(result.message || "无法验证鲸界登录状态");
           if (!result.user?.id || !result.user?.username || !/^[A-Za-z0-9_-]{43}$/.test(result.token || "")) throw new Error("Office 登录响应无效");

@@ -17,16 +17,14 @@ GET {{baseUrl}}/office/guest
 X-Office-Guest-Id: {{officeGuestId}}
 X-Office-Guest-Credential: {{officeGuestCredential}}
 
-### Office 内登录：验证账号并将当前游客的作者与房间归属迁移到账号
-POST {{baseUrl}}/office/login
+### 统一账号登录
+POST {{baseUrl}}/auth/login
 Content-Type: application/json
-X-Office-Guest-Id: {{officeGuestId}}
-X-Office-Guest-Credential: {{officeGuestCredential}}
 
 {"username":"{{username}}","password":"{{password}}"}
 
-### 使用已有鲸界令牌自动登录，可选携带游客凭证以迁移游客数据
-POST {{baseUrl}}/office/token-login
+### 使用统一账号令牌创建 Office 会话；可携带游客凭证迁移游客数据
+POST {{baseUrl}}/office/session
 Authorization: Bearer {{TOKEN}}
 X-Office-Guest-Id: {{officeGuestId}}
 X-Office-Guest-Credential: {{officeGuestCredential}}

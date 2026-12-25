@@ -900,7 +900,10 @@ Page({
       if (!password) return;
       try {
         const previousClientId = this.data.clientId;
-        const result = await request("/api/office/login", { method: "POST", data: { username, password } });
+        const account = await request("/api/auth/login", { method: "POST", data: { username, password } });
+        const result = await request("/api/office/session", { method: "POST", header: { Authorization: account.token } });
+        wx.setStorageSync("wwjing_token", account.token);
+        wx.setStorageSync("wwjing_user", account.user);
         wx.setStorageSync("office_session_v1", { token: result.token });
         const clientId = `user:${result.user.id}`;
         this.setData({ displayName: result.user.username, accountName: result.user.username, clientId });

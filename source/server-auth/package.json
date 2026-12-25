@@ -1,0 +1,28 @@
+{
+  "name": "server-auth",
+  "version": "1.0.0",
+  "description": "",
+  "main": "main.js",
+  "imports": {
+    "#db/*": "./db/*",
+    "#framework/*": "./framework/*",
+    "#middleware/*": "./middlewares/*",
+    "#auth/*": "./src/auth/*"
+  },
+  "scripts": {
+    "dev": "node main.js",
+    "migrate": "node db/migrate.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "bcryptjs": "^3.0.3",
+    "jsonwebtoken": "^9.0.3",
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
+  }
+}

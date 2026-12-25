@@ -79,16 +79,19 @@ Page({
     if (!this.data.loginUsername || !this.data.loginPassword) return this.setData({ accountMessage: "请输入用户名和密码" });
     this.setData({ accountLoading: true, accountMessage: "" });
     try {
-      // 登录接口要求当前请求先是游客身份；旧 session 失效时不能让中间件提前拦截。
+      // 先通过统一账号接口认证，再使用统一账号令牌创建 Office 会话。
       wx.removeStorageSync("office_session_v1");
       try { await ensureGuest(); }
       catch {
         wx.removeStorageSync("office_guest_identity_v1");
         await ensureGuest();
       }
-      const result = await request("/api/office/login", { method: "POST", data: { username: this.data.loginUsername, password: this.data.loginPassword } });
+      const account = await request("/api/auth/login", { method: "POST", data: { username: this.data.loginUsername, password: this.data.loginPassword } });
+      const result = await request("/api/office/session", { method: "POST", header: { Authorization: account.token } });
+      wx.setStorageSync("wwjing_token", account.token);
+      wx.setStorageSync("wwjing_user", account.user);
       wx.setStorageSync("office_session_v1", { token: result.token });
-      this.setData({ accountName: result.user.username, accountDialogVisible: false });
+      this.setData({ accountName: account.user.username, accountDialogVisible: false });
     }
     catch (error) { this.setData({ accountMessage: error.message }); }
     finally { this.setData({ accountLoading: false }); }

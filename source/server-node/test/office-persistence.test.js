@@ -104,9 +104,12 @@ test("PostgreSQL 保存房间及内容并跨进程恢复", { skip: !process.env.
   socket.send(JSON.stringify({ type: "cell:update", topicId: "topic-1", row: 2, column: 0, value: "实时编辑后保留", requestId: "ws-edit" }));
   await updated;
   socket.terminate();
-  const login = await fetch(`${base}/api/office/login`, { method: "POST", headers, body: JSON.stringify({ username: "测试账号", password: "account-pass" }) });
+  const login = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "测试账号", password: "account-pass" }) });
   assert.equal(login.status, 200);
-  const loggedIn = await login.json();
+  const account = await login.json();
+  const session = await fetch(`${base}/api/office/session`, { method: "POST", headers: { ...headers, Authorization: account.token } });
+  assert.equal(session.status, 200);
+  const loggedIn = await session.json();
   assert.equal((await fetch(`${base}/api/office/guest`, { headers: auth })).status, 401);
   const accountHeaders = { "Content-Type": "application/json", "X-Office-Session": loggedIn.token, "X-Office-Room": room.id, "X-Office-Password": "pass" };
   const accountSnapshot = await (await fetch(`${base}/api/office/snapshot`, { headers: accountHeaders })).json();
