@@ -1,5 +1,5 @@
 **/node_modules
-**/package-lock.json
+framework/**/package-lock.json
 **/.env
 **/.env.*
 **/npm-debug.log*
