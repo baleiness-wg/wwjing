@@ -1,0 +1,18 @@
+services:
+  server-auth:
+    build:
+      context: ..
+      dockerfile: server-auth/Dockerfile
+    container_name: wwj-server-auth
+    restart: unless-stopped
+    env_file:
+      - .env
+    command: sh -c "npm run migrate && npm run dev"
+    ports:
+      - "3007:3007"
+    networks:
+      - wwjing-network
+
+networks:
+  wwjing-network:
+    external: true

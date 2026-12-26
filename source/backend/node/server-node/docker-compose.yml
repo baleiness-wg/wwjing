@@ -1,8 +1,8 @@
 services:
   server-node:
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: server-node/Dockerfile
     container_name: wwjing-server-node
     restart: unless-stopped
     volumes:

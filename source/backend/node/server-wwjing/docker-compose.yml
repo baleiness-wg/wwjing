@@ -1,0 +1,18 @@
+services:
+  server-wwjing:
+    build:
+      context: ..
+      dockerfile: server-wwjing/Dockerfile
+    container_name: wwj-server-wwjing
+    restart: unless-stopped
+    env_file:
+      - .env
+    command: sh -c "npm run migrate && npm run dev"
+    ports:
+      - "3008:3008"
+    networks:
+      - wwjing-network
+
+networks:
+  wwjing-network:
+    external: true

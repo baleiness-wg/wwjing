@@ -1,0 +1,97 @@
+name: Backend Node CI/CD
+
+on:
+  push:
+    paths:
+      - 'source/backend/node/**'
+      - '.github/workflows/backend-node.yml'
+  pull_request:
+    paths:
+      - 'source/backend/node/**'
+      - '.github/workflows/backend-node.yml'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [server-auth, server-wwjing, server-node]
+
+    defaults:
+      run:
+        working-directory: source/backend/node/${{ matrix.service }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: source/backend/node/${{ matrix.service }}/package-lock.json
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Validate JavaScript
+        shell: bash
+        run: |
+          files=$(find . -path './node_modules' -prune -o -name '*.js' -print)
+          if [ -n "$files" ]; then
+            while IFS= read -r file; do node --check "$file"; done <<< "$files"
+          fi
+
+      - name: Run tests
+        run: npm test
+        if: matrix.service == 'server-node'
+
+  docker:
+    needs: validate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: server-auth
+            dockerfile: server-auth/Dockerfile
+          - service: server-wwjing
+            dockerfile: server-wwjing/Dockerfile
+          - service: server-node
+            dockerfile: server-node/Dockerfile
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.service }}
+          tags: |
+            type=sha
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and publish image
+        uses: docker/build-push-action@v6
+        with:
+          context: source/backend/node
+          file: source/backend/node/${{ matrix.dockerfile }}
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

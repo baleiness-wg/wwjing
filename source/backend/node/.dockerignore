@@ -1,0 +1,14 @@
+**/node_modules
+**/.env
+**/.env.*
+**/npm-debug.log*
+.git
+.github
+**/test
+**/tests
+server-auth/docker-compose.yml
+server-wwjing/docker-compose.yml
+server-node/docker-compose.yml
+server-auth/Dockerfile
+server-wwjing/Dockerfile
+server-node/Dockerfile
