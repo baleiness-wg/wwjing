@@ -96,4 +96,3 @@ async function submit() {
     </section>
   </main>
 </template>
-import { authUrl, officeUrl } from "../../../shared/api/services.js";
