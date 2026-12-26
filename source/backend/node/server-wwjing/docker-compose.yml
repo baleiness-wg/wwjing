@@ -7,6 +7,9 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3008
     command: sh -c "npm run migrate && npm run dev"
     ports:
       - "3008:3008"

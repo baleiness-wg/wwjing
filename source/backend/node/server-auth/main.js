@@ -1,5 +1,6 @@
 require('dotenv').config();
 const port = process.env.PORT
+const host = process.env.HOST || '0.0.0.0'
 const pool = require('./db/index.js')
 const userRoute = require('./src/auth/api/user.js')
 const internalAuthRoute = require('./src/auth/api/internal.js')
@@ -23,8 +24,8 @@ const app = createApp({
     }
 })
 
-const server = app.listen(port, function () {
-    console.log(`api server running at http://127.0.0.1:${port}`)
+const server = app.listen(port, host, function () {
+    console.log(`api server running at http://${host}:${port}`)
 })
 
 // 清理机制

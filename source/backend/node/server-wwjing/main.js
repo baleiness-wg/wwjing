@@ -1,5 +1,6 @@
 require('dotenv').config();
 const port = Number(process.env.PORT) || 3008
+const host = process.env.HOST || '0.0.0.0'
 const pool = require('./db/index.js')
 const http = require('node:http')
 const officeRoute = require('./src/office/api/office.routes.js')
@@ -31,8 +32,8 @@ const server = http.createServer(app)
 attachOfficeWebSocket(server)
 
 initializeRoomStorage(createRoomRepository(pool)).then(() => {
-    server.listen(port, function () {
-        console.log(`api server running at http://127.0.0.1:${port}`)
+    server.listen(port, host, function () {
+        console.log(`api server running at http://${host}:${port}`)
     })
 }).catch(err => {
     console.error('房间数据库加载失败，服务未启动', err)
