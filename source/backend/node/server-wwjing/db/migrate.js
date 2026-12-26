@@ -6,7 +6,8 @@ const { migrate } = require('@wwj/db.migrate')
 
 migrate({
   pool,
-  directory: path.join(__dirname, 'migrations')
+  directory: path.join(__dirname, 'migrations'),
+  tableName: 'wwjing_schema_migrations'
 }).catch(err => {
   console.error('database migration failed', err)
   process.exitCode = 1

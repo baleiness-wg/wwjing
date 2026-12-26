@@ -23,7 +23,7 @@ auth 模块为 Web、微信小程序和 Flutter 客户端提供统一的注册�
 - 接口成功和失败响应统一使用 `{ code, data, msg }` JSON 对象；业务数据必须放在 `data` 内，不能展开到响应顶层；`code` 为数字协议码，`0` 表示成功，`1` 表示失败；使用已注册业务错误码时额外返回 `errorCode`，HTTP 状态码不承载业务错误。
 - Access Token 默认有效期为 15 分钟，可通过 `JWT_EXPIRES_IN` 配置。
 - 用户修改密码或登出后递增 `token_version`，使此前签发的 Token 失效。
-- 数据库迁移通过 `schema_migrations` 记录已执行的 SQL 文件，重复执行迁移命令不会重复执行已完成文件。
+- 数据库迁移通过 Auth 专用的 `auth_schema_migrations` 记录已执行的 SQL 文件，重复执行迁移命令不会重复执行已完成文件；共享数据库的其他服务必须使用独立迁移表名。
 - 认证业务码集中定义在 `server-auth/errcode.js`。
 - `errcode.js` 同时维护业务码默认消息；响应未传入 `msg` 时自动使用对应默认消息，传入时允许覆盖默认消息。
 - 业务码按业务域拆分为项目 `errcode/*.json`，由 `framework/packages/errcode/index.js` 加载并检查名称、编号重复；公共错误码由框架内置的 `framework/packages/errcode/common.json` 提供，业务项目不重复定义 `common.json`。
@@ -183,5 +183,6 @@ auth 模块为 Web、微信小程序和 Flutter 客户端提供统一的注册�
 | 2026-12-26 | 202612260040 | 将 Office 写操作限流提取为独立 middleware |
 | 2026-12-26 | 202612260041 | 将 Office middleware 统一为独立目录和 index.js 入口 |
 | 2026-12-26 | 202612260042 | 将所有业务服务改为独立 node_modules，通过 file 依赖使用本地 framework 包 |
+| 2026-12-26 | 202612260043 | 为 Auth 迁移配置独立 auth_schema_migrations 表，避免共享数据库迁移表冲突 |
 | 2026-12-26 | 202612260018 | 本地 framework 按 npm 包入口提供自动初始化的 errcode 默认实例 |
 | 2026-12-26 | 202612260024 | Express 整合器默认加载 errcode，简化应用入口依赖 |
