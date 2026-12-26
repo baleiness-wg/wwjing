@@ -1,5 +1,5 @@
 export const AUTH_SERVICE_URL = "https://baleine.top/auth";
-export const OFFICE_SERVICE_URL = "https://baleine.top/api/office";
+export const OFFICE_SERVICE_URL = "https://baleine.top/wwj";
 
 export function authUrl(path) {
   return `${AUTH_SERVICE_URL}${path}`;
