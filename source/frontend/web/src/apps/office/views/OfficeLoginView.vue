@@ -38,17 +38,18 @@ async function submit() {
   loading.value = true;
   try {
     const guest = await getGuestIdentity();
-    const loginResponse = await fetch(authUrl("/api/auth/login"), {
+    const loginResponse = await fetch(authUrl("/api/login"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: form.username.trim(), password: form.password })
     });
     const loginResult = await loginResponse.json().catch(() => ({}));
-    if (!loginResponse.ok) throw new Error(loginResult.message || "登录失败");
+    if (!loginResponse.ok || loginResult.code !== 0) throw new Error(loginResult.msg || "登录失败");
+    const loginData = loginResult.data || loginResult;
     const response = await fetch(officeUrl("/api/office/session"), {
       method: "POST",
       headers: {
-        Authorization: loginResult.token,
+        Authorization: loginData.accessToken,
         "X-Office-Guest-Id": guest.id,
         "X-Office-Guest-Credential": guest.credential
       }
@@ -59,8 +60,8 @@ async function submit() {
       throw new Error("登录响应无效");
     }
     localStorage.setItem(sessionKey, JSON.stringify({ token: result.token }));
-    localStorage.setItem("wwjing_token", loginResult.token);
-    localStorage.setItem("wwjing_user", JSON.stringify(loginResult.user));
+    localStorage.setItem("wwjing_token", loginData.accessToken);
+    localStorage.setItem("wwjing_user", JSON.stringify(loginData.user));
     localStorage.removeItem(guestKey);
     localStorage.removeItem("office_pending_renames");
     localStorage.removeItem("office_display_name");

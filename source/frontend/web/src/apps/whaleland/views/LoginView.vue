@@ -16,7 +16,7 @@ async function submit() {
   try {
     if (isRegister.value) await register(form);
     const result = await login(form);
-    localStorage.setItem("wwjing_token", result.token);
+    localStorage.setItem("wwjing_token", result.accessToken);
     localStorage.setItem("wwjing_user", JSON.stringify(result.user));
     ElMessage.success(isRegister.value ? "注册并登录成功" : "登录成功");
     const redirectPath = typeof route.query.redirect === "string" ? route.query.redirect : "/tools/transfer";
