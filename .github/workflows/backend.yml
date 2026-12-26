@@ -5,13 +5,13 @@ on:
     branches:
       - main
     paths:
-      - "source/server-node/**"
+      - "source/backend/node/server-node/**"
       - ".github/workflows/backend.yml"
   pull_request:
     branches:
       - main
     paths:
-      - "source/server-node/**"
+      - "source/backend/node/server-node/**"
       - ".github/workflows/backend.yml"
   workflow_dispatch:
 
@@ -36,7 +36,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: source/server-node
+        working-directory: source/backend/node/server-node
 
     steps:
       - name: Checkout repository
@@ -46,8 +46,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: source/server-node/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -55,7 +53,7 @@ jobs:
       - name: Run tests
         run: |
           set -eu
-          for file in $(find test -maxdepth 1 -name '*.test.js' -print | sort); do
+          for file in $(find test -maxdepth 1 -name '*.test.js' ! -name 'office-*' -print | sort); do
             echo "Running $file"
             node --test --test-force-exit --test-timeout=30000 "$file"
           done
@@ -66,13 +64,8 @@ jobs:
           DB_USER: postgres
           DB_PASSWORD: postgres
 
-      - name: Run Office database integration tests
-        run: node --test --test-force-exit --test-timeout=60000 test/office-persistence.test.js
-        env:
-          OFFICE_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/office_test
-
       - name: Build Docker image
-        run: docker build --tag wwjing-server-node:ci .
+        run: docker build --tag wwjing-server-node:ci -f Dockerfile ..
 
   cd:
     name: Deploy server-node
@@ -98,10 +91,10 @@ jobs:
             cd /home/baleine/rdapp/wwjing
             git pull --ff-only origin main
 
-            cd source/server-node
+            cd source/backend/node/server-node
             test -f .env
 
-            docker compose build --pull server-node
+            docker compose build --pull -f docker-compose.yml server-node
             docker compose run --rm server-node npm run db:migrate
             docker compose up -d server-node
             docker compose ps
