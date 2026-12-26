@@ -1,5 +1,6 @@
 services:
   server-node:
+    image: wwj/server-node:latest
     build:
       context: ..
       dockerfile: server-node/Dockerfile

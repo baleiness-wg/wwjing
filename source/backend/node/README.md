@@ -14,6 +14,27 @@ docker build -f server-node/Dockerfile .
 
 每个服务也提供自己的 `docker-compose.yml`。
 
+修改代码、Dockerfile 或 framework 包后，使用以下命令强制重建并重新创建容器：
+
+```powershell
+docker compose down
+docker compose build --no-cache <service>
+docker compose up -d --force-recreate <service>
+```
+
+例如：
+
+```powershell
+cd server-auth
+docker compose down
+docker compose build --no-cache server-auth
+docker compose up -d --force-recreate server-auth
+docker compose ps
+docker compose logs --tail 100 server-auth
+```
+
+普通的 `docker compose up` 只启动已有容器，不保证重新构建源码；`docker restart` 也不会更新镜像内容。
+
 ## CI/CD
 
 `.github/workflows/backend-node.yml` 会按服务分别执行依赖安装、JavaScript 语法检查、测试和 Docker 构建；`main` 分支会发布镜像到 GHCR。

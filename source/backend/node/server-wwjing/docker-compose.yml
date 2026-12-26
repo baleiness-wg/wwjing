@@ -1,5 +1,6 @@
 services:
   server-wwjing:
+    image: wwj/server-wwjing:latest
     build:
       context: ..
       dockerfile: server-wwjing/Dockerfile

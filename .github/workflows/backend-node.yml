@@ -90,6 +90,8 @@ jobs:
         with:
           context: source/backend/node
           file: source/backend/node/${{ matrix.dockerfile }}
+          no-cache: true
+          pull: true
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
