@@ -8,9 +8,9 @@ const { createApp } = require('@wwj/express-integration')
 
 const app = createApp({
     setupRoutes(expressApp) {
-        expressApp.use('/internal/auth', internalAuthRoute)
+        expressApp.use('/api/internal/auth', internalAuthRoute)
         expressApp.use('/api', userRoute)
-        expressApp.get('/health', async (req, res, next) => {
+        expressApp.get('/api/health', async (req, res, next) => {
             try {
                 await pool.query('SELECT 1')
                 res.success({

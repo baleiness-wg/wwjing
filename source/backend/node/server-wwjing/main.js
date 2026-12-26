@@ -14,7 +14,7 @@ const app = createApp({
     setupRoutes(expressApp) {
         expressApp.use('/api/office', officeRoute)
         expressApp.use('/api/office/rooms', officeRoomRoute)
-        expressApp.get('/health', async (req, res, next) => {
+        expressApp.get('/api/health', async (req, res, next) => {
             try {
                 await pool.query('SELECT 1')
                 res.success({

@@ -57,7 +57,7 @@ function createRemoteAuthenticate(authServiceUrl, fetchImpl, createError) {
 
   return async token => {
     const response = await fetchImpl(
-      `${authServiceUrl.replace(/\/$/, '')}/internal/auth/introspect`,
+      `${authServiceUrl.replace(/\/$/, '')}/api/internal/auth/introspect`,
       {
         method: 'POST',
         headers: {
