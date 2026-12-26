@@ -1,5 +1,0 @@
-CREATE TABLE IF NOT EXISTS office_guests (
-  id UUID PRIMARY KEY,
-  credential_hash CHAR(64) NOT NULL UNIQUE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);

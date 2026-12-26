@@ -21,12 +21,28 @@ async function migrate({ pool, directory, tableName = defaultTableName } = {}) {
 
   try {
     await client.query('BEGIN')
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS ${quotedTableName} (
-        version VARCHAR(255) PRIMARY KEY,
-        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    const bootstrapFile = migrationFiles[0]
+    if (!bootstrapFile) {
+      throw new Error(`No SQL migrations found in ${directory}`)
+    }
+
+    const tableExists = await client.query(
+      "SELECT to_regclass($1) AS name",
+      [`public.${tableName}`]
+    )
+
+    if (!tableExists.rows[0].name) {
+      const bootstrapSql = await fs.readFile(
+        path.join(directory, bootstrapFile),
+        'utf8'
       )
-    `)
+      await client.query(bootstrapSql)
+      await client.query(
+        `INSERT INTO ${quotedTableName} (version) VALUES ($1)`,
+        [bootstrapFile]
+      )
+      console.log(`migration executed: ${bootstrapFile}`)
+    }
 
     for (const fileName of migrationFiles) {
       const applied = await client.query(
