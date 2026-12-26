@@ -1,0 +1,7 @@
+{
+  "SUCCESS": { "code": "COMMON_000000", "msg": "操作成功", "httpStatus": 200 },
+  "PARAMS_INVALID": { "code": "COMMON_400001", "msg": "请求参数错误", "httpStatus": 400 },
+  "DB_QUERY_ERROR": { "code": "DB_500001", "msg": "DB Error:${className}查询错误", "httpStatus": 500 },
+  "NOT_FOUND": { "code": "COMMON_404001", "msg": "接口不存在", "httpStatus": 404 },
+  "SYSTEM_UNKNOWN_ERROR": { "code": "SYSTEM_500000", "msg": "请求处理失败", "httpStatus": 500 }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "server-wwjing",
+  "version": "1.0.0",
+  "description": "",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node main.js",
+    "migrate": "node db/migrate.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "bcryptjs": "^3.0.3",
+    "jsonwebtoken": "^9.0.3",
+    "express": "^5.3.0",
+    "pg": "^8.23.1",
+    "multer": "^2.0.2",
+    "ws": "^8.18.3",
+    "ali-oss": "^6.23.0",
+    "@wwj/errcode": "file:../framework/packages/errcode",
+    "@wwj/com.response": "file:../framework/packages/com.response",
+    "@wwj/express-integration": "file:../framework/integrations/express",
+    "@wwj/middleware-auth": "file:../framework/middleware/auth",
+    "@wwj/db.migrate": "file:../framework/packages/db.migrate"
+  }
+}

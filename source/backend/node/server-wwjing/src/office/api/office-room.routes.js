@@ -1,0 +1,12 @@
+const express = require("express");
+const officeAuth = require("../middleware/office-auth");
+const officeRoomService = require("../service/office-room.service");
+const router = express.Router();
+router.use(...officeAuth);
+router.get("/mine", officeRoomService.listMine);
+router.get("/", officeRoomService.list);
+router.post("/", officeRoomService.create);
+router.patch("/:id/name", officeRoomService.updateName);
+router.patch("/:id/password", officeRoomService.updatePassword);
+router.delete("/:id", officeRoomService.remove);
+module.exports = router;

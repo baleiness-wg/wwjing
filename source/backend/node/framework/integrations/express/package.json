@@ -1,0 +1,13 @@
+{
+  "name": "@wwj/express-integration",
+  "version": "0.1.0",
+  "main": "index.js",
+  "type": "commonjs",
+  "dependencies": {
+    "express": "^5.3.0",
+    "@wwj/errcode": "file:../../packages/errcode",
+    "@wwj/com.response": "file:../../packages/com.response",
+    "@wwj/middleware-response": "file:../../middleware/response",
+    "@wwj/middleware-error-handler": "file:../../middleware/error-handler"
+  }
+}

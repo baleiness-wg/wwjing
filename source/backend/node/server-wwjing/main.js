@@ -1,0 +1,54 @@
+require('dotenv').config();
+const port = Number(process.env.PORT) || 3008
+const pool = require('./db/index.js')
+const http = require('node:http')
+const officeRoute = require('./src/office/api/office.routes.js')
+const officeRoomRoute = require('./src/office/api/office-room.routes.js')
+const { attachOfficeWebSocket } = require('./src/office/api/office-ws.js')
+const { initializeRoomStorage } = require('./src/office/service/room-manager.js')
+const { createRoomRepository } = require('./src/office/mapper/room-repository.js')
+const { createApp } = require('@wwj/express-integration')
+
+const app = createApp({
+    setupRoutes(expressApp) {
+        expressApp.use('/api/office', officeRoute)
+        expressApp.use('/api/office/rooms', officeRoomRoute)
+        expressApp.get('/health', async (req, res, next) => {
+            try {
+                await pool.query('SELECT 1')
+                res.success({
+                    data: { status: 'ok' },
+                    msg: '操作成功'
+                })
+            } catch (err) {
+                return next(err)
+            }
+        })
+    }
+})
+
+const server = http.createServer(app)
+attachOfficeWebSocket(server)
+
+initializeRoomStorage(createRoomRepository(pool)).then(() => {
+    server.listen(port, function () {
+        console.log(`api server running at http://127.0.0.1:${port}`)
+    })
+}).catch(err => {
+    console.error('房间数据库加载失败，服务未启动', err)
+    pool.end().finally(() => { process.exitCode = 1 })
+})
+
+// 清理机制
+async function shutdown(signal) {
+    console.log(`${signal} received, shutting down`)
+    server.close(async () => {
+        await pool.end()
+        process.exit(0)
+    })
+}
+
+// SIGINT：通常由终端中的 Ctrl+C 触发，用于手动停止服务。
+process.on('SIGINT', () => shutdown('SIGINT'))
+// SIGTERM：通常由 Docker、Kubernetes、PM2 或系统服务管理器发送，用于请求服务停止。
+process.on('SIGTERM', () => shutdown('SIGTERM'))

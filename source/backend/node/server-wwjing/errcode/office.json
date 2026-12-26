@@ -1,0 +1,14 @@
+{
+  "OFFICE_RATE_LIMITED": { "code": "OFFICE_429001", "msg": "操作过于频繁，请稍后重试", "httpStatus": 429 },
+  "OFFICE_ROOM_PASSWORD_INVALID": { "code": "OFFICE_403001", "msg": "房间密码错误", "httpStatus": 403 },
+  "OFFICE_IDENTITY_INVALID": { "code": "OFFICE_401001", "msg": "身份已失效", "httpStatus": 401 },
+  "OFFICE_ROOM_NOT_FOUND": { "code": "OFFICE_404001", "msg": "房间不存在", "httpStatus": 404 },
+  "OFFICE_IMAGE_NOT_FOUND": { "code": "OFFICE_404002", "msg": "图片不存在", "httpStatus": 404 },
+  "OFFICE_INVALID_CELL": { "code": "OFFICE_400001", "msg": "无效的单元格", "httpStatus": 400 },
+  "OFFICE_IMAGE_INVALID": { "code": "OFFICE_400002", "msg": "图片参数无效", "httpStatus": 400 },
+  "OFFICE_ROOM_NAME_INVALID": { "code": "OFFICE_400003", "msg": "房间名称无效", "httpStatus": 400 },
+  "OFFICE_ROOM_FORBIDDEN": { "code": "OFFICE_403002", "msg": "无权操作此房间", "httpStatus": 403 },
+  "OFFICE_ROOM_NAME_EXISTS": { "code": "OFFICE_409001", "msg": "房间名称已存在，请使用其他名称", "httpStatus": 409 },
+  "OFFICE_IMAGE_STORAGE_ERROR": { "code": "OFFICE_502001", "msg": "图片存储失败，请稍后重试", "httpStatus": 502 },
+  "OFFICE_ROOM_SAVE_ERROR": { "code": "OFFICE_500001", "msg": "房间保存失败，请稍后重试", "httpStatus": 500 }
+}

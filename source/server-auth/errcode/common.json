@@ -1,6 +1,0 @@
-{
-  "SUCCESS": { "code": "COMMON_000000", "msg": "操作成功" },
-  "PARAMS_INVALID": { "code": "COMMON_400001", "msg": "请求参数错误" },
-  "DB_QUERY_ERROR": { "code": "DB_500001", "msg": "DB Error:${className}查询错误" },
-  "SYSTEM_UNKNOWN_ERROR": { "code": "SYSTEM_500000", "msg": "请求处理失败" }
-}

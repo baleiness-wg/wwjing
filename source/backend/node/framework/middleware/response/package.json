@@ -1,0 +1,9 @@
+{
+  "name": "@wwj/middleware-response",
+  "version": "0.1.0",
+  "main": "index.js",
+  "type": "commonjs",
+  "dependencies": {
+    "@wwj/com.response": "file:../../packages/com.response"
+  }
+}
