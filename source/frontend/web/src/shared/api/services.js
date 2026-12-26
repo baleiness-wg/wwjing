@@ -1,5 +1,5 @@
-export const AUTH_SERVICE_URL = "http://8.141.0.36:3007";
-export const OFFICE_SERVICE_URL = "http://8.141.0.36:3008";
+export const AUTH_SERVICE_URL = "https://baleine.top/auth";
+export const OFFICE_SERVICE_URL = "https://baleine.top/api/office";
 
 export function authUrl(path) {
   return `${AUTH_SERVICE_URL}${path}`;
