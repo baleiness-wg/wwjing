@@ -2,6 +2,7 @@
 import { reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
+import { authUrl, officeUrl } from "../../../shared/api/services.js";
 
 const router = useRouter();
 const route = useRoute();
@@ -23,7 +24,7 @@ async function getGuestIdentity() {
     const identity = JSON.parse(saved);
     if (identity?.id && identity?.credential) return identity;
   }
-  const response = await fetch("/api/office/guest", { method: "POST", cache: "no-store" });
+  const response = await fetch(officeUrl("/api/office/guest"), { method: "POST", cache: "no-store" });
   if (!response.ok) throw new Error("无法创建游客身份，请检查服务连接");
   const identity = await response.json();
   if (!identity?.id || !identity?.credential) throw new Error("服务端游客凭证无效");
@@ -37,14 +38,14 @@ async function submit() {
   loading.value = true;
   try {
     const guest = await getGuestIdentity();
-    const loginResponse = await fetch("/api/auth/login", {
+    const loginResponse = await fetch(authUrl("/api/auth/login"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: form.username.trim(), password: form.password })
     });
     const loginResult = await loginResponse.json().catch(() => ({}));
     if (!loginResponse.ok) throw new Error(loginResult.message || "登录失败");
-    const response = await fetch("/api/office/session", {
+    const response = await fetch(officeUrl("/api/office/session"), {
       method: "POST",
       headers: {
         Authorization: loginResult.token,
@@ -94,3 +95,4 @@ async function submit() {
     </section>
   </main>
 </template>
+import { authUrl, officeUrl } from "../../../shared/api/services.js";

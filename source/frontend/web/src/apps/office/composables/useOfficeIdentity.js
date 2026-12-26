@@ -1,3 +1,5 @@
+import { authUrl, officeUrl } from "../../../shared/api/services.js";
+
 export function useOfficeIdentity({
   state,
   displayName,
@@ -32,14 +34,14 @@ export function useOfficeIdentity({
         if (savedSession) {
           const session = JSON.parse(savedSession);
           if (!/^[A-Za-z0-9_-]{43}$/.test(session.token || "")) throw new Error("Office 登录凭证损坏，请联系管理员处理");
-          const response = await fetch("/api/office/guest", { cache: "no-store", headers: { "X-Office-Session": session.token } });
+          const response = await fetch(officeUrl("/api/office/guest"), { cache: "no-store", headers: { "X-Office-Session": session.token } });
           if (response.status === 401) throw new Error("Office 登录状态已失效，请联系管理员处理");
           if (!response.ok) throw new Error("无法验证 Office 登录状态，请检查服务连接");
           const user = await response.json();
           if (user.type !== "user" || !user.username || !user.id) throw new Error("Office 登录状态无效");
           const mainToken = localStorage.getItem("wwjing_token");
           if (mainToken) {
-            const response = await fetch("/api/office/session", { method: "POST", cache: "no-store", headers: { Authorization: mainToken, "X-Office-Session": session.token } });
+            const response = await fetch(officeUrl("/api/office/session"), { method: "POST", cache: "no-store", headers: { Authorization: mainToken, "X-Office-Session": session.token } });
             if (!response.ok) throw new Error("无法验证鲸界登录状态");
             const refreshed = await response.json();
             if (!refreshed.user?.id || !refreshed.user?.username || !/^[A-Za-z0-9_-]{43}$/.test(refreshed.token || "")) throw new Error("Office 登录响应无效");
@@ -61,7 +63,7 @@ export function useOfficeIdentity({
             try { guest = JSON.parse(savedGuest); } catch { throw new Error("本地游客凭证损坏，无法迁移"); }
             if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(guest?.id || "") || !/^[A-Za-z0-9_-]{43}$/.test(guest?.credential || "")) throw new Error("本地游客凭证损坏，无法迁移");
           }
-          const response = await fetch("/api/office/session", { method: "POST", cache: "no-store", headers: { Authorization: mainToken, ...officeIdentityHeaders(guest) } });
+          const response = await fetch(officeUrl("/api/office/session"), { method: "POST", cache: "no-store", headers: { Authorization: mainToken, ...officeIdentityHeaders(guest) } });
           const result = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(result.message || "无法验证鲸界登录状态");
           if (!result.user?.id || !result.user?.username || !/^[A-Za-z0-9_-]{43}$/.test(result.token || "")) throw new Error("Office 登录响应无效");
@@ -87,12 +89,12 @@ export function useOfficeIdentity({
         if (saved) {
           try { identity = JSON.parse(saved); } catch { throw new Error("本地游客凭证损坏，请恢复原有凭证"); }
           if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identity?.id || "") || !/^[A-Za-z0-9_-]{43}$/.test(identity?.credential || "")) throw new Error("本地游客凭证损坏，请恢复原有凭证");
-          const response = await fetch("/api/office/guest", { cache: "no-store", headers: officeIdentityHeaders(identity) });
+          const response = await fetch(officeUrl("/api/office/guest"), { cache: "no-store", headers: officeIdentityHeaders(identity) });
           if (response.status === 401) throw new Error("游客凭证无效，请恢复原有凭证");
           if (!response.ok) throw new Error("无法验证游客身份，请检查服务连接");
           if ((await response.json()).id !== identity.id) throw new Error("游客身份验证结果不匹配");
         } else {
-          const response = await fetch("/api/office/guest", { method: "POST", cache: "no-store" });
+          const response = await fetch(officeUrl("/api/office/guest"), { method: "POST", cache: "no-store" });
           if (!response.ok) throw new Error("无法创建游客身份，请检查服务连接");
           identity = await response.json();
           if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identity?.id || "") || !/^[A-Za-z0-9_-]{43}$/.test(identity?.credential || "")) throw new Error("服务端游客凭证无效");

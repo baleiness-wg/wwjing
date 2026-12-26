@@ -8,6 +8,7 @@ import OfficeDialogs from "../components/OfficeDialogs.vue";
 import { excelCellStyle, normalizeImportedRows } from "../utils/excel.js";
 import { identifyOfficeDevice, officeDeviceLabel } from "../utils/device.js";
 import { useOfficeIdentity } from "../composables/useOfficeIdentity.js";
+import { officeUrl, officeWebSocketUrl } from "../../../shared/api/services.js";
 
 const columns = ref([]);
 const topics = ref([]);
@@ -134,7 +135,7 @@ function resetImageState() {
 
 async function loadImageSource({ image, roomId }) {
   try {
-    const response = await fetch(`/api/office/image/${encodeURIComponent(image.id)}`, {
+    const response = await fetch(officeUrl(`/api/office/image/${encodeURIComponent(image.id)}`), {
       cache: "force-cache",
       headers: roomHeaders(roomId, roomPassword.value)
     });
@@ -332,7 +333,7 @@ async function pasteCellImages(event, row, column) {
       form.append("row", String(row));
       form.append("column", String(column));
       form.append("file", blob, `image.${imageExtension(blob.type)}`);
-      const response = await fetch("/api/office/image", {
+      const response = await fetch(officeUrl("/api/office/image"), {
         method: "POST",
         headers: { ...roomHeaders(roomId, roomPassword.value), "X-Office-Display-Name": officeHeaderName() },
         body: form
@@ -875,7 +876,7 @@ async function pollOtherRoomActivity() {
       .filter((room) => room.id !== activeRoomId.value && localStorage.getItem(`office_room_password:${room.id}`))
       .map(async (room) => {
         const password = localStorage.getItem(`office_room_password:${room.id}`);
-        const response = await fetch("/api/office/snapshot", {
+        const response = await fetch(officeUrl("/api/office/snapshot"), {
           cache: "no-store",
           headers: roomHeaders(room.id, password)
         }).catch(() => null);
@@ -995,7 +996,7 @@ function notifySnapshotUpdate(snapshot, suppress = false) {
 }
 
 function updateLockFallback(row, column, locked, topicId = activeTopicId.value, roomId = activeRoomId.value, password = roomPassword.value) {
-  return fetch("/api/office/lock", {
+  return fetch(officeUrl("/api/office/lock"), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -1023,7 +1024,7 @@ function beginCellEdit(row, column) {
 }
 
 async function updateCellFallback(topicId, row, column, value, roomId = activeRoomId.value, password = roomPassword.value) {
-  const response = await fetch("/api/office/cell", {
+  const response = await fetch(officeUrl("/api/office/cell"), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -1055,7 +1056,7 @@ async function loadSnapshotForCurrentRoom() {
   const snapshotWasReady = roomSnapshotReady;
   const roomId = activeRoomId.value;
   const promise = (async () => {
-    const response = await fetch("/api/office/snapshot", {
+    const response = await fetch(officeUrl("/api/office/snapshot"), {
       cache: "no-store",
       headers: roomHeaders(roomId, roomPassword.value)
     }).catch(() => null);
@@ -1175,9 +1176,8 @@ function connect() {
   if (socket.value?.readyState === WebSocket.OPEN || socket.value?.readyState === WebSocket.CONNECTING) return;
   const connectionRoomId = activeRoomId.value;
   const connectionSequence = roomConnectionSequence;
-  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const protocols = officeSessionToken ? ["office", `office-session.${officeSessionToken}`] : ["office", `office-id.${officeGuestIdentity.id}`, `office-secret.${officeGuestIdentity.credential}`];
-  socket.value = new WebSocket(`${protocol}//${window.location.host}/api/office/ws?displayName=${encodeURIComponent(currentDisplayName.value)}&browser=${encodeURIComponent(officeDevice.browser)}&deviceType=${encodeURIComponent(officeDevice.deviceType)}&roomId=${encodeURIComponent(activeRoomId.value)}&password=${encodeURIComponent(roomPassword.value)}`, protocols);
+   const protocols = officeSessionToken ? ["office", `office-session.${officeSessionToken}`] : ["office", `office-id.${officeGuestIdentity.id}`, `office-secret.${officeGuestIdentity.credential}`];
+   socket.value = new WebSocket(officeWebSocketUrl(`/api/office/ws?displayName=${encodeURIComponent(currentDisplayName.value)}&browser=${encodeURIComponent(officeDevice.browser)}&deviceType=${encodeURIComponent(officeDevice.deviceType)}&roomId=${encodeURIComponent(activeRoomId.value)}&password=${encodeURIComponent(roomPassword.value)}`), protocols);
   socket.value.onopen = () => { if (connectionSequence === roomConnectionSequence) { reconnectDelay = 1000; connectionText.value = "已连接"; } };
   socket.value.onerror = () => { if (connectionSequence === roomConnectionSequence) connectionText.value = "重连中"; };
   socket.value.onclose = (event) => {
@@ -1872,7 +1872,7 @@ async function fetchRoomByName(name) {
     // 同时限制等待响应和读取响应体，避免代理或网络异常时一直占用操作状态。
     return await Promise.race([
       (async () => {
-        const response = await fetch(`/api/office/rooms?name=${encodeURIComponent(name)}`, {
+        const response = await fetch(officeUrl(`/api/office/rooms?name=${encodeURIComponent(name)}`), {
           cache: "no-store",
           headers: officeIdentityHeaders(),
           signal: controller.signal
@@ -1974,7 +1974,7 @@ function rememberRoom(room) {
 async function syncAccountRooms() {
   if (!officeAccount.value || !officeIdentityReady.value) return;
   try {
-    const response = await fetch("/api/office/rooms/mine", { cache: "no-store", headers: officeIdentityHeaders() });
+    const response = await fetch(officeUrl("/api/office/rooms/mine"), { cache: "no-store", headers: officeIdentityHeaders() });
     if (!response.ok) return;
     const result = await response.json().catch(() => null);
     if (!Array.isArray(result?.rooms)) return;
@@ -2060,7 +2060,7 @@ async function submitRoomPasswordChange() {
 
   roomPasswordLoading.value = true;
   try {
-    const response = await fetch(`/api/office/rooms/${encodeURIComponent(room.id)}/password`, {
+  const response = await fetch(officeUrl(`/api/office/rooms/${encodeURIComponent(room.id)}/password`), {
       method: "PATCH",
       headers: { "Content-Type": "application/json", ...officeIdentityHeaders() },
       body: JSON.stringify({ currentPassword, password: newPassword })
@@ -2086,7 +2086,7 @@ async function changeRoomName(room) {
 
   roomActionLoading.value = true;
   try {
-    const response = await fetch(`/api/office/rooms/${encodeURIComponent(room.id)}/name`, {
+  const response = await fetch(officeUrl(`/api/office/rooms/${encodeURIComponent(room.id)}/name`), {
       method: "PATCH",
       headers: { "Content-Type": "application/json", ...officeIdentityHeaders() },
       body: JSON.stringify({ name })
@@ -2108,7 +2108,7 @@ async function changeRoomName(room) {
 
 async function deleteRoom(room) {
   if (!window.confirm(`确定删除房间“${room.name}”吗？`)) return;
-  const response = await fetch(`/api/office/rooms/${encodeURIComponent(room.id)}`, { method: "DELETE", headers: officeIdentityHeaders() }).catch(() => null);
+  const response = await fetch(officeUrl(`/api/office/rooms/${encodeURIComponent(room.id)}`), { method: "DELETE", headers: officeIdentityHeaders() }).catch(() => null);
   if (!response?.ok) {
     if (await lookupRoomStatus(room) === "missing") {
       removeExpiredRoom(room);
@@ -2204,7 +2204,7 @@ async function createRoom() {
   const password = roomPasswordInput.value;
   roomActionLoading.value = true;
   try {
-    const response = await fetch("/api/office/rooms", { method: "POST", headers: { "Content-Type": "application/json", ...officeIdentityHeaders() }, body: JSON.stringify({ name: roomName.value.trim(), password }) });
+  const response = await fetch(officeUrl("/api/office/rooms"), { method: "POST", headers: { "Content-Type": "application/json", ...officeIdentityHeaders() }, body: JSON.stringify({ name: roomName.value.trim(), password }) });
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
       return ElMessage.error(payload.message || "创建房间失败");
@@ -2274,7 +2274,7 @@ async function logoutOfficeAccount() {
     if ((await Promise.all([...fixedCellSaves, ...fixedSaves])).some((saved) => !saved)) return ElMessage.error("表头保存失败，请重试后退出");
     if (failedCellSaves.size) return ElMessage.error("请先重试保存失败的单元格");
     officeIdentityTransition = true;
-    const response = await fetch("/api/office/logout", { method: "POST", headers: officeIdentityHeaders() });
+  const response = await fetch(officeUrl("/api/office/logout"), { method: "POST", headers: officeIdentityHeaders() });
     const identity = await response.json().catch(() => ({}));
     if (!response.ok || !identity.id || !identity.credential) return ElMessage.error(identity.message || "退出失败");
     localStorage.setItem(officeCredentialKey, JSON.stringify(identity));
