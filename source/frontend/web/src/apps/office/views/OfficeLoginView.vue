@@ -25,7 +25,7 @@ async function getGuestIdentity() {
     if (identity?.id && identity?.credential) return identity;
   }
   const response = await fetch(officeUrl("/api/office/guest"), { method: "POST", cache: "no-store" });
-  if (!response.ok) throw new Error("无法创建游客身份，请检查服务连接");
+    if (!response.ok) throw new Error("无法创建游客身份，请检查服务连接");
   const identity = await response.json();
   if (!identity?.id || !identity?.credential) throw new Error("服务端游客凭证无效");
   localStorage.setItem(guestKey, JSON.stringify(identity));
@@ -55,7 +55,7 @@ async function submit() {
       }
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.message || "Office 会话创建失败");
+    if (!response.ok) throw new Error(result.msg || "Office 会话创建失败");
     if (!result.user?.id || !result.user?.username || !/^[A-Za-z0-9_-]{43}$/.test(result.token || "")) {
       throw new Error("登录响应无效");
     }

@@ -340,7 +340,7 @@ async function pasteCellImages(event, row, column) {
       }).catch(() => null);
       if (!response) { ElMessage.error("图片上传失败，请检查网络"); continue; }
       const result = await response.json().catch(() => null);
-      if (!response.ok || !result?.image) { ElMessage.error(result?.message || "图片上传失败"); continue; }
+      if (!response.ok || !result?.image) { ElMessage.error(result?.msg || "图片上传失败"); continue; }
       if (roomId !== activeRoomId.value) return;
       const image = result.image;
       imageUrls[image.id] = URL.createObjectURL(blob);
@@ -1263,12 +1263,12 @@ function connect() {
       ElMessage.error(`${message.user || "其他用户"}已占用此单元格，内容未覆盖`);
     } else if (message.type === "write:rate-limited") {
       saveState.value = "操作过于频繁";
-      ElMessage.warning(message.message || "操作过于频繁，请稍后重试");
+      ElMessage.warning(message.msg || "操作过于频繁，请稍后重试");
     } else if (message.type === "office:save-error") {
       saveState.value = "保存失败";
       renameInFlight = false;
       if (message.requestId) delete pendingUpdates[message.requestId];
-      ElMessage.error(message.message || "房间保存失败，请稍后重试");
+      ElMessage.error(message.msg || "房间保存失败，请稍后重试");
     } else if (message.type === "topic:created") {
       topics.value.push(message.topic);
       selectTopic(message.topic);
@@ -1301,7 +1301,7 @@ function connect() {
       const topic = topics.value.find((item) => item.id === activeTopicId.value);
       const index = topic?.images?.findIndex((image) => image.id === message.id) ?? -1;
       if (topic && index >= 0) topic.images.splice(index, 1);
-      ElMessage.warning(message.message || "图片保存失败");
+      ElMessage.warning(message.msg || "图片保存失败");
     } else if (message.type === "sheet:initialized") {
       const topicIndex = topics.value.findIndex((item) => item.id === message.topic.id);
       if (topicIndex >= 0) topics.value[topicIndex] = message.topic;
@@ -1343,7 +1343,7 @@ function connect() {
       if (deletedIndex >= 0) topics.value.splice(deletedIndex, 1);
       if (activeTopicId.value === message.topicId) selectTopic(topics.value[0]);
     } else if (message.type === "topic:delete-rejected") {
-      ElMessage.warning(message.message || "页面删除失败");
+      ElMessage.warning(message.msg || "页面删除失败");
     } else if (message.type === "cells:hidden") {
       const topic = topics.value.find((item) => item.id === message.topicId);
       if (topic) {
@@ -1896,7 +1896,7 @@ async function lookupRoomStatus(room) {
   if (!room?.id || !room?.name || room.unresolved) return "unknown";
   try {
     const { response, result } = await fetchRoomByName(room.name);
-    if (response.status === 404 && result?.message === "未找到该房间") return "missing";
+    if (response.status === 404 && result?.msg === "未找到该房间") return "missing";
     if (!response.ok) return "unknown";
     if (!result?.room?.id || result.room.name !== room.name) return "unknown";
     return result.room.id === room.id ? "exists" : "missing";
@@ -2008,7 +2008,7 @@ async function searchRoom() {
   try {
     const { response, result } = await fetchRoomByName(name);
     if (sequence !== roomEntrySequence) return;
-    if (!response.ok) return ElMessage.warning(result?.message || `搜索房间失败（${response.status}），请检查服务端连接`);
+    if (!response.ok) return ElMessage.warning(result?.msg || `搜索房间失败（${response.status}），请检查服务端连接`);
     if (!result?.room?.id || result.room.name !== name) return ElMessage.error("服务端返回的房间信息无效，请检查服务端连接");
     pendingRoom.value = result.room;
     pendingRoomId.value = result.room.id;
@@ -2066,7 +2066,7 @@ async function submitRoomPasswordChange() {
       body: JSON.stringify({ currentPassword, password: newPassword })
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) return ElMessage.error(payload.message || payload.error?.message || `修改密码失败（${response.status}）`);
+    if (!response.ok) return ElMessage.error(payload.msg || `修改密码失败（${response.status}）`);
     localStorage.setItem(`office_room_password:${room.id}`, newPassword);
     if (activeRoomId.value === room.id) roomPassword.value = newPassword;
     roomPasswordDialogVisible.value = false;
@@ -2092,7 +2092,7 @@ async function changeRoomName(room) {
       body: JSON.stringify({ name })
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) return ElMessage.error(payload.message || `修改房间名失败（${response.status}）`);
+    if (!response.ok) return ElMessage.error(payload.msg || `修改房间名失败（${response.status}）`);
 
     const updatedName = payload.room?.name || name;
     rooms.value = rooms.value.map((item) => item.id === room.id ? { ...item, name: updatedName } : item);
@@ -2207,7 +2207,7 @@ async function createRoom() {
   const response = await fetch(officeUrl("/api/office/rooms"), { method: "POST", headers: { "Content-Type": "application/json", ...officeIdentityHeaders() }, body: JSON.stringify({ name: roomName.value.trim(), password }) });
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
-      return ElMessage.error(payload.message || "创建房间失败");
+      return ElMessage.error(payload.msg || "创建房间失败");
     }
     const { room } = await response.json();
     roomEntrySequence += 1;
@@ -2276,7 +2276,7 @@ async function logoutOfficeAccount() {
     officeIdentityTransition = true;
   const response = await fetch(officeUrl("/api/office/logout"), { method: "POST", headers: officeIdentityHeaders() });
     const identity = await response.json().catch(() => ({}));
-    if (!response.ok || !identity.id || !identity.credential) return ElMessage.error(identity.message || "退出失败");
+    if (!response.ok || !identity.id || !identity.credential) return ElMessage.error(identity.msg || "退出失败");
     localStorage.setItem(officeCredentialKey, JSON.stringify(identity));
     localStorage.removeItem(officeSessionKey);
     officeSessionToken = "";

@@ -21,10 +21,12 @@ export async function request(url, options = {}) {
       if (window.location.pathname !== appBasePath) window.location.replace(appBasePath);
     }
 
-    const details = payload.error || payload;
-    const error = new Error(details.message || "请求失败");
+    const details = payload;
+    const error = new Error(details.msg || "请求失败");
     error.status = response.status;
-    error.code = details.code;
+    error.code = details.errorCode || details.code;
+    error.errorCode = details.errorCode;
+    error.data = details.data;
     Object.assign(error, details);
     throw error;
   }

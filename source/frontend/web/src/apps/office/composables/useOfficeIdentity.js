@@ -65,7 +65,7 @@ export function useOfficeIdentity({
           }
           const response = await fetch(officeUrl("/api/office/session"), { method: "POST", cache: "no-store", headers: { Authorization: mainToken, ...officeIdentityHeaders(guest) } });
           const result = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(result.message || "无法验证鲸界登录状态");
+          if (!response.ok) throw new Error(result.msg || "无法验证鲸界登录状态");
           if (!result.user?.id || !result.user?.username || !/^[A-Za-z0-9_-]{43}$/.test(result.token || "")) throw new Error("Office 登录响应无效");
           if (!localStorage.getItem(officeResetKey)) {
             const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
