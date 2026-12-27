@@ -184,5 +184,6 @@ auth 模块为 Web、微信小程序和 Flutter 客户端提供统一的注册�
 | 2026-12-26 | 202612260041 | 将 Office middleware 统一为独立目录和 index.js 入口 |
 | 2026-12-26 | 202612260042 | 将所有业务服务改为独立 node_modules，通过 file 依赖使用本地 framework 包 |
 | 2026-12-26 | 202612260043 | 为 Auth 迁移配置独立 auth_schema_migrations 表，避免共享数据库迁移表冲突 |
+| 2026-12-26 | 202612260044 | 修复 Office Session 用户外键，改为引用统一 Auth 用户表 |
 | 2026-12-26 | 202612260018 | 本地 framework 按 npm 包入口提供自动初始化的 errcode 默认实例 |
 | 2026-12-26 | 202612260024 | Express 整合器默认加载 errcode，简化应用入口依赖 |
