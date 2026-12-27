@@ -17,7 +17,7 @@ router.post("/guest", limitWrites, async (req, res) => {
   res.status(201).json(await createGuest());
 });
 router.post("/session", limitWrites, mainAuth, async (req, res) => {
-  const user = await usersModel.findById(req.user?.sub);
+  const user = await usersModel.findById(req.user?.id);
   if (!user) return res.fail({ errorCode: "AUTH_TOKEN_INVALID", msg: "账号不存在或登录已失效" });
   const id = req.headers["x-office-guest-id"];
   const credential = req.headers["x-office-guest-credential"];
