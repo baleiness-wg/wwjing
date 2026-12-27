@@ -2381,7 +2381,7 @@ watch(visibleRowCount, syncCellLockBadges);
            <span class="presence-dot"></span>{{ pendingRoomId && pendingRoomId !== activeRoomId ? '进入中…' : roomActionLoading && roomDialogMode === 'create' ? '创建中…' : displayConnectionText }}
       </span>
       <el-dropdown trigger="click">
-        <button type="button" class="office-user" :disabled="!officeIdentityReady || officeLoginLoading">{{ currentDisplayName }}⌄</button>
+         <button type="button" class="office-user" :disabled="officeLoginLoading">{{ currentDisplayName }}⌄</button>
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item v-if="!officeAccount" @click="renameGuest">修改游客昵称</el-dropdown-item>
