@@ -30,7 +30,7 @@ async function verifyGuest(id, credential) {
 
 async function verifySession(token) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(String(token || ""))) return null;
-  const result = await pool.query('SELECT s.user_id AS id, u.username FROM office_sessions s JOIN users u ON u.id=s.user_id WHERE s.credential_hash=$1', [digest(token)]);
+  const result = await pool.query('SELECT s.user_id AS id, u.username FROM office_sessions s JOIN wj_auth_users u ON u.id=s.user_id WHERE s.credential_hash=$1', [digest(token)]);
   const user = result.rows[0];
   return user ? { sub: `user:${user.id}`, username: user.username, userId: user.id, identityId: `user:${user.id}`, sessionHash: digest(token) } : null;
 }
