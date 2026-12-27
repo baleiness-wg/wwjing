@@ -1,2 +1,0 @@
-ALTER TABLE wj_auth_users
-  ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;

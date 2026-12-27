@@ -16,7 +16,7 @@ auth 模块为 Web、微信小程序和 Flutter 客户端提供统一的注册�
 - 服务端依据 Bearer JWT 确定当前用户，不接受客户端提交用户编号作为授权依据。
 - 当前密码错误时拒绝更新并返回 401；新密码无效或确认不一致时返回 400。
 - 修改成功后客户端清除当前令牌并返回登录页，用户使用新密码重新登录。
-- 数据库迁移由独立命令执行，使用 workspace 包 `@wwj/db.migrate` 按文件名顺序执行 `server-auth/db/migrations/` 目录下的 SQL 文件，不在服务启动时自动执行；迁移引擎不包含 Auth 业务 SQL。
+- 数据库迁移由独立命令执行，使用 workspace 包 `@wwj/db.migrate` 执行 `server-auth/db/migrations/000_create_schema_migrations.sql`；Auth 初始化表结构合并在一个 SQL 文件中，不在服务启动时自动执行。
 - 注册时由数据库唯一约束保证用户名不重复，服务端将重复用户名错误转换为 HTTP 409。
 - 登录失败统一返回业务码 `40106` 和“用户名或密码错误”，不泄露用户名是否存在；HTTP 状态码不承载业务错误。
 - 受保护接口只接受 `Authorization: Bearer <token>` 格式，并由认证中间件验证后写入 `req.user`。
@@ -185,5 +185,6 @@ auth 模块为 Web、微信小程序和 Flutter 客户端提供统一的注册�
 | 2026-12-26 | 202612260042 | 将所有业务服务改为独立 node_modules，通过 file 依赖使用本地 framework 包 |
 | 2026-12-26 | 202612260043 | 为 Auth 迁移配置独立 auth_schema_migrations 表，避免共享数据库迁移表冲突 |
 | 2026-12-26 | 202612260044 | 修复 Office Session 用户外键，改为引用统一 Auth 用户表 |
+| 2026-12-26 | 202612260045 | 合并 Auth 数据库初始化迁移为单个 SQL 文件 |
 | 2026-12-26 | 202612260018 | 本地 framework 按 npm 包入口提供自动初始化的 errcode 默认实例 |
 | 2026-12-26 | 202612260024 | Express 整合器默认加载 errcode，简化应用入口依赖 |
