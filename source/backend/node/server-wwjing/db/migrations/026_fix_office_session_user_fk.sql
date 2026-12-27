@@ -5,7 +5,7 @@ DELETE FROM office_sessions;
 
 ALTER TABLE office_sessions
   ALTER COLUMN user_id TYPE BIGINT
-  USING NULLIF(TRIM(user_id), '')::BIGINT;
+  USING user_id::BIGINT;
 
 ALTER TABLE office_sessions
   ADD CONSTRAINT office_sessions_user_id_fkey
