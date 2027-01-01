@@ -1,4 +1,5 @@
 require('dotenv').config();
+const { logger } = require('@wwj/logger')
 const port = Number(process.env.PORT) || 3008
 const host = process.env.HOST || '0.0.0.0'
 const pool = require('./db/index.js')
@@ -16,6 +17,7 @@ const { createRoomRepository } = require('./src/office/mapper/room-repository.js
 const { createApp } = require('@wwj/express-integration')
 
 const app = createApp({
+    logger,
     setupRoutes(expressApp) {
         expressApp.use('/api/office', officeAuthRoute)
         expressApp.use('/api/office', officeCollabRoute)
@@ -42,17 +44,17 @@ attachOfficeWebSocket(server)
 
 initializeRoomStorage(createRoomRepository(pool)).then(() => {
     server.listen(port, host, function () {
-        console.log(`api server running at http://${host}:${port}`)
+        logger.info('api server running')
         scheduleCoverRefresh()
     })
 }).catch(err => {
-    console.error('房间数据库加载失败，服务未启动', err)
+    logger.error({ err }, '房间数据库加载失败，服务未启动')
     pool.end().finally(() => { process.exitCode = 1 })
 })
 
 // 清理机制
 async function shutdown(signal) {
-    console.log(`${signal} received, shutting down`)
+    logger.info('shutting down')
     server.close(async () => {
         await pool.end()
         process.exit(0)

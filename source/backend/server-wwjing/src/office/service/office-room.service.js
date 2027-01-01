@@ -1,5 +1,8 @@
 const { findRoomByName, createNamedRoom, getRoom, removeRoom, countOnlineUsers, commitRoom, withRoomOperation, listRoomsByOwner, listRoomImageKeys } = require("./room-manager");
 const oss = require("./oss.service");
+const { logger } = require("@wwj/logger");
+
+const log = logger.child({ module: "office-room" });
 
 async function listMine(req, res) {
   if (!req.auth.userId) return res.json({ rooms: [] });
@@ -67,7 +70,7 @@ async function remove(req, res) {
   if (!room || room.ownerId !== String(req.auth.sub)) return res.status(403).json({ message: "无权删除此房间" });
   const keys = listRoomImageKeys(req.params.id);
   await removeRoom(req.params.id);
-  for (const key of keys) oss.removeObject(key).catch((error) => console.error("Office 房间图片清理失败", error));
+  for (const key of keys) oss.removeObject(key).catch((error) => log.error({ err: error, key }, "Office 房间图片清理失败"));
   res.status(204).end();
   });
 }

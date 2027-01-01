@@ -2,6 +2,7 @@
 **/.env
 **/.env.*
 **/npm-debug.log*
+**/logs
 .git
 **/test
 **/tests

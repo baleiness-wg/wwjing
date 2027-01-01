@@ -2,6 +2,7 @@ const express = require('express')
 const userService = require('../service/user.service.js')
 const { BusinessError } = require('@wwj/errcode')
 const { createAuthMiddleware } = require('@wwj/middleware-auth')
+const { logger } = require('@wwj/logger')
 
 const auth = createAuthMiddleware({
   authenticate: token => userService.authAuthenticateAccessToken(token),
@@ -34,7 +35,7 @@ router.post('/login', async (req, res, next) => {
   if (!username || !password) {
     return res.fail({ errorCode: 'PARAMS_INVALID', msg: '请求参数错误' })
   }
-
+  logger.info(`Login attempt for username: ${username}`)
   try {
     const result = await userService.authLogin(username, password, {
       deviceName: req.body.deviceName,

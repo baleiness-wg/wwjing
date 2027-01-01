@@ -1,5 +1,8 @@
 const itemMapper = require("../mapper/bookmark-item.mapper");
 const metadataService = require("./bookmark-metadata.service");
+const { logger } = require("@wwj/logger");
+
+const log = logger.child({ module: "cover-refresh" });
 
 let running = false;
 
@@ -22,12 +25,12 @@ async function refreshMissingCovers() {
           updated += 1;
         }
       } catch (error) {
-        console.warn("scheduled cover refresh skipped item", item.id, error.code || error.message);
+        log.warn({ itemId: item.id, err: error }, "scheduled cover refresh skipped item");
       }
     }
-    console.info("scheduled cover refresh completed", { scanned, updated });
+    log.info({ scanned, updated }, "scheduled cover refresh completed");
   } catch (error) {
-    console.error("scheduled cover refresh failed", error);
+    log.error({ err: error }, "scheduled cover refresh failed");
   } finally {
     running = false;
   }

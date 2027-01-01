@@ -1,0 +1,9 @@
+{
+  "name": "@wwj/middleware-request-logger",
+  "version": "0.1.0",
+  "main": "index.js",
+  "type": "commonjs",
+  "dependencies": {
+    "pino-http": "^11.0.0"
+  }
+}

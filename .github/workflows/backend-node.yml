@@ -120,6 +120,8 @@ jobs:
             git pull --ff-only origin main
 
             cd source/backend
+            mkdir -p server-auth/logs server-wwjing/logs
+            chown -R 1000:1000 server-auth/logs server-wwjing/logs
             docker network inspect wwjing-network >/dev/null 2>&1 || docker network create wwjing-network
 
             for service in server-auth server-wwjing; do

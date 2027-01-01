@@ -22,6 +22,7 @@
     "@wwj/com.response": "file:../framework/packages/com.response",
     "@wwj/express-integration": "file:../framework/integrations/express",
     "@wwj/middleware-auth": "file:../framework/middleware/auth",
+    "@wwj/logger": "file:../framework/packages/logger",
     "@wwj/db.migrate": "file:../framework/packages/db.migrate"
   }
 }

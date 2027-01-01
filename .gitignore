@@ -2,6 +2,7 @@
 **/node_modules/
 **/npm-debug.log*
 **/*.log
+**/logs/
 # Flutter/Dart generated files
 **/.dart_tool/
 **/build/

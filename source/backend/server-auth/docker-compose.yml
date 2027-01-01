@@ -11,9 +11,13 @@ services:
     environment:
       HOST: 0.0.0.0
       PORT: 3007
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_DIR: /app/logs
     command: sh -c "npm run migrate && npm run dev"
     ports:
       - "3007:3007"
+    volumes:
+      - ./logs:/app/logs
     networks:
       - wwjing-network
 

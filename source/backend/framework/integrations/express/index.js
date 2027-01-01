@@ -1,10 +1,15 @@
 const express = require('express')
 const responseMiddleware = require('@wwj/middleware-response')
 const errorHandlerMiddleware = require('@wwj/middleware-error-handler')
+const { createRequestLogger } = require('@wwj/middleware-request-logger')
 const defaultErrcode = require('@wwj/errcode')
 
-function createApp({ errcode = defaultErrcode, response, setupRoutes, json = true } = {}) {
+function createApp({ errcode = defaultErrcode, response, setupRoutes, json = true, logger } = {}) {
   const app = express()
+
+  if (logger) {
+    app.use(createRequestLogger(logger))
+  }
 
   app.use(responseMiddleware({ errcode, response }))
 
@@ -23,7 +28,7 @@ function createApp({ errcode = defaultErrcode, response, setupRoutes, json = tru
     })
   })
 
-  app.use(errorHandlerMiddleware({ errcode }))
+  app.use(errorHandlerMiddleware({ errcode, logger }))
 
   return app
 }

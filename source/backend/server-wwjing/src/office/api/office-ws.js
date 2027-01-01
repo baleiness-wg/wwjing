@@ -5,6 +5,9 @@ const { validCell, createRateLimiter } = require("../service/write-limits");
 const oss = require("../service/oss.service");
 const officeMembers = require("../service/office-members.service");
 const cellLocks = require("../service/cell-locks");
+const { logger } = require("@wwj/logger");
+
+const log = logger.child({ module: "office-ws" });
 
 // 身份复查周期：连接时验证一次，之后每分钟复查，避免每条消息都查询数据库。
 const IDENTITY_CHECK_INTERVAL = 60000;
@@ -12,7 +15,7 @@ const IDENTITY_CHECK_INTERVAL = 60000;
 function removeObjects(keys) {
   for (const key of keys) {
     if (!key) continue;
-    oss.removeObject(key).catch((error) => console.error("Office 图片清理失败", error));
+    oss.removeObject(key).catch((error) => log.error({ err: error, key }, "Office 图片清理失败"));
   }
 }
 
@@ -344,7 +347,7 @@ function attachOfficeWebSocket(server) {
              if (!topic) return;
              const chat = { kind: "chat", author: user.name, clientId: client.officeClientId || "", text: String(message.text || "").slice(0, 2000), at: Date.now() };
              if (!chat.text) return;
-             console.info("Office chat received", { roomId: room.id, topicId: topic.id, clientId: client.officeClientId, textLength: chat.text.length });
+             log.info({ roomId: room.id, topicId: topic.id, clientId: client.officeClientId, textLength: chat.text.length }, "Office chat received");
              const latest = room.attributes?.office?.latestEdit;
              let filledCell = null;
              await commitRoom(room, () => {
@@ -380,7 +383,7 @@ function attachOfficeWebSocket(server) {
            }
         });
       } catch (error) {
-        console.error("房间数据持久化失败", error);
+        log.error({ err: error, roomId }, "房间数据持久化失败");
         client.send(JSON.stringify({ type: "office:save-error", requestId: message.requestId, message: "房间保存失败，请检查服务端存储" }));
       }
     });

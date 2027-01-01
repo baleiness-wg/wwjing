@@ -8,6 +8,7 @@
     "@wwj/errcode": "file:../../packages/errcode",
     "@wwj/com.response": "file:../../packages/com.response",
     "@wwj/middleware-response": "file:../../middleware/response",
-    "@wwj/middleware-error-handler": "file:../../middleware/error-handler"
+    "@wwj/middleware-error-handler": "file:../../middleware/error-handler",
+    "@wwj/middleware-request-logger": "file:../../middleware/request-logger"
   }
 }
