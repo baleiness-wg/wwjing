@@ -1,18 +1,28 @@
 import { nextTick } from "vue";
-import { ElMessage } from "element-plus";
 import { placeCaretAtEnd } from "../utils/cell-editor.js";
+import { useOfficeSession } from "./useOfficeSession.js";
 
 export function useSheetInteraction({
-  activeTopic, activeTopicId, topics, activeRoomId, lastOtherEdit, latestOtherEditByRoom,
-  visibleRowCount, locatedLatestCell, selectedCell, editingCell, cellLocks, unreadCells,
-  currentDisplayName, hideMode, officeIdentityReady, cellKey, selectTopic, fitColumnWidth,
-  scheduleImageCellHide, flushEditingCell, flushFixedCellWrites, syncCellLockBadges, beginCellEdit
-}) {
+  session = useOfficeSession(),
+  selectTopic, fitColumnWidth, scheduleImageCellHide, flushEditingCell,
+  flushFixedCellWrites, syncCellLockBadges, beginCellEdit
+} = {}) {
+  const {
+    activeTopic, activeTopicId, topics, visibleRowCount, locatedLatestCell, selectedCell, hideMode, cellKey
+  } = session.sheet;
+  const { activeRoomId } = session.room;
+  const { lastOtherEdit, latestOtherEditByRoom, editingCell, cellLocks, unreadCells, isLockedByOther } = session.collab;
+  const { officeIdentityReady } = session.identity;
+  const { failures } = session;
+
   function locateLatestOtherEdit() {
     const target = latestOtherEditByRoom[activeRoomId.value] || lastOtherEdit.value;
     if (!target || target.topicId !== activeTopicId.value) {
       if (target) selectTopic(topics.value.find((topic) => topic.id === target.topicId));
-      else return ElMessage.info("暂无最新编辑");
+      else {
+        failures.report({ level: "info", code: "edit.latest-none", message: "暂无最新编辑" });
+        return;
+      }
     }
     nextTick(() => nextTick(() => {
       visibleRowCount.value = Math.max(visibleRowCount.value, target.row - 1);
@@ -100,9 +110,9 @@ export function useSheetInteraction({
     delete unreadCells.value[key];
     syncCellLockBadges();
     input.dataset.officeUnreadKey = key;
-    if (cellLocks.value[key] && cellLocks.value[key] !== currentDisplayName.value) {
+    if (isLockedByOther(key)) {
       input.blur();
-      ElMessage.warning(`${cellLocks.value[key]}正在编辑此单元格`);
+      failures.report({ level: "warning", code: "cell.lock-held", message: `${cellLocks.value[key]}正在编辑此单元格` });
       return;
     }
     selectedCell.value = `${String.fromCharCode(65 + column)}${rowIndex + 3}`;

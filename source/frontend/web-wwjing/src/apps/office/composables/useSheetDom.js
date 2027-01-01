@@ -1,7 +1,24 @@
 import { nextTick } from "vue";
+import { useOfficeSession } from "./useOfficeSession.js";
 
-export function useSheetDom({ activeTopic, activeTopicId, cellLocks, unreadCells, currentDisplayName, isOwnAuthor }) {
+// 表格 DOM 同步：导入样式、作者标记、锁与未读徽标，以及模板使用的作者读取器。
+export function useSheetDom({ session = useOfficeSession() } = {}) {
+  const { activeTopic, activeTopicId } = session.sheet;
+  const { cellLocks, unreadCells, isLockedByOther } = session.collab;
+  const { isOwnAuthor } = session.identity;
   let badgeSyncPending = false;
+
+  function cellAuthor(rowIndex, cellIndex) {
+    return activeTopic.value?.cellAuthors?.[`${rowIndex + 2}:${cellIndex}`] || "";
+  }
+
+  function cellEditedAt(rowIndex, cellIndex) {
+    return activeTopic.value?.cellEditedAt?.[`${rowIndex + 2}:${cellIndex}`] || null;
+  }
+
+  function fixedCellAuthor(rowIndex, cellIndex) {
+    return activeTopic.value?.cellAuthors?.[`${rowIndex}:${cellIndex}`] || "";
+  }
 
   function cellInlineStyle(row, column) {
     const style = activeTopic.value?.cellStyles?.[`${row}:${column}`];
@@ -51,7 +68,7 @@ export function useSheetDom({ activeTopic, activeTopicId, cellLocks, unreadCells
           setAuthorColor(cellElement.querySelector(".cell-author"), topic?.cellAuthors?.[`${rowIndex + 2}:${columnIndex}`]);
           const key = `${activeTopicId.value}:${rowIndex + 2}:${columnIndex}`;
           const editor = cellLocks.value[key];
-          if (editor && editor !== currentDisplayName.value) cellElement.dataset.editor = editor;
+          if (isLockedByOther(key)) cellElement.dataset.editor = editor;
           else delete cellElement.dataset.editor;
           if (unreadCells.value[key]) cellElement.dataset.unread = "true";
           else delete cellElement.dataset.unread;
@@ -60,5 +77,5 @@ export function useSheetDom({ activeTopic, activeTopicId, cellLocks, unreadCells
     });
   }
 
-  return { applyImportedCellStyles, syncCellLockBadges };
+  return { cellAuthor, cellEditedAt, fixedCellAuthor, applyImportedCellStyles, syncCellLockBadges };
 }

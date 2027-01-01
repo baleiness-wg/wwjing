@@ -1,8 +1,13 @@
 import { computed, ref } from "vue";
 import { ElMessage } from "element-plus";
+import { useOfficeSession } from "./useOfficeSession.js";
 
-// 通知模块负责页面提示、浏览器通知及标题闪烁。
-export function useOfficeNotifications({ activeRoomId, noticeTarget, roomUnreadCounts, pendingNoticeByRoom, isOwnEdit, locateOfficeNotice }) {
+// 通知层：唯一允许调用 UI 提示库的业务模块。
+// 持有失败通道订阅，把业务层上报的失败翻译成用户可见的提示。
+export function useOfficeNotifications({ session = useOfficeSession(), locateOfficeNotice } = {}) {
+  const { activeRoomId } = session.room;
+  const { noticeTarget, roomUnreadCounts, pendingNoticeByRoom } = session.collab;
+  const { isOwnEdit } = session.identity;
   const defaultDocumentTitle = document.title || "Whaleland";
   const officeMessage = ref("");
   const notificationPermission = ref("Notification" in window ? Notification.permission : "unsupported");
@@ -14,6 +19,12 @@ export function useOfficeNotifications({ activeRoomId, noticeTarget, roomUnreadC
   let desktopOfficeMessage;
   let desktopOfficeMessageTimer;
   let lastNotificationError = false;
+
+  const unsubscribeFailures = session.failures.subscribe((failure) => {
+    if (failure.level === "info") ElMessage.info(failure.message);
+    else if (failure.level === "warning") ElMessage.warning(failure.message);
+    else ElMessage.error(failure.message);
+  });
 
   function officeIsBackground() {
     return document.visibilityState !== "visible" || !document.hasFocus();
@@ -50,6 +61,11 @@ export function useOfficeNotifications({ activeRoomId, noticeTarget, roomUnreadC
     officeMessageTimer = window.setTimeout(() => { officeMessage.value = ""; }, 3000);
   }
 
+  function clearOfficeMessage() {
+    window.clearTimeout(officeMessageTimer);
+    officeMessage.value = "";
+  }
+
   function flashDocumentTitle(author, body) {
     if (!officeIsBackground()) return;
     hasUnreadOfficeNotice = true;
@@ -81,6 +97,10 @@ export function useOfficeNotifications({ activeRoomId, noticeTarget, roomUnreadC
     clearDesktopNotification();
     window.clearInterval(titleFlashTimer);
     document.title = defaultDocumentTitle;
+  }
+
+  function disposeNotifications() {
+    unsubscribeFailures();
   }
 
   async function configureOfficeNotifications() {
@@ -139,5 +159,9 @@ export function useOfficeNotifications({ activeRoomId, noticeTarget, roomUnreadC
     clearOfficeTitleNotice();
   }
 
-  return { officeMessage, notificationButtonText, configureOfficeNotifications, notifyOffice, notifyOtherRoom, showOfficeMessage, clearRoomNotifications, resumeNotifications };
+  return {
+    officeMessage, notificationButtonText, configureOfficeNotifications, notifyOffice,
+    notifyOtherRoom, showOfficeMessage, clearOfficeMessage, clearRoomNotifications,
+    resumeNotifications, disposeNotifications
+  };
 }

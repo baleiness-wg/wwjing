@@ -1,12 +1,16 @@
-import { ElMessage } from "element-plus";
+import { useOfficeSession } from "./useOfficeSession.js";
 
 // 处理服务端推送的工作表、图片和隐藏状态变更。
 export function useOfficeRealtimeSheets({
-  topics, activeTopicId, currentDisplayName, columnWidths, rowHeights, drafts,
-  pendingLocalValues, unreadCells, hideSelection, saveState, isOwnEdit,
+  session = useOfficeSession(),
   selectTopic, notifyOffice, applyCellAuthor, clearCellAuthor,
   applyLocalImageWidths, notifySnapshotUpdate
-}) {
+} = {}) {
+  const { topics, activeTopicId, columnWidths, rowHeights, hideSelection } = session.sheet;
+  const { drafts, pendingLocalValues, unreadCells, saveState, cellLocks, lockOwners } = session.collab;
+  const { currentDisplayName, isOwnEdit } = session.identity;
+  const { failures } = session;
+
   function handleRealtimeSheetMessage(message) {
     switch (message.type) {
       case "topic:created":
@@ -36,7 +40,9 @@ export function useOfficeRealtimeSheets({
         const index = topic?.images?.findIndex((image) => image.id === message.id) ?? -1;
         if (topic && index >= 0) topic.images.splice(index, 1);
         if (message.type === "image:removed" && message.clearAuthor) clearCellAuthor(topic, message.authorKey);
-        if (message.type === "image:error") ElMessage.warning(message.msg || "图片保存失败");
+        if (message.type === "image:error") {
+          failures.report({ level: "warning", code: "image.save-failed", message: message.msg || "图片保存失败" });
+        }
         break;
       }
       case "sheet:initialized":
@@ -66,6 +72,13 @@ export function useOfficeRealtimeSheets({
             }
           }
         }
+        // 锁只改展示名，归属仍是同一个身份 ID。
+        for (const [key, holder] of Object.entries(cellLocks.value)) {
+          const ownerId = lockOwners.value[key];
+          if ((message.clientId && ownerId === message.clientId) || (!ownerId && holder === message.oldName)) {
+            cellLocks.value[key] = message.name;
+          }
+        }
         break;
       case "topic:renamed": {
         const topic = topics.value.find((item) => item.id === message.topicId);
@@ -79,7 +92,7 @@ export function useOfficeRealtimeSheets({
         break;
       }
       case "topic:delete-rejected":
-        ElMessage.warning(message.msg || "页面删除失败");
+        failures.report({ level: "warning", code: "sheet.topic-delete-rejected", message: message.msg || "页面删除失败" });
         break;
       case "cells:hidden": {
         const topic = topics.value.find((item) => item.id === message.topicId);

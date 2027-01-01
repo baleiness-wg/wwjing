@@ -1,7 +1,12 @@
 import { computed } from "vue";
-import { ElMessage } from "element-plus";
+import { useOfficeSession } from "./useOfficeSession.js";
 
-export function useSheetVisibility({ activeTopic, activeTopicId, hideMode, hideSelection, drafts, send, cellKey }) {
+export function useSheetVisibility({ session = useOfficeSession() } = {}) {
+  const { activeTopic, activeTopicId, hideMode, hideSelection, cellKey } = session.sheet;
+  const { drafts } = session.collab;
+  const { send } = session.connection;
+  const { failures } = session;
+
   function isCellHidden(row, column) {
     return Boolean(activeTopic.value?.hiddenCells?.[`${row}:${column}`]);
   }
@@ -41,7 +46,10 @@ export function useSheetVisibility({ activeTopic, activeTopicId, hideMode, hideS
       const [row, column] = key.split(":").map(Number);
       return { row, column };
     });
-    if (!cells.length) return ElMessage.info("请先选择要隐藏或恢复的单元格");
+    if (!cells.length) {
+      failures.report({ level: "info", code: "sheet.hide-selection-empty", message: "请先选择要隐藏或恢复的单元格" });
+      return;
+    }
     const hidden = cells.some(({ row, column }) => !isCellHidden(row, column));
     activeTopic.value.hiddenCells ||= {};
     cells.forEach(({ row, column }) => {

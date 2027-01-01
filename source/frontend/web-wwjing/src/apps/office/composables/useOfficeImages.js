@@ -1,15 +1,17 @@
 import { reactive, ref } from "vue";
-import { ElMessage } from "element-plus";
 import { getImage } from "../api/office.js";
 import { officeUrl } from "../../../shared/api/services.js";
+import { useOfficeSession } from "./useOfficeSession.js";
 import { readClipboardImageFiles, prepareImageBlob, insertPlainText, editorText, imageExtension } from "../utils/cell-editor.js";
 
 // 图片加载、上传、预览与编辑器中的图片同步。
-export function useOfficeImages({
-  topics, activeTopic, activeTopicId, activeRoomId, roomPassword, imagesByCell,
-  cellLocks, currentDisplayName, hideSelection, roomHeaders, officeHeaderName,
-  cellKey, send, fitColumnWidth, updateCell, flushEditingCell
-}) {
+export function useOfficeImages({ session = useOfficeSession(), fitColumnWidth, updateCell, flushEditingCell } = {}) {
+  const { topics, activeTopic, activeTopicId, imagesByCell, cellKey, hideSelection } = session.sheet;
+  const { activeRoomId, roomPassword, roomHeaders } = session.room;
+  const { officeHeaderName } = session.identity;
+  const { isLockedByOther } = session.collab;
+  const { send } = session.connection;
+  const { failures } = session;
   const imageUrls = reactive({});
   const imageLoading = new Set();
   const imageQueue = [];
@@ -134,8 +136,8 @@ export function useOfficeImages({
     const files = readClipboardImageFiles(event);
     if (!files.length || !activeRoomId.value || !activeTopicId.value) return;
     event.preventDefault();
-    if (cellLocks.value[cellKey(row, column)] && cellLocks.value[cellKey(row, column)] !== currentDisplayName.value) {
-      ElMessage.warning("该单元格正在被其他用户编辑");
+    if (isLockedByOther(cellKey(row, column))) {
+      failures.report({ level: "warning", code: "image.cell-locked", message: "该单元格正在被其他用户编辑" });
       return;
     }
     if (!currentTopicImages()) return;
@@ -144,8 +146,14 @@ export function useOfficeImages({
     try {
       for (const file of files) {
         const blob = await prepareImageBlob(file);
-        if (!blob || !String(blob.type || "").startsWith("image/")) { ElMessage.warning("仅支持图片文件"); continue; }
-        if (blob.size > 10 * 1024 * 1024) { ElMessage.warning("图片过大，请压缩后再粘贴"); continue; }
+        if (!blob || !String(blob.type || "").startsWith("image/")) {
+          failures.report({ level: "warning", code: "image.unsupported-type", message: "仅支持图片文件" });
+          continue;
+        }
+        if (blob.size > 10 * 1024 * 1024) {
+          failures.report({ level: "warning", code: "image.too-large", message: "图片过大，请压缩后再粘贴" });
+          continue;
+        }
         const form = new FormData();
         form.append("topicId", topicId);
         form.append("row", String(row));
@@ -156,9 +164,15 @@ export function useOfficeImages({
           headers: { ...roomHeaders(roomId, roomPassword.value), "X-Office-Display-Name": officeHeaderName() },
           body: form
         }).catch(() => null);
-        if (!response) { ElMessage.error("图片上传失败，请检查网络"); continue; }
+        if (!response) {
+          failures.report({ level: "error", code: "image.upload-network", message: "图片上传失败，请检查网络" });
+          continue;
+        }
         const result = await response.json().catch(() => null);
-        if (!response.ok || !result?.image) { ElMessage.error(result?.msg || "图片上传失败"); continue; }
+        if (!response.ok || !result?.image) {
+          failures.report({ level: "error", code: "image.upload-failed", message: result?.msg || "图片上传失败" });
+          continue;
+        }
         if (roomId !== activeRoomId.value) return;
         const image = result.image;
         imageUrls[image.id] = URL.createObjectURL(blob);
@@ -179,7 +193,9 @@ export function useOfficeImages({
         }
       }
       fitColumnWidth(column, false);
-    } catch { ElMessage.error("图片粘贴失败，请重试"); }
+    } catch {
+      failures.report({ level: "error", code: "image.paste-failed", message: "图片粘贴失败，请重试" });
+    }
   }
 
   function removeCellImage(topicId, id) {

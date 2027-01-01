@@ -1,9 +1,10 @@
-import { nextTick, ref } from "vue";
+import { nextTick } from "vue";
+import { useOfficeSession } from "./useOfficeSession.js";
 
 // 管理表格尺寸、列宽测量与滚动加载。
-export function useSheetLayout({ columns, topics, imagesByCell, sheetColumns, visibleRowCount, send, formatEditedAt }) {
-  const columnWidths = ref([58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)]);
-  const rowHeights = ref({});
+export function useSheetLayout({ session = useOfficeSession() } = {}) {
+  const { columns, topics, imagesByCell, sheetColumns, visibleRowCount, columnWidths, rowHeights, formatEditedAt } = session.sheet;
+  const { send } = session.connection;
   let resizingColumn = null;
   let resizeStartX = 0;
   let resizeStartWidth = 0;
@@ -149,7 +150,7 @@ export function useSheetLayout({ columns, topics, imagesByCell, sheetColumns, vi
   }
 
   return {
-    columnWidths, rowHeights, beginResize, endResize, beginRowResize, endRowResize,
+    beginResize, endResize, beginRowResize, endRowResize,
     fitColumnWidth, applyLocalImageWidths, scheduleFitAllColumnWidths, flushFitColumns,
     fillVisibleSheet, handleOfficeScroll, disposeSheetLayout
   };

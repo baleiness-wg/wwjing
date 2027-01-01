@@ -4,6 +4,7 @@ const { verifyRoom, getRoom, broadcast, removeClient, listOnlineUsers, initializ
 const { validCell, createRateLimiter } = require("../service/write-limits");
 const oss = require("../service/oss.service");
 const officeMembers = require("../service/office-members.service");
+const cellLocks = require("../service/cell-locks");
 
 // 身份复查周期：连接时验证一次，之后每分钟复查，避免每条消息都查询数据库。
 const IDENTITY_CHECK_INTERVAL = 60000;
@@ -66,9 +67,8 @@ function attachOfficeWebSocket(server) {
       client.close(4003, "房间密码错误");
       return;
     }
-    room.locks ||= {};
-    if (!(room.lockClients instanceof Map)) room.lockClients = new Map();
     room.clients.add(client);
+    cellLocks.ensureLockState(room);
     room.columnWidths ||= [58, 58, 180, 380, 58, 58, 58, ...Array(19).fill(58)];
     const displayName = String(request.user.userId ? request.user.username : url.searchParams.get("displayName") || request.user.username || "用户").trim().slice(0, 40);
     const user = { id: String(request.user.sub), name: displayName || "用户" };
@@ -86,7 +86,7 @@ function attachOfficeWebSocket(server) {
     client.officeBrowser = ["Edge", "Chrome", "Firefox", "Safari", "Opera", "Samsung Internet"].includes(browser) ? browser : "未知浏览器";
     client.officeDeviceType = ["desktop", "phone", "tablet"].includes(deviceType) ? deviceType : "unknown";
     const members = listOnlineUsers(room);
-    client.send(JSON.stringify({ type: "snapshot", user, topics: snapshotTopics(room), locks: room.locks, columnWidths: room.columnWidths, attributes: room.attributes || {}, revision: room.revision, online: members.length, members }));
+    client.send(JSON.stringify({ type: "snapshot", user, topics: snapshotTopics(room), locks: room.locks, lockOwners: room.lockOwners, columnWidths: room.columnWidths, attributes: room.attributes || {}, revision: room.revision, online: members.length, members }));
     broadcast(room, { type: "presence", count: members.length, members }, client);
     client.on("message", async (raw) => {
       let message;
@@ -124,7 +124,7 @@ function attachOfficeWebSocket(server) {
               broadcast(updatedRoom, { type: "user:renamed", oldName: previousName, name: nextName, clientId: client.officeClientId, revision: updatedRoom.revision });
             }
             client.send(JSON.stringify({ type: "user:rename:ack", oldName: previousName, name: nextName }));
-            client.send(JSON.stringify({ type: "snapshot", user: client.officeUser, topics: snapshotTopics(room), locks: room.locks, columnWidths: room.columnWidths, revision: room.revision, online: roster.length, members: roster }));
+            client.send(JSON.stringify({ type: "snapshot", user: client.officeUser, topics: snapshotTopics(room), locks: room.locks, lockOwners: room.lockOwners, columnWidths: room.columnWidths, revision: room.revision, online: roster.length, members: roster }));
              return;
            }
            if (message.type === "client:visibility") {
@@ -142,19 +142,16 @@ function attachOfficeWebSocket(server) {
           if (message.type === "cell:lock" || message.type === "cell:unlock") {
             if (!validCell(message.row, message.column) || !room.topics.some((topic) => topic.id === message.topicId)) return;
             const key = `${message.topicId}:${message.row}:${message.column}`;
+            // 锁归属以身份 ID 为准，显示名只随消息下发用于界面展示。
             if (message.type === "cell:lock") {
-              const owner = room.lockClients.get(key);
-              if (owner && owner !== client) {
-                client.send(JSON.stringify({ type: "cell:lock-rejected", key, user: room.locks[key] }));
+              const locked = cellLocks.acquireCellLock(room, key, { identityId: client.officeClientId, name: user.name, client });
+              if (!locked.ok) {
+                client.send(JSON.stringify({ type: "cell:lock-rejected", key, user: locked.ownerName, clientId: locked.ownerId }));
                 return;
               }
-              room.locks[key] = user.name;
-              room.lockClients.set(key, client);
-              broadcast(room, { type: "cell:editing", key, user: user.name });
-            } else if (room.lockClients.get(key) === client) {
-              room.lockClients.delete(key);
-              delete room.locks[key];
-              broadcast(room, { type: "cell:editing-end", key, user: user.name });
+              broadcast(room, { type: "cell:editing", key, user: user.name, clientId: client.officeClientId });
+            } else if (cellLocks.releaseCellLock(room, key, { identityId: client.officeClientId, client })) {
+              broadcast(room, { type: "cell:editing-end", key, user: user.name, clientId: client.officeClientId });
             }
             return;
           }
@@ -164,10 +161,7 @@ function attachOfficeWebSocket(server) {
             const removedKeys = (topic.images || []).map((image) => image.key);
             await commitRoom(room, () => {
               initializeTopic(topic);
-              Object.keys(room.locks).filter((key) => key.startsWith(`${topic.id}:`)).forEach((key) => delete room.locks[key]);
-              for (const [key] of room.lockClients) {
-                if (key.startsWith(`${topic.id}:`)) room.lockClients.delete(key);
-              }
+              cellLocks.clearLocksForTopic(room, topic.id);
               room.columnWidths = [...defaultColumnWidths];
                room.revision = (room.revision || 0) + 1;
             });
@@ -193,8 +187,7 @@ function attachOfficeWebSocket(server) {
               topic.messages = [];
               topic.images = [];
               topic.hiddenCells = {};
-              Object.keys(room.locks).filter((key) => key.startsWith(`${topic.id}:`)).forEach((key) => delete room.locks[key]);
-              for (const [key] of room.lockClients) if (key.startsWith(`${topic.id}:`)) room.lockClients.delete(key);
+              cellLocks.clearLocksForTopic(room, topic.id);
               room.columnWidths = Array.isArray(message.columnWidths) ? message.columnWidths.slice(0, 26).map((value) => Math.max(42, Math.min(800, Number(value) || 58))) : [...defaultColumnWidths];
                room.revision = (room.revision || 0) + 1;
             });
@@ -233,8 +226,7 @@ function attachOfficeWebSocket(server) {
             const removedKeys = (topic.images || []).map((image) => image.key);
             await commitRoom(room, () => {
               room.topics.splice(topicIndex, 1);
-              Object.keys(room.locks).filter((key) => key.startsWith(`${topic.id}:`)).forEach((key) => delete room.locks[key]);
-              for (const [key] of room.lockClients) if (key.startsWith(`${topic.id}:`)) room.lockClients.delete(key);
+              cellLocks.clearLocksForTopic(room, topic.id);
               room.revision = (room.revision || 0) + 1;
             });
             removeObjects(removedKeys);
@@ -272,8 +264,9 @@ function attachOfficeWebSocket(server) {
             const topic = room.topics.find((item) => item.id === message.topicId);
             if (!topic || !validCell(message.row, message.column)) return;
             const key = `${message.topicId}:${message.row}:${message.column}`;
-            if (room.lockClients.get(key) && room.lockClients.get(key) !== client) {
-              client.send(JSON.stringify({ type: "cell:update:rejected", requestId: message.requestId, key, user: room.locks[key] }));
+            const lockOwnerId = cellLocks.lockOwnerId(room, key);
+            if (lockOwnerId && lockOwnerId !== client.officeClientId) {
+              client.send(JSON.stringify({ type: "cell:update:rejected", requestId: message.requestId, key, user: room.locks[key], clientId: lockOwnerId }));
               return;
             }
             const nextValue = String(message.value || "").slice(0, 2000);
@@ -320,7 +313,7 @@ function attachOfficeWebSocket(server) {
           } else if (message.type === "cell:draft") {
             if (!validCell(message.row, message.column)) return;
             const key = `${message.topicId}:${message.row}:${message.column}`;
-            if (room.lockClients.get(key) !== client) return;
+            if (cellLocks.lockOwnerId(room, key) !== client.officeClientId) return;
             broadcast(room, { type: "cell:draft", ...message, value: String(message.value || "").slice(0, 2000), user: user.name }, client);
           } else if (message.type === "image:remove") {
             const topic = room.topics.find((item) => item.id === message.topicId);

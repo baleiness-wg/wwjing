@@ -1,13 +1,14 @@
 import { officeWebSocketUrl } from "../../../shared/api/services.js";
+import { useOfficeSession } from "./useOfficeSession.js";
 
 // 只管理连接生命周期；消息交由调用方按业务类型处理。
 export function useOfficeSocket({
-  socket, activeRoomId, roomPassword, currentDisplayName, officeDevice,
-  connectionText, onlineCount, onlineMembers, officeIdentityReady, officeIdentityError,
-  rooms, pendingRoom, cancelledRoomEntries, getIdentity, getConnectionSequence,
-  isIdentityTransition, resetRename, resolveRoomConnectionFailure,
-  clearSnapshotFallbackTimer, loadSnapshotForCurrentRoom, onMessage
-}) {
+  session = useOfficeSession(),
+  resolveRoomConnectionFailure, clearSnapshotFallbackTimer, loadSnapshotForCurrentRoom, onMessage
+} = {}) {
+  const { activeRoomId, roomPassword, rooms, pendingRoom } = session.room;
+  const { currentDisplayName, officeIdentityReady, officeIdentityError, officeGuestIdentity, officeSessionToken } = session.identity;
+  const { socket, connectionText, onlineCount, onlineMembers, cancelledRoomEntries, officeDevice, seq, runtime } = session.connection;
   let reconnectTimer;
   let reconnectDelay = 1000;
 
@@ -23,12 +24,13 @@ export function useOfficeSocket({
   }
 
   function connect() {
-    const { guest, sessionToken } = getIdentity();
+    const guest = officeGuestIdentity.value;
+    const sessionToken = officeSessionToken.value;
     if (!activeRoomId.value || (!guest && !sessionToken)) return;
     if (socket.value?.readyState === WebSocket.OPEN || socket.value?.readyState === WebSocket.CONNECTING) return;
     const connectionRoomId = activeRoomId.value;
-    const connectionSequence = getConnectionSequence();
-    const isCurrent = () => connectionSequence === getConnectionSequence() && connectionRoomId === activeRoomId.value;
+    const connectionSequence = seq.room;
+    const isCurrent = () => connectionSequence === seq.room && connectionRoomId === activeRoomId.value;
     const protocols = sessionToken ? ["office", `office-session.${sessionToken}`] : ["office", `office-id.${guest.id}`, `office-secret.${guest.credential}`];
     socket.value = new WebSocket(officeWebSocketUrl(`/api/office/ws?displayName=${encodeURIComponent(currentDisplayName.value)}&browser=${encodeURIComponent(officeDevice.browser)}&deviceType=${encodeURIComponent(officeDevice.deviceType)}&roomId=${encodeURIComponent(activeRoomId.value)}&password=${encodeURIComponent(roomPassword.value)}`), protocols);
     socket.value.onopen = () => { if (isCurrent()) { reconnectDelay = 1000; connectionText.value = "已连接"; } };
@@ -37,9 +39,9 @@ export function useOfficeSocket({
       if (!isCurrent()) return;
       onlineCount.value = null;
       onlineMembers.value = [];
-      resetRename();
+      runtime.renameInFlight = false;
       if (event.code === 4001) {
-        if (isIdentityTransition()) return;
+        if (runtime.identityTransition) return;
         officeIdentityReady.value = false;
         officeIdentityError.value = "游客凭证无效，请恢复原有凭证";
         return;

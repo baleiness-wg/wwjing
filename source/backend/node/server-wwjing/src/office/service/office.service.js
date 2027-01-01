@@ -4,6 +4,7 @@ const { verifyRoom, broadcast, countOnlineUsers, commitRoom, withRoomOperation, 
 const { validCell } = require("./write-limits");
 const oss = require("./oss.service");
 const officeMembers = require("./office-members.service");
+const cellLocks = require("./cell-locks");
 
 const ALLOWED_IMAGE = /^image\/(jpeg|jpg|png|webp|gif)$/i;
 const MAX_IMAGES_PER_TOPIC = 60;
@@ -22,6 +23,7 @@ async function snapshot(req, res) {
     room: { id: room.id, name: room.name, protected: Boolean(room.password), online: countOnlineUsers(room) },
     topics: snapshotTopics(room),
     locks: room.locks,
+    lockOwners: room.lockOwners,
     columnWidths: room.columnWidths,
     attributes: room.attributes || {},
     revision: room.revision
@@ -139,8 +141,8 @@ async function updateCell(req, res) {
   if (!topic || !validCell(row, column)) {
     return res.status(400).json({ message: "无效的单元格" });
   }
-  const lockOwner = room.lockClients?.get(`${topicId}:${row}:${column}`);
-  if (lockOwner && lockOwner.officeClientId !== req.auth.identityId) return res.status(409).json({ message: "单元格正在被其他用户编辑" });
+  const lockOwnerId = cellLocks.lockOwnerId(room, `${topicId}:${row}:${column}`);
+  if (lockOwnerId && lockOwnerId !== req.auth.identityId) return res.status(409).json({ message: "单元格正在被其他用户编辑" });
   const nextValue = String(value || "").slice(0, 2000);
   const previousValue = String(topic.cells[row]?.[column] || "");
   if (nextValue === previousValue) return res.json({ ok: true, changed: false });
@@ -262,16 +264,18 @@ async function updateLock(req, res) {
   const room = roomId ? verifyRoom(roomId, roomPassword(req)) : null;
   if (!room) return res.status(403).json({ message: "房间密码错误" });
   if (!validCell(row, column) || !room.topics.some((topic) => topic.id === topicId)) return res.status(400).json({ message: "无效的单元格" });
-  room.locks ||= {};
+  cellLocks.ensureLockState(room);
   const key = `${topicId}:${row}:${column}`;
+  const identityId = req.auth.identityId;
   const user = req.auth.userId ? req.auth.username : decodeOfficeHeader(req.headers["x-office-display-name"], req.auth.username || "用户");
-  const socketOwner = room.lockClients?.get(key);
-  if (socketOwner && socketOwner.officeClientId !== req.auth.identityId) return res.status(409).json({ message: "单元格正在被其他用户编辑" });
   if (locked) {
-    if (room.locks[key] && room.locks[key] !== user) return res.status(409).json({ user: room.locks[key] });
-    room.locks[key] = user;
-  } else if (room.locks[key] === user) delete room.locks[key];
-  broadcast(room, { type: locked ? "cell:editing" : "cell:editing-end", key, user });
+    const lockedResult = cellLocks.acquireCellLock(room, key, { identityId, name: user });
+    // 锁归属以身份 ID 为准；同名不同身份、改过昵称的用户都不会误占或误放别人的锁。
+    if (!lockedResult.ok) return res.status(409).json({ message: "单元格正在被其他用户编辑", user: lockedResult.ownerName, clientId: lockedResult.ownerId });
+    broadcast(room, { type: "cell:editing", key, user, clientId: identityId });
+  } else if (cellLocks.releaseCellLock(room, key, { identityId })) {
+    broadcast(room, { type: "cell:editing-end", key, user, clientId: identityId });
+  }
   res.json({ ok: true, key, user });
   });
 }

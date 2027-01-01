@@ -1,8 +1,26 @@
-import { ElMessage } from "element-plus";
 import { excelCellStyle, normalizeImportedRows } from "../utils/excel.js";
+import { useOfficeSession } from "./useOfficeSession.js";
 
-// 工作表命名、导入和初始化；数据通过现有实时连接提交。
-export function useSheetActions({ topics, activeTopic, activeTopicId, saveState, send }) {
+// 工作表切换、命名、导入和初始化；数据通过现有实时连接提交。
+export function useSheetActions({ session = useOfficeSession(), applyImportedCellStyles } = {}) {
+  const { topics, activeTopic, activeTopicId, roomAttributes, columns, rowHeights, hideMode, hideSelection } = session.sheet;
+  const { saveState } = session.collab;
+  const { send } = session.connection;
+  const { failures } = session;
+
+  // 切换当前工作表：同步页签、列、草稿选区与导入样式。
+  function selectTopic(topic) {
+    if (!topic || !Array.isArray(topic.cells) || topic.cells.length < 3) return;
+    activeTopicId.value = topic.id;
+    hideMode.value = false;
+    Object.keys(hideSelection).forEach((key) => delete hideSelection[key]);
+    const savedSelection = roomAttributes.value?.office?.hideSelections?.[topic.id] || [];
+    savedSelection.forEach((cell) => { hideSelection[`${cell.row}:${cell.column}`] = true; });
+    columns.value = topic.cells[1] || [];
+    if (topic.rowHeights) rowHeights.value = topic.rowHeights;
+    applyImportedCellStyles?.();
+  }
+
   function addTopic() {
     const now = new Date();
     const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -20,7 +38,10 @@ export function useSheetActions({ topics, activeTopic, activeTopicId, saveState,
   }
 
   function deleteTopic(topic) {
-    if (!topic || topics.value.length <= 1) return ElMessage.warning("至少需要保留一个页面");
+    if (!topic || topics.value.length <= 1) {
+      failures.report({ level: "warning", code: "sheet.topic-last", message: "至少需要保留一个页面" });
+      return;
+    }
     if (!window.confirm(`确定删除页面“${topic.name}”吗？页面中的内容和图片都会删除。`)) return;
     send({ type: "topic:delete", topicId: topic.id });
   }
@@ -30,13 +51,19 @@ export function useSheetActions({ topics, activeTopic, activeTopicId, saveState,
     event.target.value = "";
     if (!file || !activeTopic.value) return;
     const extension = file.name.split(".").pop()?.toLowerCase();
-    if (!['xlsx', 'xlsm'].includes(extension)) return ElMessage.warning("请选择 .xlsx 或 .xlsm 文件");
+    if (!['xlsx', 'xlsm'].includes(extension)) {
+      failures.report({ level: "warning", code: "sheet.import-file-type", message: "请选择 .xlsx 或 .xlsm 文件" });
+      return;
+    }
     try {
       const { default: ExcelJS } = await import("exceljs");
       const workbook = new ExcelJS.Workbook();
       await workbook.xlsx.load(await file.arrayBuffer());
       const worksheet = workbook.worksheets[0];
-      if (!worksheet) return ElMessage.warning("Excel 文件没有可导入的工作表");
+      if (!worksheet) {
+        failures.report({ level: "warning", code: "sheet.import-no-sheet", message: "Excel 文件没有可导入的工作表" });
+        return;
+      }
       const values = [];
       const cellStyles = {};
       worksheet.eachRow({ includeEmpty: true }, (row) => {
@@ -56,7 +83,7 @@ export function useSheetActions({ topics, activeTopic, activeTopicId, saveState,
       send({ type: "sheet:replace", topicId: activeTopicId.value, cells, cellStyles, columnWidths, rowHeights, imported: true, requestId: `${Date.now()}-${Math.random().toString(36).slice(2)}` });
       saveState.value = "导入中";
     } catch (error) {
-      ElMessage.error(`Excel 导入失败：${error.message || "文件格式无效"}`);
+      failures.report({ level: "error", code: "sheet.import-failed", message: `Excel 导入失败：${error.message || "文件格式无效"}`, detail: error });
     }
   }
 
@@ -67,5 +94,5 @@ export function useSheetActions({ topics, activeTopic, activeTopicId, saveState,
     send({ type: "sheet:initialize", topicId: activeTopicId.value, requestId: `${Date.now()}-${Math.random().toString(36).slice(2)}` });
   }
 
-  return { addTopic, renameTopic, deleteTopic, importExcel, clearCurrentSheet };
+  return { selectTopic, addTopic, renameTopic, deleteTopic, importExcel, clearCurrentSheet };
 }

@@ -1,7 +1,10 @@
 import { reactive } from "vue";
 import { officeUrl } from "../../../shared/api/services.js";
+import { useOfficeSession } from "./useOfficeSession.js";
 
-export function useRoomActivity({ officeIdentityReady, rooms, activeRoomId, roomHeaders, notifyOtherRoom }) {
+export function useRoomActivity({ session = useOfficeSession(), notifyOtherRoom } = {}) {
+  const { rooms, activeRoomId, roomHeaders } = session.room;
+  const { officeIdentityReady } = session.identity;
   const markers = reactive({});
   let generation = 0;
   let inFlight = false;

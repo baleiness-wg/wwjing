@@ -1,7 +1,12 @@
+import { useOfficeSession } from "./useOfficeSession.js";
+
 // 标题和表头采用短暂合并写入，切换房间前由工作台主动刷新。
-export function useFixedCellWrites({ activeRoomId, activeTopicId, activeTopic, columns, currentDisplayName, pendingLocalValues, getClientId, send, updateCellFallback, scheduleFitAllColumnWidths }) {
-  const fixedCellWriteTimers = new Map();
-  const fixedCellSaves = new Set();
+export function useFixedCellWrites({ session = useOfficeSession(), scheduleFitAllColumnWidths } = {}) {
+  const { activeTopicId, activeTopic, columns } = session.sheet;
+  const { activeRoomId } = session.room;
+  const { currentDisplayName, officeClientId } = session.identity;
+  const { pendingLocalValues, fixedCellWriteTimers, fixedCellSaves } = session.collab;
+  const { send, updateCellFallback } = session.connection;
 
   function flushFixedCellWrites() {
     let changed = false;
@@ -35,7 +40,7 @@ export function useFixedCellWrites({ activeRoomId, activeTopicId, activeTopic, c
       activeTopic.value.cells[0][0] = value;
       activeTopic.value.cellAuthors ||= {};
       activeTopic.value.cellAuthors["0:0"] = currentDisplayName.value;
-      (activeTopic.value.cellAuthorIds ||= {})["0:0"] = getClientId();
+      (activeTopic.value.cellAuthorIds ||= {})["0:0"] = officeClientId.value;
       activeTopic.value.cellEditedAt ||= {};
       activeTopic.value.cellEditedAt["0:0"] = Date.now();
     }
@@ -47,7 +52,7 @@ export function useFixedCellWrites({ activeRoomId, activeTopicId, activeTopic, c
       activeTopic.value.cells[1][cellIndex] = value;
       activeTopic.value.cellAuthors ||= {};
       activeTopic.value.cellAuthors[`1:${cellIndex}`] = currentDisplayName.value;
-      (activeTopic.value.cellAuthorIds ||= {})[`1:${cellIndex}`] = getClientId();
+      (activeTopic.value.cellAuthorIds ||= {})[`1:${cellIndex}`] = officeClientId.value;
       activeTopic.value.cellEditedAt ||= {};
       activeTopic.value.cellEditedAt[`1:${cellIndex}`] = Date.now();
     }
@@ -60,5 +65,5 @@ export function useFixedCellWrites({ activeRoomId, activeTopicId, activeTopic, c
     fixedCellWriteTimers.clear();
   }
 
-  return { fixedCellWriteTimers, fixedCellSaves, flushFixedCellWrites, discardFixedCellWrites, updateTitle, updateHeader };
+  return { flushFixedCellWrites, discardFixedCellWrites, updateTitle, updateHeader };
 }

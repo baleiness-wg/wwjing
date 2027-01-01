@@ -1,28 +1,15 @@
 import { createGuest, createSession, login, verifyGuest, verifySession } from "../api/identity.js";
+import { useOfficeSession } from "./useOfficeSession.js";
 
-export function useOfficeIdentity({
-  state,
-  displayName,
-  roomDialogVisible,
-  callback,
-  onResetConnection,
-  isDisposed
-}) {
+export function useOfficeIdentity({ session = useOfficeSession(), onReady, onResetConnection } = {}) {
   const {
-    guestName,
-    officeIdentityReady,
-    officeIdentityError,
-    officeAccount,
-    officeCredentialKey,
-    officeSessionKey,
-    officeResetKey
-  } = state;
+    guestName, officeIdentityReady, officeIdentityError, officeAccount,
+    officeCredentialKey, officeSessionKey, officeResetKey, displayName,
+    officeGuestIdentity, officeSessionToken, officeClientId
+  } = session.identity;
+  const { roomDialogVisible } = session.room;
+  const { runtime } = session.connection;
   let identityPending = null;
-
-  function officeIdentityHeaders(identity = state.officeGuestIdentity) {
-    if (state.officeSessionToken && identity === state.officeGuestIdentity) return { "X-Office-Session": state.officeSessionToken };
-    return identity ? { "X-Office-Guest-Id": identity.id, "X-Office-Guest-Credential": identity.credential } : {};
-  }
 
   async function initializeOfficeIdentity() {
     if (identityPending) return identityPending;
@@ -32,16 +19,16 @@ export function useOfficeIdentity({
       const initialize = async () => {
         const savedSession = localStorage.getItem(officeSessionKey);
         if (savedSession) {
-          const session = JSON.parse(savedSession);
-          if (!/^[A-Za-z0-9_-]{43}$/.test(session.token || "")) throw new Error("Office 登录凭证损坏，请联系管理员处理");
-          const response = await verifySession(session.token);
+          const saved = JSON.parse(savedSession);
+          if (!/^[A-Za-z0-9_-]{43}$/.test(saved.token || "")) throw new Error("Office 登录凭证损坏，请联系管理员处理");
+          const response = await verifySession(saved.token);
           const user = await response.json().catch(() => ({}));
           if (response.status === 401) throw new Error(user.msg || "Office 登录状态已失效，请联系管理员处理");
           if (!response.ok) throw new Error(user.msg || "无法验证 Office 登录状态，请检查服务连接");
           if (user.type !== "user" || !user.username || !user.id) throw new Error("Office 登录状态无效");
           const mainToken = localStorage.getItem("wwjing_token");
           if (mainToken) {
-            const response = await createSession(mainToken, { "X-Office-Session": session.token });
+            const response = await createSession(mainToken, { "X-Office-Session": saved.token });
             const refreshed = await response.json().catch(() => ({}));
             if (!response.ok || refreshed.code === 1) throw new Error(refreshed.msg || "无法验证鲸界登录状态");
             const refreshedData = refreshed.data || refreshed;
@@ -53,7 +40,7 @@ export function useOfficeIdentity({
           localStorage.removeItem(officeCredentialKey);
           localStorage.removeItem("office_pending_renames");
           localStorage.setItem("office_room_list_owner_v1", user.id);
-          return { account: user, token: session.token };
+          return { account: user, token: saved.token };
         }
 
         const mainToken = localStorage.getItem("wwjing_token");
@@ -130,27 +117,27 @@ export function useOfficeIdentity({
     })();
     try {
       const identity = await identityPending;
-      if (isDisposed()) return;
+      if (runtime.disposed) return;
       officeAccount.value = identity.account || null;
-      state.officeSessionToken = identity.token || "";
-      state.officeGuestIdentity = identity.account ? null : identity;
-      state.officeClientId = identity.account
+      officeSessionToken.value = identity.token || "";
+      officeGuestIdentity.value = identity.account ? null : identity;
+      officeClientId.value = identity.account
         ? (String(identity.account.id).startsWith("user:") ? String(identity.account.id) : `user:${identity.account.id}`)
         : (String(identity.id).startsWith("guest:") ? String(identity.id) : `guest:${identity.id}`);
       if (!identity.account) guestName.value = `游客${identity.id.slice(0, 8)}`;
       officeIdentityReady.value = true;
       officeIdentityError.value = "";
-      callback();
+      onReady?.();
     } catch (error) {
       onResetConnection();
-      state.officeGuestIdentity = null;
-      state.officeSessionToken = "";
+      officeGuestIdentity.value = null;
+      officeSessionToken.value = "";
       officeAccount.value = null;
       officeIdentityReady.value = false;
       roomDialogVisible.value = false;
-      if (!isDisposed()) officeIdentityError.value = error.message || "游客身份初始化失败，请检查网络后重试";
+      if (!runtime.disposed) officeIdentityError.value = error.message || "游客身份初始化失败，请检查网络后重试";
     } finally { identityPending = null; }
   }
 
-  return { officeIdentityHeaders, initializeOfficeIdentity };
+  return { initializeOfficeIdentity };
 }

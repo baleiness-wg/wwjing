@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const cellLocks = require("./cell-locks");
 
 const rooms = new Map();
 const ROOM_VERSION = 7;
@@ -16,7 +17,7 @@ async function initializeRoomStorage(store) {
     if (!data || typeof data.id !== "string" || !data.id || typeof data.name !== "string" || typeof data.password !== "string" || !Array.isArray(data.topics) || !Array.isArray(data.columnWidths) || loaded.has(data.id) || [...loaded.values()].some((room) => room.name === data.name)) {
       throw new Error("数据库中的房间数据无效");
     }
-    loaded.set(data.id, { ...data, attributes: data.attributes || { office: { hideSelections: {}, latestEdit: null } }, locks: {}, lockClients: new Map(), clients: new Set() });
+    loaded.set(data.id, { ...data, attributes: data.attributes || { office: { hideSelections: {}, latestEdit: null } }, locks: {}, lockOwners: {}, lockClients: new Map(), clients: new Set() });
   }
   rooms.clear();
   for (const [id, room] of loaded) rooms.set(id, room);
@@ -35,13 +36,14 @@ function withRoomOperation(_key, operation) {
 async function commitRoom(room, change) {
   const previous = JSON.parse(JSON.stringify(roomData(room)));
   const previousLocks = { ...room.locks };
+  const previousLockOwners = { ...room.lockOwners };
   const previousLockClients = new Map(room.lockClients);
   try {
     const result = change();
     if (repository && room.id !== "main") await repository.save(roomData(room));
     return result;
   } catch (error) {
-    Object.assign(room, previous, { locks: previousLocks, lockClients: previousLockClients });
+    Object.assign(room, previous, { locks: previousLocks, lockOwners: previousLockOwners, lockClients: previousLockClients });
     throw error;
   }
 }
@@ -96,6 +98,7 @@ function createRoom(roomId = "main", name = "默认房间", password = "", owner
     ownerId,
     ownerName,
     locks: {},
+    lockOwners: {},
     lockClients: new Map(),
     columnWidths: [...defaultColumnWidths],
     revision: 0,
@@ -135,8 +138,7 @@ function getRoom(roomId = "main") {
   }
   const room = rooms.get(roomId);
   if (!room) return null;
-  room.locks ||= {};
-  if (!(room.lockClients instanceof Map)) room.lockClients = new Map();
+  cellLocks.ensureLockState(room);
   room.revision ||= 0;
   room.attributes ||= { office: { hideSelections: {}, latestEdit: null } };
   room.attributes.office ||= {};
@@ -205,14 +207,18 @@ async function renameClientAuthors(clientId, previousName, nextName, currentRoom
         else if (!clientId && room === currentRoom && image.authorName === previousName) images.push(image);
       }
     }
-    if (matches.length || images.length) {
+    // 锁只更新展示名，归属身份不变；当前房间快照和 user:renamed 会把它同步给各端。
+    const locksChanged = Boolean(clientId) && Object.entries(room.lockOwners || {})
+      .some(([key, owner]) => owner === clientId && room.locks?.[key] !== nextName);
+    if (matches.length || images.length || locksChanged) {
       await commitRoom(room, () => {
         for (const [topic, key] of matches) {
           topic.cellAuthors[key] = nextName;
           if (clientId) (topic.cellAuthorIds ||= {})[key] = clientId;
         }
         for (const image of images) image.authorName = nextName;
-        room.revision = (room.revision || 0) + 1;
+        if (clientId) cellLocks.renameLockOwner(room, clientId, nextName);
+        if (matches.length || images.length) room.revision = (room.revision || 0) + 1;
       });
       updatedRooms.push(room);
     }
@@ -307,15 +313,12 @@ function listRoomImageKeys(roomId) {
 function removeClient(roomId, client) {
   const room = rooms.get(roomId);
   if (!room) return;
-  if (!(room.lockClients instanceof Map)) room.lockClients = new Map();
-  room.locks ||= {};
+  cellLocks.ensureLockState(room);
   room.clients.delete(client);
-  for (const [key, owner] of room.lockClients) {
-    if (owner === client) {
-      room.lockClients.delete(key);
-      delete room.locks[key];
-      broadcast(room, { type: "cell:unlock", key, user: client.officeUser?.name || "用户", reason: "disconnect" });
-    }
+  // 同一身份仍有在线连接时锁转交给该连接，否则释放并通知房间。
+  const releasedKeys = cellLocks.releaseClientLocks(room, client, room.clients);
+  for (const key of releasedKeys) {
+    broadcast(room, { type: "cell:unlock", key, user: client.officeUser?.name || "用户", reason: "disconnect" });
   }
   // 连接和编辑锁是临时状态，断线时释放，不写入数据库。
 }

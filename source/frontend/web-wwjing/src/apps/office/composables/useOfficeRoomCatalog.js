@@ -1,12 +1,15 @@
 import { listRooms, searchRoom } from "../api/rooms.js";
+import { useOfficeSession } from "./useOfficeSession.js";
 
 // 维护本机房间列表，与服务端房间状态核对。
-export function useOfficeRoomCatalog({
-  rooms, activeRoomId, roomPassword, pendingRoomId, pendingRoom,
-  roomDialogMode, roomDialogVisible, roomPasswordInput, roomEntrySequence,
-  officeAccount, officeIdentityReady, connectionText, officeIdentityHeaders,
-  activateRoom, forgetRoom
-}) {
+export function useOfficeRoomCatalog({ session = useOfficeSession(), activateRoom, forgetRoom } = {}) {
+  const {
+    rooms, activeRoomId, roomPassword, pendingRoomId, pendingRoom,
+    roomDialogMode, roomDialogVisible, roomPasswordInput, roomEntrySequence
+  } = session.room;
+  const { officeAccount, officeIdentityReady, officeIdentityHeaders } = session.identity;
+  const { connectionText } = session.connection;
+
   async function fetchRoomByName(name) {
     const controller = new AbortController();
     let timer;

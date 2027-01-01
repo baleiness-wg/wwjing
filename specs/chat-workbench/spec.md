@@ -1,6 +1,6 @@
 # 表格聊天工作台 模块规格说明
 
-- 版本：202701011652
+- 版本：202701012117
 - 最后更新：2027-01-01
 - 模块名称：chat-workbench（表格与文字聊天工作台）
 
@@ -206,7 +206,7 @@
 ```
 
 - WebSocket 路径：`/api/office/ws?roomId=<roomId>&password=<password>`，游客使用 `Sec-WebSocket-Protocol` 的 `office`、`office-id.<id>`、`office-secret.<credential>` 传递身份；登录用户使用 `office`、`office-session.<token>`。HTTP 游客请求使用 `X-Office-Guest-Id` 和 `X-Office-Guest-Credential`，登录请求使用 `X-Office-Session`，无效身份返回 401，WebSocket 验证失败以 4001 关闭。
-- WebSocket 消息：客户端发送 `cell:lock`、`cell:unlock`、`cell:update`、`sheet:initialize`、`sheet:replace`；服务端发送 `snapshot`、`presence`、`cell:lock`、`cell:unlock`、`cell:updated`、`sheet:initialized`、`sheet:replaced`、`cell:lock:rejected` 和 `cell:update:ack`。`snapshot.online`、`presence.count` 及 HTTP 房间信息中的 `online` 为当前房间按浏览器 ID 去重的在线人数；已验证房间连接的 `snapshot.members` 和 `presence.members` 包含在线昵称 `name`、用于内部识别的设备 ID `clientId`、浏览器 `browser` 和设备类型 `deviceType`，未提供 ID 的连接各自计数。WebSocket 连接可通过 `browser` 与 `deviceType` 参数发送归一化的浏览器和设备类别，服务端校验后返回；未知或旧客户端返回未知。
+- WebSocket 消息：客户端发送 `cell:lock`、`cell:unlock`、`cell:update`、`sheet:initialize`、`sheet:replace`；服务端发送 `snapshot`、`presence`、`cell:editing`、`cell:editing-end`、`cell:unlock`、`cell:lock-rejected`、`cell:updated`、`cell:update:ack`、`cell:update:rejected`、`sheet:initialized`、`sheet:replaced` 等消息。`snapshot` 同时下发 `locks`（单元格显示名）和 `lockOwners`（锁归属身份 ID）；`cell:editing`、`cell:lock-rejected`、`cell:update:rejected` 携带 `clientId` 表示持锁身份，旧客户端忽略新增字段。`snapshot.online`、`presence.count` 及 HTTP 房间信息中的 `online` 为当前房间按浏览器 ID 去重的在线人数；已验证房间连接的 `snapshot.members` 和 `presence.members` 包含在线昵称 `name`、用于内部识别的设备 ID `clientId`、浏览器 `browser` 和设备类型 `deviceType`，未提供 ID 的连接各自计数。WebSocket 连接可通过 `browser` 与 `deviceType` 参数发送归一化的浏览器和设备类别，服务端校验后返回；未知或旧客户端返回未知。
 - 服务端无法持久化 WebSocket 写操作时发送 `office:save-error`，包含操作的 `requestId` 和错误提示，客户端显示保存失败。
 
 ```json
@@ -216,8 +216,8 @@
 ```json
 {"type":"office:save-error","requestId":"request-1","message":"房间保存失败，请检查服务端存储"}
 ```
-- `cell:lock` 和 `cell:update` 均以服务端返回的结果为准，锁与连接绑定，连接关闭后自动释放。
-- HTTP 快照：`GET /api/office/snapshot`，返回 `user`、`topics`、`locks` 和房间基本信息 `room`；旧客户端忽略新增字段。
+- 单元格编辑锁归属以身份 ID 为准，显示名只用于界面展示；同一身份的多端连接共享同一把锁，改名不改变锁归属。`cell:lock`、`cell:unlock` 和 `cell:update` 均以服务端结果为准；连接断开时若该身份仍有其他在线连接，锁转交给该连接，否则自动释放。新客户端遇到缺少 `lockOwners` 的旧服务端时退回按显示名判断。
+- HTTP 快照：`GET /api/office/snapshot`，返回 `user`、`topics`、`locks`、`lockOwners` 和房间基本信息 `room`；旧客户端忽略新增字段。
 - HTTP 快照、单元格和锁请求使用 `X-Office-Room` 指定房间；密码写入 `X-Office-Password`，编码后使用 `X-Office-Password-Encoding: uri`，快照验证失败返回 403。
 - HTTP 和 WebSocket 编辑均使用服务端验证后的游客 ID 作为作者和设备身份，忽略客户端自报的设备 ID；`user:rename` 包含新 ID 和原 ID，服务端同步匹配身份的作者并广播 `user:renamed`。
 
@@ -348,3 +348,4 @@
 | 2027-01-01 | 202701011603 | 拆分 Web 房间管理状态与操作，统一使用房间 API 模块 |
 | 2027-01-01 | 202701011623 | 拆分 Web 工作表和通知业务逻辑，保持原有协作行为 |
 | 2027-01-01 | 202701011652 | 拆分 Web 图片、单元格编辑及实时协作逻辑，简化工作台页面 |
+| 2027-01-01 | 202701012117 | 单元格锁归属改为身份 ID，快照与锁消息携带 lockOwners/clientId，HTTP 与 WebSocket 锁规则统一 |
