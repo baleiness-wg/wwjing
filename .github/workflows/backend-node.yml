@@ -1,6 +1,7 @@
 name: Backend Node CI/CD
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - 'source/backend/**'
