@@ -115,7 +115,7 @@ jobs:
           script: |
             set -euxo pipefail
 
-            cd /home/baleine/rdapp/wwjing
+            cd /baleine/wwjing
             git pull --ff-only origin main
 
             cd source/backend
