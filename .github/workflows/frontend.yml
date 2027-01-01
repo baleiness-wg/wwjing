@@ -5,13 +5,13 @@ on:
     branches:
       - main
     paths:
-      - "source/frontend/web/**"
+      - "source/frontend/web-wwjing/**"
       - ".github/workflows/frontend.yml"
   pull_request:
     branches:
       - main
     paths:
-      - "source/frontend/web/**"
+      - "source/frontend/web-wwjing/**"
       - ".github/workflows/frontend.yml"
   workflow_dispatch:
 
@@ -22,7 +22,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: source/frontend/web
+        working-directory: source/frontend/web-wwjing
 
     steps:
       - name: Checkout repository
@@ -33,7 +33,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: source/frontend/web/package-lock.json
+          cache-dependency-path: source/frontend/web-wwjing/package-lock.json
 
       - name: Install dependencies
         run: npm ci

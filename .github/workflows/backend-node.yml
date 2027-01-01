@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [server-auth, server-wwjing, server-node]
+        service: [server-auth, server-wwjing]
 
     defaults:
       run:
@@ -48,7 +48,6 @@ jobs:
 
       - name: Run tests
         run: npm test
-        if: matrix.service == 'server-node'
 
   docker:
     needs: validate
@@ -61,8 +60,6 @@ jobs:
             dockerfile: server-auth/Dockerfile
           - service: server-wwjing
             dockerfile: server-wwjing/Dockerfile
-          - service: server-node
-            dockerfile: server-node/Dockerfile
 
     steps:
       - name: Checkout
@@ -123,20 +120,17 @@ jobs:
             cd source/backend/node
             docker network inspect wwjing-network >/dev/null 2>&1 || docker network create wwjing-network
 
-            for service in server-auth server-wwjing server-node; do
+            for service in server-auth server-wwjing; do
               docker compose -f "$service/docker-compose.yml" down --remove-orphans || true
             done
 
             docker compose -f server-auth/docker-compose.yml build --no-cache --pull server-auth
             docker compose -f server-wwjing/docker-compose.yml build --no-cache --pull server-wwjing
-            docker compose -f server-node/docker-compose.yml build --no-cache --pull server-node
 
             docker compose -f server-auth/docker-compose.yml run --rm server-auth npm run migrate
             docker compose -f server-wwjing/docker-compose.yml run --rm server-wwjing npm run migrate
-            docker compose -f server-node/docker-compose.yml run --rm server-node npm run db:migrate
 
             docker compose -f server-auth/docker-compose.yml up -d --force-recreate server-auth
             docker compose -f server-wwjing/docker-compose.yml up -d --force-recreate server-wwjing
-            docker compose -f server-node/docker-compose.yml up -d --force-recreate server-node
 
-            docker ps --filter name=wwj-server-auth --filter name=wwj-server-wwjing --filter name=wwjing-server-node
+            docker ps --filter name=wwj-server-auth --filter name=wwj-server-wwjing

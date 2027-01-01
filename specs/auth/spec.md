@@ -1,7 +1,7 @@
 # auth 模块规格说明
 
-- 版本：202612242830
-- 最后更新：2026-12-24
+- 版本：202701011512
+- 最后更新：2027-01-01
 - 模块名称：auth（账号认证与密码管理）
 
 ## 业务概述
@@ -21,7 +21,7 @@ auth 模块为 Web、微信小程序和 Flutter 客户端提供统一的注册�
 - 登录失败统一返回业务码 `40106` 和“用户名或密码错误”，不泄露用户名是否存在；HTTP 状态码不承载业务错误。
 - 受保护接口只接受 `Authorization: Bearer <token>` 格式，并由认证中间件验证后写入 `req.user`。
 - 接口成功和失败响应统一使用 `{ code, data, msg }` JSON 对象；业务数据必须放在 `data` 内，不能展开到响应顶层；`code` 为数字协议码，`0` 表示成功，`1` 表示失败；使用已注册业务错误码时额外返回 `errorCode`，HTTP 状态码不承载业务错误。
-- Access Token 默认有效期为 15 分钟，可通过 `JWT_EXPIRES_IN` 配置。
+- 新签发的 Access Token 不设置 JWT 过期时间；令牌仍须关联有效会话，会话按现有有效期和撤销规则失效。
 - 用户修改密码或登出后递增 `token_version`，使此前签发的 Token 失效。
 - 数据库迁移通过 Auth 专用的 `auth_schema_migrations` 记录已执行的 SQL 文件，重复执行迁移命令不会重复执行已完成文件；共享数据库的其他服务必须使用独立迁移表名。
 - 认证业务码集中定义在 `server-auth/errcode.js`。
@@ -51,7 +51,7 @@ auth 模块为 Web、微信小程序和 Flutter 客户端提供统一的注册�
 - 认证代码按 `src/api`、`src/service`、`src/mapper` 分层：API 负责路由和响应，Service 负责认证业务，Mapper 负责数据库访问。
 - 项目内部基础设施模块使用 Node 私有别名 `#db/*`、`#framework/*` 和 `#middleware/*`；`src/auth` 业务模块内部使用相对路径引用，避免为业务目录维护额外的 `package.json` 别名。
 - `framework` 跨目录模块之间使用 `#framework/*` 私有别名；同一目录内的紧密实现依赖使用相对路径，例如 `errcode/index.js` 引用同目录的 `./error.js`。
-- 登录为每个设备创建独立 `auth_sessions` 会话；Access Token 短期有效，Refresh Token 只保存哈希并支持轮换。
+- 登录为每个设备创建独立 `auth_sessions` 会话；Access Token 本身无过期时间，Refresh Token 只保存哈希并支持轮换，会话有效期默认 30 天，可通过 `REFRESH_TOKEN_TTL_MS` 配置。
 - 认证中间件通过 JWT 中的 `sid` 校验数据库中的有效会话。
 - `/refresh` 刷新当前设备会话，`/logout` 退出当前设备，`/logout-all` 退出全部设备；修改密码后撤销全部会话。
 - 提供 `/health` 数据库健康检查，并在进程退出时关闭 HTTP 服务和数据库连接池。
@@ -188,3 +188,4 @@ auth 模块为 Web、微信小程序和 Flutter 客户端提供统一的注册�
 | 2026-12-26 | 202612260045 | 合并 Auth 数据库初始化迁移为单个 SQL 文件 |
 | 2026-12-26 | 202612260018 | 本地 framework 按 npm 包入口提供自动初始化的 errcode 默认实例 |
 | 2026-12-26 | 202612260024 | Express 整合器默认加载 errcode，简化应用入口依赖 |
+| 2027-01-01 | 202701011512 | 新签发的 Access Token 不设置 JWT 过期时间，保留会话有效期与撤销机制 |

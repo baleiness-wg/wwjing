@@ -1,9 +1,0 @@
-{
-  "name": "wwjing-backend",
-  "private": true,
-  "workspaces": [
-    "framework/packages/*",
-    "framework/middleware/*",
-    "framework/integrations/*"
-  ]
-}

@@ -19,6 +19,7 @@
 # IDE and OS files
 **/.idea/
 **/.vscode/
+**/.opencode/
 **/.DS_Store
 Thumbs.db
 

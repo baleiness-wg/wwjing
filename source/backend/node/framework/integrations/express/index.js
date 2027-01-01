@@ -6,11 +6,11 @@ const defaultErrcode = require('@wwj/errcode')
 function createApp({ errcode = defaultErrcode, response, setupRoutes, json = true } = {}) {
   const app = express()
 
+  app.use(responseMiddleware({ errcode, response }))
+
   if (json) {
     app.use(express.json())
   }
-
-  app.use(responseMiddleware({ errcode, response }))
 
   if (typeof setupRoutes === 'function') {
     setupRoutes(app)

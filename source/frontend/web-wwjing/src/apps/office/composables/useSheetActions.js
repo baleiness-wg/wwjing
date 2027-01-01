@@ -1,0 +1,71 @@
+import { ElMessage } from "element-plus";
+import { excelCellStyle, normalizeImportedRows } from "../utils/excel.js";
+
+// 工作表命名、导入和初始化；数据通过现有实时连接提交。
+export function useSheetActions({ topics, activeTopic, activeTopicId, saveState, send }) {
+  function addTopic() {
+    const now = new Date();
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const count = topics.value.filter((topic) => topic.name.startsWith(date)).length + 1;
+    const name = window.prompt("新建页面名称", `${date}-${count}`);
+    if (name?.trim()) send({ type: "topic:create", name: name.trim() });
+  }
+
+  function renameTopic(topic) {
+    const name = window.prompt("编辑页面名称", topic.name);
+    if (name?.trim() && name.trim() !== topic.name) {
+      topic.name = name.trim().slice(0, 80);
+      send({ type: "topic:rename", topicId: topic.id, name: topic.name });
+    }
+  }
+
+  function deleteTopic(topic) {
+    if (!topic || topics.value.length <= 1) return ElMessage.warning("至少需要保留一个页面");
+    if (!window.confirm(`确定删除页面“${topic.name}”吗？页面中的内容和图片都会删除。`)) return;
+    send({ type: "topic:delete", topicId: topic.id });
+  }
+
+  async function importExcel(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !activeTopic.value) return;
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    if (!['xlsx', 'xlsm'].includes(extension)) return ElMessage.warning("请选择 .xlsx 或 .xlsm 文件");
+    try {
+      const { default: ExcelJS } = await import("exceljs");
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(await file.arrayBuffer());
+      const worksheet = workbook.worksheets[0];
+      if (!worksheet) return ElMessage.warning("Excel 文件没有可导入的工作表");
+      const values = [];
+      const cellStyles = {};
+      worksheet.eachRow({ includeEmpty: true }, (row) => {
+        const cells = [];
+        for (let column = 1; column <= Math.min(26, worksheet.columnCount); column += 1) {
+          const value = row.getCell(column).value;
+          cellStyles[`${row.number - 1}:${column - 1}`] = excelCellStyle(row.getCell(column));
+          cells.push(value && typeof value === "object" && "text" in value ? value.text : value);
+        }
+        values.push(cells);
+      });
+      const cells = normalizeImportedRows(values);
+      if (!window.confirm(`导入“${file.name}”将覆盖当前工作表，是否继续？`)) return;
+      const columnWidths = Array.from({ length: Math.min(26, worksheet.columnCount) }, (_, index) => Math.max(42, Math.min(800, (worksheet.getColumn(index + 1).width || 10) * 8)));
+      const rowHeights = {};
+      worksheet.eachRow({ includeEmpty: true }, (row) => { if (row.height) rowHeights[row.number - 1] = Math.max(22, row.height * 1.35); });
+      send({ type: "sheet:replace", topicId: activeTopicId.value, cells, cellStyles, columnWidths, rowHeights, imported: true, requestId: `${Date.now()}-${Math.random().toString(36).slice(2)}` });
+      saveState.value = "导入中";
+    } catch (error) {
+      ElMessage.error(`Excel 导入失败：${error.message || "文件格式无效"}`);
+    }
+  }
+
+  async function clearCurrentSheet() {
+    if (!activeTopic.value) return;
+    if (!window.confirm("确定初始化当前页面吗？当前页面内容会被替换为标准混淆数据。")) return;
+    saveState.value = "初始化中";
+    send({ type: "sheet:initialize", topicId: activeTopicId.value, requestId: `${Date.now()}-${Math.random().toString(36).slice(2)}` });
+  }
+
+  return { addTopic, renameTopic, deleteTopic, importExcel, clearCurrentSheet };
+}
