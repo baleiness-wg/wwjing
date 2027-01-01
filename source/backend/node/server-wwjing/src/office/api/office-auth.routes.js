@@ -2,10 +2,9 @@ const express = require("express");
 const officeAuth = require("../middleware/office-auth");
 const limitWrites = require("../middleware/write-limit");
 const { createGuest, verifyGuest, verifySession, createSession, logoutSession, digest, newSecret } = require("../service/guest-service");
+const errcode = require("@wwj/errcode");
 const { createAuthMiddleware } = require("@wwj/middleware-auth");
-const mainAuth = createAuthMiddleware({
-  authServiceUrl: process.env.AUTH_SERVICE_URL
-});
+const mainAuth = createAuthMiddleware({ errcode });
 const { migrateGuestIdentity, withRoomOperation } = require("../service/room-manager");
 const officeMembers = require("../service/office-members.service");
 const usersModel = require("../mapper/user.mapper");

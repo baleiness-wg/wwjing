@@ -1,7 +1,8 @@
 const express = require("express");
 const multer = require("multer");
-const { BusinessError } = require("@wwj/errcode");
-const createAuthMiddleware = require("../../bookmarks/api/auth");
+const errcode = require("@wwj/errcode");
+const { BusinessError } = errcode;
+const { createAuthMiddleware } = require("@wwj/middleware-auth");
 const service = require("../service/transfer.service.js");
 
 // 单条内容中转接口，挂载在 /api/transfer 下：文字或文件二选一，按用户保存一条，可下载当前文件。
@@ -10,7 +11,7 @@ const upload = multer({
   limits: { fileSize: service.MAX_FILE_SIZE }
 });
 
-const auth = createAuthMiddleware();
+const auth = createAuthMiddleware({ errcode });
 const router = express.Router();
 router.use(auth);
 

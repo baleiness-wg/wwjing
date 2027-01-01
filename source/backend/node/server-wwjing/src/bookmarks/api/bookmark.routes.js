@@ -1,5 +1,6 @@
 const express = require("express");
-const createBookmarkAuthMiddleware = require("./auth");
+const errcode = require("@wwj/errcode");
+const { createAuthMiddleware } = require("@wwj/middleware-auth");
 const imageUpload = require("../../transfer/api/image-upload");
 const oss = require("../../transfer/service/oss.service");
 const BookmarkError = require("../service/bookmark-errors");
@@ -11,7 +12,7 @@ const itemMapper = require("../mapper/bookmark-item.mapper");
 
 // 书签接口，挂载在 /api/bookmarks 下：身份来自 server-auth 签发的 Bearer Token，req.user = { id, username }。
 // 成功统一走 res.success 信封 { code, data, msg }；失败抛 BookmarkError，由统一错误处理转成 res.fail。
-const auth = createBookmarkAuthMiddleware();
+const auth = createAuthMiddleware({ errcode });
 const router = express.Router();
 router.use(auth);
 

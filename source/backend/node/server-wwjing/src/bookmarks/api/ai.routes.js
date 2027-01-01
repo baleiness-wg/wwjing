@@ -1,11 +1,12 @@
 const express = require("express");
-const createBookmarkAuthMiddleware = require("./auth");
+const errcode = require("@wwj/errcode");
+const { createAuthMiddleware } = require("@wwj/middleware-auth");
 const BookmarkError = require("../service/bookmark-errors");
 const aiService = require("../service/ai.service");
 const itemService = require("../service/bookmark-item.service");
 
 // 收藏夹 AI 助手，挂载在 /api/ai 下：只把当前用户有权访问的收藏作为上下文交给模型。
-const auth = createBookmarkAuthMiddleware();
+const auth = createAuthMiddleware({ errcode });
 const router = express.Router();
 router.use(auth);
 
