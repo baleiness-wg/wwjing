@@ -1,5 +1,6 @@
 require('dotenv').config()
 
+const fs = require('fs')
 const path = require('path')
 const pool = require('./index')
 const { migrate } = require('@wwj/db.migrate')
@@ -19,6 +20,17 @@ const LEGACY_DATA_TABLES = [
     'office_guests',
     'office_sessions'
 ]
+
+function hasSqlFiles(dir) {
+    try {
+        return fs.readdirSync(dir).some(name => name.endsWith('.sql'))
+    } catch (err) {
+        if (err.code === 'ENOENT' || err.code === 'ENOTDIR') {
+            return false
+        }
+        throw err
+    }
+}
 
 async function getMissingLegacyTables(dbPool) {
     const result = await dbPool.query(
@@ -52,8 +64,15 @@ async function runMigration(dbPool = pool) {
     })
 
     // 2. 再执行 alter 目录：一次性数据迁移，仅迁移 admin、a 两个用户的旧书签与 office 数据
+    //    部署包里可能没有 db/alter 目录（或目录为空），此时直接跳过，不算失败；
     //    全部旧表都不存在时（全新部署）跳过，不记为已执行；部分存在时照常执行，
     //    由各 alter 脚本校验所需旧表并决定迁移或跳过。
+    const alterDir = path.join(__dirname, 'alter')
+    if (!hasSqlFiles(alterDir)) {
+        console.log('未找到 db/alter 目录或目录中没有 SQL 文件，跳过数据迁移')
+        return
+    }
+
     const missing = await getMissingLegacyTables(dbPool)
     if (missing.length === LEGACY_DATA_TABLES.length) {
         console.log('未发现 server-node 旧数据表，跳过 db/alter 数据迁移')
@@ -65,7 +84,7 @@ async function runMigration(dbPool = pool) {
 
     await migrate({
         pool: dbPool,
-        directory: path.join(__dirname, 'alter'),
+        directory: alterDir,
         tableName: MIGRATION_TABLE
     })
 }
