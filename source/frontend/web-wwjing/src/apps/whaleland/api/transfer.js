@@ -1,4 +1,5 @@
 import { request } from "../../../shared/api/http.js";
+import { whalelandUrl } from "../../../shared/api/services.js";
 
 // 后端统一返回 { code, data, msg } 信封，这里统一取 data。
 function unwrap(promise) {
@@ -6,11 +7,11 @@ function unwrap(promise) {
 }
 
 export function getTransferContent() {
-  return unwrap(request("/api/transfer/content"));
+  return unwrap(request(whalelandUrl("/api/transfer/content")));
 }
 
 export function saveTransferText(text) {
-  return unwrap(request("/api/transfer/content/text", {
+  return unwrap(request(whalelandUrl("/api/transfer/content/text"), {
     method: "POST",
     body: JSON.stringify({ text })
   }));
@@ -19,7 +20,7 @@ export function saveTransferText(text) {
 export function uploadTransferFile(file) {
   const body = new FormData();
   body.append("file", file);
-  return unwrap(request("/api/transfer/content/file", {
+  return unwrap(request(whalelandUrl("/api/transfer/content/file"), {
     method: "POST",
     body,
     headers: {}
@@ -27,7 +28,7 @@ export function uploadTransferFile(file) {
 }
 
 export async function downloadTransferFile() {
-  const response = await fetch("/api/transfer/content/file", {
+  const response = await fetch(whalelandUrl("/api/transfer/content/file"), {
     headers: { Authorization: localStorage.getItem("wwjing_token") || "" }
   });
   if (!response.ok) {

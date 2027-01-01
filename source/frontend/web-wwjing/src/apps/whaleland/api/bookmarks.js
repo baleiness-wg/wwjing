@@ -1,6 +1,7 @@
 import { request } from "../../../shared/api/http.js";
+import { whalelandUrl } from "../../../shared/api/services.js";
 
-const baseUrl = "/api/bookmarks";
+const baseUrl = whalelandUrl("/api/bookmarks");
 
 // 后端统一返回 { code, data, msg } 信封，这里统一取 data；没有 data 的响应（如 204）原样返回。
 function unwrap(promise) {
