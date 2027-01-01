@@ -3,11 +3,11 @@ name: Backend Node CI/CD
 on:
   push:
     paths:
-      - 'source/backend/node/**'
+      - 'source/backend/**'
       - '.github/workflows/backend-node.yml'
   pull_request:
     paths:
-      - 'source/backend/node/**'
+      - 'source/backend/**'
       - '.github/workflows/backend-node.yml'
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: source/backend/node/${{ matrix.service }}
+        working-directory: source/backend/${{ matrix.service }}
 
     steps:
       - name: Checkout
@@ -86,8 +86,8 @@ jobs:
       - name: Build and publish image
         uses: docker/build-push-action@v6
         with:
-          context: source/backend/node
-          file: source/backend/node/${{ matrix.dockerfile }}
+          context: source/backend
+          file: source/backend/${{ matrix.dockerfile }}
           no-cache: true
           pull: true
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -118,7 +118,7 @@ jobs:
             cd /home/baleine/rdapp/wwjing
             git pull --ff-only origin main
 
-            cd source/backend/node
+            cd source/backend
             docker network inspect wwjing-network >/dev/null 2>&1 || docker network create wwjing-network
 
             for service in server-auth server-wwjing; do
