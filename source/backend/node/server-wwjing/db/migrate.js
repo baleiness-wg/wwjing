@@ -6,17 +6,24 @@ const { migrate } = require('@wwj/db.migrate')
 
 const MIGRATION_TABLE = 'wj_wwjing_schema_migration'
 const AUTH_USER_TABLE = 'wj_auth_user'
-const LEGACY_BOOKMARK_TABLES = [
+// server-node 旧数据表：书签 + office。任意一张存在时尝试执行 db/alter 里的一次性数据迁移，
+// 由各 alter 脚本自行判断所需旧表是否存在（缺失则跳过）。
+const LEGACY_DATA_TABLES = [
     'bookmark_folders',
     'bookmark_items',
     'bookmark_item_folders',
-    'bookmark_folder_shares'
+    'bookmark_folder_shares',
+    'office_rooms',
+    'office_room_contents',
+    'office_room_members',
+    'office_guests',
+    'office_sessions'
 ]
 
 async function getMissingLegacyTables(dbPool) {
     const result = await dbPool.query(
         'SELECT t AS name FROM unnest($1::text[]) AS t WHERE to_regclass(t) IS NULL',
-        [LEGACY_BOOKMARK_TABLES]
+        [LEGACY_DATA_TABLES]
     )
     return result.rows.map(row => row.name)
 }
@@ -44,16 +51,16 @@ async function runMigration(dbPool = pool) {
         tableName: MIGRATION_TABLE
     })
 
-    // 2. 再执行 alter 目录：一次性数据迁移，server-node 旧书签表 -> wj_bookmark_*
-    //    全部旧表都不存在时（例如全新部署）跳过，不记为已执行；
-    //    旧表只存在一部分时照常执行，由脚本报出缺少哪些旧表。
+    // 2. 再执行 alter 目录：一次性数据迁移，仅迁移 admin、a 两个用户的旧书签与 office 数据
+    //    全部旧表都不存在时（全新部署）跳过，不记为已执行；部分存在时照常执行，
+    //    由各 alter 脚本校验所需旧表并决定迁移或跳过。
     const missing = await getMissingLegacyTables(dbPool)
-    if (missing.length === LEGACY_BOOKMARK_TABLES.length) {
-        console.log('未发现 server-node 旧书签表，跳过 db/alter 数据迁移')
+    if (missing.length === LEGACY_DATA_TABLES.length) {
+        console.log('未发现 server-node 旧数据表，跳过 db/alter 数据迁移')
         return
     }
     if (missing.length > 0) {
-        console.warn(`旧书签表不完整，缺少：${missing.join(', ')}；将由 db/alter 脚本校验并报错`)
+        console.log(`旧数据表存在但不完整，缺少：${missing.join(', ')}（由 db/alter 脚本校验）`)
     }
 
     await migrate({
@@ -70,4 +77,4 @@ if (require.main === module) {
     }).finally(() => pool.end())
 }
 
-module.exports = { runMigration, MIGRATION_TABLE, LEGACY_BOOKMARK_TABLES }
+module.exports = { runMigration, MIGRATION_TABLE, LEGACY_DATA_TABLES }
