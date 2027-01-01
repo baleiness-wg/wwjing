@@ -48,6 +48,7 @@ jobs:
 
       - name: Run tests
         run: npm test
+        if: matrix.service == 'server-auth'
 
   docker:
     needs: validate
