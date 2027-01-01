@@ -1,0 +1,23 @@
+{
+  "INVALID_INPUT": { "code": "WL_400001", "msg": "请求参数错误", "httpStatus": 400 },
+  "INVALID_URL": { "code": "WL_400002", "msg": "链接必须是有效的 HTTP 或 HTTPS URL", "httpStatus": 400 },
+  "INVALID_IMAGE": { "code": "WL_400003", "msg": "图片参数无效", "httpStatus": 400 },
+  "INVALID_METADATA_URL": { "code": "WL_400004", "msg": "链接必须是有效的 HTTP 或 HTTPS URL", "httpStatus": 400 },
+  "INVALID_METADATA_REDIRECT": { "code": "WL_400005", "msg": "链接必须是有效的 HTTP 或 HTTPS URL", "httpStatus": 400 },
+  "METADATA_TARGET_BLOCKED": { "code": "WL_400006", "msg": "目标地址不是公开网络地址", "httpStatus": 400 },
+  "METADATA_TOO_LARGE": { "code": "WL_413001", "msg": "页面内容超过 1 MB 限制", "httpStatus": 413 },
+  "METADATA_UNSUPPORTED_CONTENT": { "code": "WL_415001", "msg": "目标内容不是 HTML 页面", "httpStatus": 415 },
+  "FOLDER_NOT_FOUND": { "code": "WL_404001", "msg": "收藏夹不存在", "httpStatus": 404 },
+  "ITEM_NOT_FOUND": { "code": "WL_404002", "msg": "收藏条目不存在", "httpStatus": 404 },
+  "USER_OR_FOLDER_NOT_FOUND": { "code": "WL_404003", "msg": "用户或目录不存在", "httpStatus": 404 },
+  "SHARE_NOT_FOUND": { "code": "WL_404004", "msg": "共享关系不存在", "httpStatus": 404 },
+  "FOLDER_CYCLE": { "code": "WL_409001", "msg": "收藏夹不能移动到自身或其子目录", "httpStatus": 409 },
+  "FOLDER_DEPTH_EXCEEDED": { "code": "WL_409002", "msg": "收藏夹最多支持 8 层", "httpStatus": 409 },
+  "FOLDER_NOT_EMPTY": { "code": "WL_409003", "msg": "收藏夹非空，不能删除", "httpStatus": 409 },
+  "DUPLICATE_BOOKMARK": { "code": "WL_409004", "msg": "该链接已收藏", "httpStatus": 409 },
+  "METADATA_DNS_FAILED": { "code": "WL_502001", "msg": "无法解析元数据目标地址", "httpStatus": 502 },
+  "METADATA_FETCH_FAILED": { "code": "WL_502002", "msg": "无法获取页面元数据", "httpStatus": 502 },
+  "METADATA_REDIRECT_LIMIT": { "code": "WL_502003", "msg": "页面重定向次数过多", "httpStatus": 502 },
+  "OSS_NOT_CONFIGURED": { "code": "WL_503001", "msg": "OSS 尚未配置", "httpStatus": 503 },
+  "METADATA_TIMEOUT": { "code": "WL_504001", "msg": "元数据请求超时", "httpStatus": 504 }
+}

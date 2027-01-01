@@ -2,38 +2,43 @@ import { request } from "../../../shared/api/http.js";
 
 const baseUrl = "/api/bookmarks";
 
+// 后端统一返回 { code, data, msg } 信封，这里统一取 data；没有 data 的响应（如 204）原样返回。
+function unwrap(promise) {
+  return promise.then((response) => response && response.data !== undefined ? response.data : response);
+}
+
 export function getBookmarkFolders() {
-  return request(`${baseUrl}/folders`);
+  return unwrap(request(`${baseUrl}/folders`));
 }
 
 export function createBookmarkFolder(data) {
-  return request(`${baseUrl}/folders`, {
+  return unwrap(request(`${baseUrl}/folders`, {
     method: "POST",
     body: JSON.stringify(data)
-  });
+  }));
 }
 
 export function updateBookmarkFolder(id, data) {
-  return request(`${baseUrl}/folders/${id}`, {
+  return unwrap(request(`${baseUrl}/folders/${id}`, {
     method: "PATCH",
     body: JSON.stringify(data)
-  });
+  }));
 }
 
 export function deleteBookmarkFolder(id) {
-  return request(`${baseUrl}/folders/${id}`, { method: "DELETE" });
+  return unwrap(request(`${baseUrl}/folders/${id}`, { method: "DELETE" }));
 }
 
 export function shareBookmarkFolder(id, username) {
-  return request(`${baseUrl}/folders/${id}/shares`, { method: "POST", body: JSON.stringify({ username }) });
+  return unwrap(request(`${baseUrl}/folders/${id}/shares`, { method: "POST", body: JSON.stringify({ username }) }));
 }
 
 export function getBookmarkFolderShares(id) {
-  return request(`${baseUrl}/folders/${id}/shares`);
+  return unwrap(request(`${baseUrl}/folders/${id}/shares`));
 }
 
 export function removeBookmarkFolderShare(id, userId) {
-  return request(`${baseUrl}/folders/${id}/shares/${userId}`, { method: "DELETE" });
+  return unwrap(request(`${baseUrl}/folders/${id}/shares/${userId}`, { method: "DELETE" }));
 }
 
 export function getBookmarkItems(filters = {}) {
@@ -44,7 +49,7 @@ export function getBookmarkItems(filters = {}) {
     } else if (value !== undefined && value !== null && value !== "") query.set(key, value);
   });
   const queryString = query.toString();
-  return request(`${baseUrl}/items${queryString ? `?${queryString}` : ""}`);
+  return unwrap(request(`${baseUrl}/items${queryString ? `?${queryString}` : ""}`));
 }
 
 export async function getAllBookmarkItems(filters = {}) {
@@ -62,45 +67,45 @@ export async function getAllBookmarkItems(filters = {}) {
 }
 
 export function detectBookmarkMetadata(sourceUrl) {
-  return request(`${baseUrl}/metadata`, {
+  return unwrap(request(`${baseUrl}/metadata`, {
     method: "POST",
     body: JSON.stringify({ sourceUrl })
-  });
+  }));
 }
 
 export function createBookmarkItem(data) {
-  return request(`${baseUrl}/items`, {
+  return unwrap(request(`${baseUrl}/items`, {
     method: "POST",
     body: JSON.stringify(data)
-  });
+  }));
 }
 
 export function updateBookmarkItem(id, data) {
-  return request(`${baseUrl}/items/${id}`, {
+  return unwrap(request(`${baseUrl}/items/${id}`, {
     method: "PATCH",
     body: JSON.stringify(data)
-  });
+  }));
 }
 
 export function getBookmarkItem(id) {
-  return request(`${baseUrl}/items/${id}`);
+  return unwrap(request(`${baseUrl}/items/${id}`));
 }
 
 export function pinBookmarkItem(id, folderId, pinned) {
-  return request(`${baseUrl}/items/${id}/pin`, {
+  return unwrap(request(`${baseUrl}/items/${id}/pin`, {
     method: "PATCH",
     body: JSON.stringify({ folderId, pinned })
-  });
+  }));
 }
 
 export function uploadBookmarkImage(id, file) {
   const form = new FormData();
   form.append("image", file);
-  return request(`${baseUrl}/items/${id}/images`, { method: "POST", body: form });
+  return unwrap(request(`${baseUrl}/items/${id}/images`, { method: "POST", body: form }));
 }
 
 export function deleteBookmarkItem(id) {
-  return request(`${baseUrl}/items/${id}`, { method: "DELETE" });
+  return unwrap(request(`${baseUrl}/items/${id}`, { method: "DELETE" }));
 }
 
 export function getRandomBookmark(folderId = "", folderIds = [], uncategorized = false) {
@@ -110,5 +115,5 @@ export function getRandomBookmark(folderId = "", folderIds = [], uncategorized =
   else if (folderId) {
     query.set("folderId", folderId);
   }
-  return request(`${baseUrl}/random?${query.toString()}`);
+  return unwrap(request(`${baseUrl}/random?${query.toString()}`));
 }

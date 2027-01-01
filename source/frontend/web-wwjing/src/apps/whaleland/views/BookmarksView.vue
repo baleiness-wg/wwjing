@@ -554,8 +554,9 @@ async function submitItem(allowDuplicate = false) {
     ElMessage.success(itemDialogMode.value === "create" ? "收藏已创建" : "收藏已更新");
     await loadItems();
   } catch (error) {
-    if (error.code === "DUPLICATE_BOOKMARK" && !allowDuplicate) {
-      const duplicateName = error.duplicate?.title || error.duplicate?.folderName || "已有收藏";
+    if ((error.code === "DUPLICATE_BOOKMARK" || error.code === "WL_409004") && !allowDuplicate) {
+      const duplicate = error.duplicate || error.data?.duplicate;
+      const duplicateName = duplicate?.title || duplicate?.folderName || "已有收藏";
       try {
         await ElMessageBox.confirm(`检测到重复链接（${duplicateName}），仍要保存吗？`, "重复链接", {
           type: "warning",

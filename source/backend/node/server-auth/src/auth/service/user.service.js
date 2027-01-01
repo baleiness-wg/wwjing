@@ -54,7 +54,7 @@ async function authRegister(username, password) {
     const result = await userMapper.authUserCreate(username, passwordHash)
     return result.rows[0]
   } catch (err) {
-    if (err.code === '23505' && err.constraint === 'wj_auth_users_username_key') {
+    if (err.code === '23505' && err.constraint === 'wj_auth_user_username_key') {
       throw new BusinessError({
         errorCode: 'AUTH_USERNAME_EXISTS',
         msg: '用户名已存在'
@@ -185,6 +185,46 @@ async function authLogout(userId, sessionId) {
   await sessionMapper.authSessionRevokeById(sessionId, userId)
 }
 
+function toProfile(user) {
+  return {
+    id: user.id,
+    username: user.username,
+    profileDescription: user.profile_description || ''
+  }
+}
+
+async function authGetProfile(userId) {
+  const user = await userMapper.authUserFindById(userId)
+
+  if (!user) {
+    throw new BusinessError({
+      errorCode: 'AUTH_USER_NOT_FOUND',
+      msg: '用户不存在'
+    })
+  }
+
+  return toProfile(user)
+}
+
+async function authUpdateProfile(userId, description) {
+  // 只接受字符串，去首尾空白并限制 4000 字符；其他类型按空串处理
+  const normalized = typeof description === 'string' ? description.trim().slice(0, 4000) : ''
+  const user = await userMapper.authUserUpdateProfileDescription(userId, normalized)
+
+  if (!user) {
+    throw new BusinessError({
+      errorCode: 'AUTH_USER_NOT_FOUND',
+      msg: '用户不存在'
+    })
+  }
+
+  return {
+    id: user.id,
+    username: user.username,
+    profileDescription: user.profileDescription
+  }
+}
+
 async function authLogoutAll(userId) {
   await sessionMapper.authSessionRevokeAllByUserId(userId)
 }
@@ -196,5 +236,7 @@ module.exports = {
   authRefresh,
   authChangePassword,
   authLogout,
-  authLogoutAll
+  authLogoutAll,
+  authGetProfile,
+  authUpdateProfile
 }

@@ -1,0 +1,7 @@
+{
+  "TRANSFER_TEXT_REQUIRED": { "code": "TR_400001", "msg": "文字内容不能为空", "httpStatus": 400 },
+  "TRANSFER_FILE_REQUIRED": { "code": "TR_400002", "msg": "请选择要保存的文件", "httpStatus": 400 },
+  "TRANSFER_FILE_TOO_LARGE": { "code": "TR_413001", "msg": "文件不能超过 100 MB", "httpStatus": 413 },
+  "TRANSFER_CONTENT_NOT_FOUND": { "code": "TR_404001", "msg": "暂无可下载的内容", "httpStatus": 404 },
+  "TRANSFER_CONTENT_NOT_FILE": { "code": "TR_409001", "msg": "当前内容不是文件", "httpStatus": 409 }
+}

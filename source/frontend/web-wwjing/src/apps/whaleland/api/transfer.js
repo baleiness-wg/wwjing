@@ -1,24 +1,29 @@
 import { request } from "../../../shared/api/http.js";
 
+// 后端统一返回 { code, data, msg } 信封，这里统一取 data。
+function unwrap(promise) {
+  return promise.then((response) => response && response.data !== undefined ? response.data : response);
+}
+
 export function getTransferContent() {
-  return request("/api/transfer/content");
+  return unwrap(request("/api/transfer/content"));
 }
 
 export function saveTransferText(text) {
-  return request("/api/transfer/content/text", {
+  return unwrap(request("/api/transfer/content/text", {
     method: "POST",
     body: JSON.stringify({ text })
-  });
+  }));
 }
 
 export function uploadTransferFile(file) {
   const body = new FormData();
   body.append("file", file);
-  return request("/api/transfer/content/file", {
+  return unwrap(request("/api/transfer/content/file", {
     method: "POST",
     body,
     headers: {}
-  });
+  }));
 }
 
 export async function downloadTransferFile() {
@@ -27,7 +32,7 @@ export async function downloadTransferFile() {
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.message || "下载失败");
+    throw new Error(error.msg || error.message || "下载失败");
   }
   return response;
 }

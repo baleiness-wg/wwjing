@@ -22,13 +22,18 @@ export function changePassword(payload) {
   });
 }
 
+// 后端统一返回 { code, data, msg } 信封，这里统一取 data。
+function unwrap(promise) {
+  return promise.then((response) => response && response.data !== undefined ? response.data : response);
+}
+
 export function getProfile() {
-  return request(authUrl("/api/auth/user-profile"));
+  return unwrap(request(authUrl("/api/user-profile")));
 }
 
 export function updateProfile(payload) {
-  return request(authUrl("/api/auth/user-profile"), {
+  return unwrap(request(authUrl("/api/user-profile"), {
     method: "PATCH",
     body: JSON.stringify(payload)
-  });
+  }));
 }

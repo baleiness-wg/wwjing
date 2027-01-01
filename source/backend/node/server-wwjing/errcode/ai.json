@@ -1,0 +1,10 @@
+{
+  "AI_INVALID_INPUT": { "code": "AI_400001", "msg": "请求内容无效", "httpStatus": 400 },
+  "AI_RATE_LIMITED": { "code": "AI_429001", "msg": "AI 服务请求过于频繁或额度不足", "httpStatus": 429 },
+  "AI_PROVIDER_ERROR": { "code": "AI_502001", "msg": "AI 服务暂时不可用", "httpStatus": 502 },
+  "AI_AUTH_FAILED": { "code": "AI_502002", "msg": "AI API Key 无效或无权访问该模型", "httpStatus": 502 },
+  "AI_MODEL_NOT_FOUND": { "code": "AI_502003", "msg": "AI 接口地址或模型不存在", "httpStatus": 502 },
+  "AI_INVALID_RESPONSE": { "code": "AI_502004", "msg": "AI 服务返回了无法解析的响应", "httpStatus": 502 },
+  "AI_NOT_CONFIGURED": { "code": "AI_503001", "msg": "AI 服务尚未完成配置", "httpStatus": 503 },
+  "AI_TIMEOUT": { "code": "AI_504001", "msg": "AI 服务响应超时", "httpStatus": 504 }
+}

@@ -85,6 +85,24 @@ router.post('/password', auth, async (req, res, next) => {
   }
 })
 
+router.get('/user-profile', auth, async (req, res, next) => {
+  try {
+    const user = await userService.authGetProfile(req.user.sub)
+    res.success({ data: { user }, msg: '操作成功' })
+  } catch (err) {
+    return next(err)
+  }
+})
+
+router.patch('/user-profile', auth, async (req, res, next) => {
+  try {
+    const user = await userService.authUpdateProfile(req.user.sub, req.body && req.body.description)
+    res.success({ data: { user }, msg: '个人简介已更新' })
+  } catch (err) {
+    return next(err)
+  }
+})
+
 router.post('/logout', auth, async (req, res, next) => {
   try {
     await userService.authLogout(req.user.sub, req.user.sid)

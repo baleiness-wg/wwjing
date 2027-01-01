@@ -1,4 +1,5 @@
 require('dotenv').config();
+const http = require('node:http')
 const port = process.env.PORT
 const host = process.env.HOST || '0.0.0.0'
 const pool = require('./db/index.js')
@@ -24,7 +25,14 @@ const app = createApp({
     }
 })
 
-const server = app.listen(port, host, function () {
+// 不用 app.listen(port, host, cb)：Express 5 会把 cb 同时注册为 error 监听，
+// 端口被占用时 cb 仍会执行并打印 "running"，看起来像启动成功又秒退。
+const server = http.createServer(app)
+server.on('error', (err) => {
+    console.error(`api server failed to start: ${err.message}`)
+    process.exitCode = 1
+})
+server.listen(port, host, function () {
     console.log(`api server running at http://${host}:${port}`)
 })
 

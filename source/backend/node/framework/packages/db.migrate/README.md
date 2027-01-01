@@ -9,7 +9,7 @@ const { migrate } = require('@wwj/db.migrate')
 await migrate({
   pool,
   directory: path.join(__dirname, 'migrations'),
-  tableName: 'auth_schema_migrations'
+  tableName: 'wj_auth_schema_migration'
 })
 ```
 

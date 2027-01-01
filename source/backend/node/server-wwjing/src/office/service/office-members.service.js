@@ -11,7 +11,7 @@ async function joinRoom(roomId, auth) {
   const identity = identityOf(auth);
   if (!identity || !roomId) return false;
   try {
-    await pool.query(`INSERT INTO office_room_members(room_id, identity_type, identity_id)
+    await pool.query(`INSERT INTO wj_office_room_member(room_id, identity_type, identity_id)
       VALUES ($1, $2, $3) ON CONFLICT (room_id, identity_type, identity_id) DO NOTHING`, [roomId, identity.type, identity.id]);
     return true;
   } catch (error) {
@@ -23,7 +23,7 @@ async function joinRoom(roomId, auth) {
 
 async function listRoomMemberKeys(roomId) {
   try {
-    const result = await pool.query("SELECT identity_type, identity_id FROM office_room_members WHERE room_id = $1", [roomId]);
+    const result = await pool.query("SELECT identity_type, identity_id FROM wj_office_room_member WHERE room_id = $1", [roomId]);
     return new Set(result.rows.map((row) => `${row.identity_type}:${row.identity_id}`));
   } catch (error) {
     console.warn("Office 房间成员查询失败", error.message);
@@ -34,13 +34,13 @@ async function listRoomMemberKeys(roomId) {
 async function migrateGuestToUser(guestId, userId) {
   if (!guestId || !userId) return;
   try {
-    await pool.query(`INSERT INTO office_room_members(room_id, identity_type, identity_id, joined_at, last_read_revision)
+    await pool.query(`INSERT INTO wj_office_room_member(room_id, identity_type, identity_id, joined_at, last_read_revision)
       SELECT room_id, 'user', $2, joined_at, last_read_revision
-      FROM office_room_members WHERE identity_type = 'guest' AND identity_id = $1
+      FROM wj_office_room_member WHERE identity_type = 'guest' AND identity_id = $1
       ON CONFLICT (room_id, identity_type, identity_id) DO UPDATE SET
-        joined_at = LEAST(office_room_members.joined_at, EXCLUDED.joined_at),
-        last_read_revision = GREATEST(office_room_members.last_read_revision, EXCLUDED.last_read_revision)`, [guestId, String(userId)]);
-    await pool.query("DELETE FROM office_room_members WHERE identity_type = 'guest' AND identity_id = $1", [guestId]);
+        joined_at = LEAST(wj_office_room_member.joined_at, EXCLUDED.joined_at),
+        last_read_revision = GREATEST(wj_office_room_member.last_read_revision, EXCLUDED.last_read_revision)`, [guestId, String(userId)]);
+    await pool.query("DELETE FROM wj_office_room_member WHERE identity_type = 'guest' AND identity_id = $1", [guestId]);
   } catch (error) {
     console.warn("Office 房间成员迁移失败", error.message);
   }

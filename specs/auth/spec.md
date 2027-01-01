@@ -1,6 +1,6 @@
 # auth 模块规格说明
 
-- 版本：202701011512
+- 版本：202701012214
 - 最后更新：2027-01-01
 - 模块名称：auth（账号认证与密码管理）
 
@@ -23,7 +23,7 @@ auth 模块为 Web、微信小程序和 Flutter 客户端提供统一的注册�
 - 接口成功和失败响应统一使用 `{ code, data, msg }` JSON 对象；业务数据必须放在 `data` 内，不能展开到响应顶层；`code` 为数字协议码，`0` 表示成功，`1` 表示失败；使用已注册业务错误码时额外返回 `errorCode`，HTTP 状态码不承载业务错误。
 - 新签发的 Access Token 不设置 JWT 过期时间；令牌仍须关联有效会话，会话按现有有效期和撤销规则失效。
 - 用户修改密码或登出后递增 `token_version`，使此前签发的 Token 失效。
-- 数据库迁移通过 Auth 专用的 `auth_schema_migrations` 记录已执行的 SQL 文件，重复执行迁移命令不会重复执行已完成文件；共享数据库的其他服务必须使用独立迁移表名。
+- 数据库迁移通过 Auth 专用的 `wj_auth_schema_migration` 记录已执行的 SQL 文件，重复执行迁移命令不会重复执行已完成文件；共享数据库的其他服务必须使用独立迁移表名。
 - 认证业务码集中定义在 `server-auth/errcode.js`。
 - `errcode.js` 同时维护业务码默认消息；响应未传入 `msg` 时自动使用对应默认消息，传入时允许覆盖默认消息。
 - 业务码按业务域拆分为项目 `errcode/*.json`，由 `framework/packages/errcode/index.js` 加载并检查名称、编号重复；公共错误码由框架内置的 `framework/packages/errcode/common.json` 提供，业务项目不重复定义 `common.json`。
@@ -51,18 +51,18 @@ auth 模块为 Web、微信小程序和 Flutter 客户端提供统一的注册�
 - 认证代码按 `src/api`、`src/service`、`src/mapper` 分层：API 负责路由和响应，Service 负责认证业务，Mapper 负责数据库访问。
 - 项目内部基础设施模块使用 Node 私有别名 `#db/*`、`#framework/*` 和 `#middleware/*`；`src/auth` 业务模块内部使用相对路径引用，避免为业务目录维护额外的 `package.json` 别名。
 - `framework` 跨目录模块之间使用 `#framework/*` 私有别名；同一目录内的紧密实现依赖使用相对路径，例如 `errcode/index.js` 引用同目录的 `./error.js`。
-- 登录为每个设备创建独立 `auth_sessions` 会话；Access Token 本身无过期时间，Refresh Token 只保存哈希并支持轮换，会话有效期默认 30 天，可通过 `REFRESH_TOKEN_TTL_MS` 配置。
+- 登录为每个设备创建独立 `wj_auth_session` 会话；Access Token 本身无过期时间，Refresh Token 只保存哈希并支持轮换，会话有效期默认 30 天，可通过 `REFRESH_TOKEN_TTL_MS` 配置。
 - 认证中间件通过 JWT 中的 `sid` 校验数据库中的有效会话。
 - `/refresh` 刷新当前设备会话，`/logout` 退出当前设备，`/logout-all` 退出全部设备；修改密码后撤销全部会话。
 - 提供 `/health` 数据库健康检查，并在进程退出时关闭 HTTP 服务和数据库连接池。
-- `wj_auth_users` 仅保存用户身份和密码，设备登录状态保存于 `auth_sessions`，不在用户表保存 Token 数组或 Token 版本字段。
+- `wj_auth_user` 仅保存用户身份和密码，设备登录状态保存于 `wj_auth_session`，不在用户表保存 Token 数组或 Token 版本字段。
 - JWT 签名无效或过期返回 `AUTH_TOKEN_INVALID`；会话查询失败返回 `DB_QUERY_ERROR`，不混淆认证错误和数据库故障。
 - Service 和 Mapper 使用 `BusinessError` 传递业务码，默认消息统一由 errcode 框架生成。
 - Auth Service 方法统一使用 `auth` 前缀，用户 Mapper 使用 `authUser` 前缀，会话 Mapper 使用 `authSession` 前缀，避免通用方法名在服务扩展后产生歧义。
 
 ## 数据模型
 
-- `users` 表包含自增主键 `id`、唯一且非空的 `username`、非空的 `password` 和自动生成的 `created_at`。
+- `wj_auth_user` 表包含自增主键 `id`、唯一且非空的 `username`、非空的 `password` 和自动生成的 `created_at`。
 - `username` 使用唯一约束，避免同一用户名重复注册。
 - 数据库连接参数从项目 `.env` 文件读取。
 - Auth 服务根地址统一通过环境变量 `AUTH_SERVICE_URL` 配置，例如 `http://127.0.0.1:3007`；其他后台服务通过该地址调用 Auth 接口，不直接依赖 Auth 数据库或内部模块。
@@ -158,6 +158,7 @@ auth 模块为 Web、微信小程序和 Flutter 客户端提供统一的注册�
 | 2026-12-26 | 202612260008 | 为错误码调用补充显式消息，提升业务代码可读性 |
 | 2026-12-26 | 202612260009 | 统一 res.success 和 res.fail 的对象参数调用形式 |
 | 2026-12-26 | 202612260011 | 注册全局错误处理中间件，统一处理 BusinessError 和未知异常 |
+| 2027-01-01 | 202701012214 | 数据库表统一使用 wj_ 前缀：用户表改为 wj_auth_user，会话表改为 wj_auth_session |
 | 2026-12-26 | 202612260012 | 明确 msgData 仅用于服务端消息渲染，禁止进入响应体 |
 | 2026-12-26 | 202612260013 | 分离错误码核心与 Express 适配层，明确 framework 目录职责 |
 | 2026-12-26 | 202612260015 | 统一未知异常通过 SYSTEM_UNKNOWN_ERROR 错误码处理 |

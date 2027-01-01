@@ -3,17 +3,26 @@ const port = Number(process.env.PORT) || 3008
 const host = process.env.HOST || '0.0.0.0'
 const pool = require('./db/index.js')
 const http = require('node:http')
-const officeRoute = require('./src/office/api/office.routes.js')
-const officeRoomRoute = require('./src/office/api/office-room.routes.js')
+const officeAuthRoute = require('./src/office/api/office-auth.routes.js')
+const officeCollabRoute = require('./src/office/api/office-collab.routes.js')
+const officeRoomsRoute = require('./src/office/api/office-rooms.routes.js')
+const bookmarkRoute = require('./src/bookmarks/api/bookmark.routes.js')
+const aiRoute = require('./src/bookmarks/api/ai.routes.js')
+const transferRoute = require('./src/transfer/api/transfer.routes.js')
 const { attachOfficeWebSocket } = require('./src/office/api/office-ws.js')
+const { scheduleCoverRefresh } = require('./src/bookmarks/service/cover-refresh.service.js')
 const { initializeRoomStorage } = require('./src/office/service/room-manager.js')
 const { createRoomRepository } = require('./src/office/mapper/room-repository.js')
 const { createApp } = require('@wwj/express-integration')
 
 const app = createApp({
     setupRoutes(expressApp) {
-        expressApp.use('/api/office', officeRoute)
-        expressApp.use('/api/office/rooms', officeRoomRoute)
+        expressApp.use('/api/office', officeAuthRoute)
+        expressApp.use('/api/office', officeCollabRoute)
+        expressApp.use('/api/office/rooms', officeRoomsRoute)
+        expressApp.use('/api/bookmarks', bookmarkRoute)
+        expressApp.use('/api/ai', aiRoute)
+        expressApp.use('/api/transfer', transferRoute)
         expressApp.get('/api/health', async (req, res, next) => {
             try {
                 await pool.query('SELECT 1')
@@ -34,6 +43,7 @@ attachOfficeWebSocket(server)
 initializeRoomStorage(createRoomRepository(pool)).then(() => {
     server.listen(port, host, function () {
         console.log(`api server running at http://${host}:${port}`)
+        scheduleCoverRefresh()
     })
 }).catch(err => {
     console.error('房间数据库加载失败，服务未启动', err)

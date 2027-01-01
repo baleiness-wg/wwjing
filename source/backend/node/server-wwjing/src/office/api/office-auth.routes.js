@@ -1,6 +1,5 @@
 const express = require("express");
 const officeAuth = require("../middleware/office-auth");
-const officeService = require("../service/office.service");
 const limitWrites = require("../middleware/write-limit");
 const { createGuest, verifyGuest, verifySession, createSession, logoutSession, digest, newSecret } = require("../service/guest-service");
 const { createAuthMiddleware } = require("@wwj/middleware-auth");
@@ -11,6 +10,8 @@ const { migrateGuestIdentity, withRoomOperation } = require("../service/room-man
 const officeMembers = require("../service/office-members.service");
 const usersModel = require("../mapper/user.mapper");
 
+// Office 身份路由，挂载在 /api/office 下：游客创建、统一账号登录、当前身份查询、退出、游客迁移。
+// 鉴权分界：POST /guest 与 POST /session 在还没有 Office 身份时也要能访问，所以必须放在 officeAuth 之前。
 const router = express.Router();
 router.post("/guest", limitWrites, async (req, res) => {
   res.set("Cache-Control", "no-store");
@@ -40,8 +41,6 @@ router.post("/session", limitWrites, mainAuth, async (req, res) => {
   res.json({ user: { id: user.id, username: user.username }, token });
 });
 router.use(...officeAuth);
-router.get("/image/:id", officeService.image);
-router.post("/image", limitWrites, ...officeService.uploadImage);
 router.get("/guest", (req, res) => { res.set("Cache-Control", "no-store"); res.json(req.auth.userId ? { id: req.auth.identityId, username: req.auth.username, type: "user" } : { id: req.auth.guestId, type: "guest" }); });
 router.post("/logout", limitWrites, async (req, res) => {
   if (!req.auth.sessionHash) return res.fail({ errorCode: "OFFICE_IDENTITY_INVALID", msg: "当前未登录" });
@@ -49,9 +48,5 @@ router.post("/logout", limitWrites, async (req, res) => {
   res.set("Cache-Control", "no-store");
   res.json(guest);
 });
-router.get("/snapshot", officeService.snapshot);
-router.post("/cell", limitWrites, officeService.updateCell);
-router.post("/chat", limitWrites, officeService.sendChat);
-router.post("/lock", limitWrites, officeService.updateLock);
 
 module.exports = router;

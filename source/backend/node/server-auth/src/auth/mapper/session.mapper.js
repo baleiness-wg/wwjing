@@ -11,7 +11,7 @@ async function authSessionCreate({
   expiresAt
 }) {
   return pool.query(
-    `INSERT INTO auth_sessions
+    `INSERT INTO wj_auth_session
       (id, user_id, refresh_token_hash, device_name, user_agent, ip_address, expires_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7)`,
     [id, userId, refreshTokenHash, deviceName, userAgent, ipAddress, expiresAt]
@@ -21,7 +21,7 @@ async function authSessionCreate({
 async function authSessionFindActiveById(id) {
   const result = await pool.query(
     `SELECT *
-     FROM auth_sessions
+     FROM wj_auth_session
      WHERE id = $1
        AND revoked_at IS NULL
        AND expires_at > CURRENT_TIMESTAMP`,
@@ -34,8 +34,8 @@ async function authSessionFindActiveById(id) {
 async function authSessionFindActiveByRefreshTokenHash(refreshTokenHash) {
   const result = await pool.query(
     `SELECT s.*, u.username
-     FROM auth_sessions s
-     JOIN wj_auth_users u ON u.id = s.user_id
+     FROM wj_auth_session s
+     JOIN wj_auth_user u ON u.id = s.user_id
      WHERE s.refresh_token_hash = $1
        AND s.revoked_at IS NULL
        AND s.expires_at > CURRENT_TIMESTAMP`,
@@ -52,7 +52,7 @@ async function authSessionRotate(oldSessionId, session) {
     await client.query('BEGIN')
 
     const revoked = await client.query(
-      `UPDATE auth_sessions
+      `UPDATE wj_auth_session
        SET revoked_at = CURRENT_TIMESTAMP,
            last_used_at = CURRENT_TIMESTAMP
        WHERE id = $1
@@ -69,7 +69,7 @@ async function authSessionRotate(oldSessionId, session) {
     }
 
     await client.query(
-      `INSERT INTO auth_sessions
+      `INSERT INTO wj_auth_session
         (id, user_id, refresh_token_hash, device_name, user_agent, ip_address, expires_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
@@ -94,7 +94,7 @@ async function authSessionRotate(oldSessionId, session) {
 
 async function authSessionRevokeById(id, userId) {
   return pool.query(
-    `UPDATE auth_sessions
+    `UPDATE wj_auth_session
      SET revoked_at = CURRENT_TIMESTAMP,
          last_used_at = CURRENT_TIMESTAMP
      WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`,
@@ -104,7 +104,7 @@ async function authSessionRevokeById(id, userId) {
 
 async function authSessionRevokeAllByUserId(userId) {
   return pool.query(
-    `UPDATE auth_sessions
+    `UPDATE wj_auth_session
      SET revoked_at = CURRENT_TIMESTAMP,
          last_used_at = CURRENT_TIMESTAMP
      WHERE user_id = $1 AND revoked_at IS NULL`,
