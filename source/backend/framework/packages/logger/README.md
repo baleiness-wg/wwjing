@@ -38,6 +38,8 @@ req.log.info({ userId }, '操作成功')
     userId: 1
 ```
 
+日志里的 `time` 为带本地时区偏移的 ISO 时间（如 `2027-01-02T03:55:12.345+08:00`），pretty 输出的时间同样按进程时区显示；两个服务的 Dockerfile 和 compose 已设置 `TZ=Asia/Shanghai`。
+
 `pino-pretty` 在 `dependencies` 中，生产镜像也会安装；只是 `LOG_PRETTY` 默认关闭，终端输出保持 JSON 方便容器采集。
 
 ## 自定义实例

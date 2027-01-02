@@ -78,6 +78,21 @@ function createDeferredStream(promise) {
   return stream
 }
 
+// 输出带本地时区偏移的 ISO 时间（如 2027-01-02T03:55:12.345+08:00），
+// 避免 pino 默认 UTC Z 时间与本地时间看起来差 8 小时。
+function localIsoTimestamp() {
+  const now = new Date()
+  const offsetMinutes = -now.getTimezoneOffset()
+  const sign = offsetMinutes >= 0 ? '+' : '-'
+  const abs = Math.abs(offsetMinutes)
+  const local = new Date(now.getTime() + offsetMinutes * 60000)
+  const pad = (value, length = 2) => String(value).padStart(length, '0')
+  const text = `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}` +
+    `T${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}:${pad(local.getUTCSeconds())}` +
+    `.${pad(local.getUTCMilliseconds(), 3)}${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
+  return `,"time":"${text}"`
+}
+
 function resolvePretty(pretty) {
   if (pretty !== undefined) {
     return Boolean(pretty)
@@ -163,7 +178,7 @@ function createLogger({
     {
       base,
       level,
-      timestamp: pino.stdTimeFunctions.isoTime,
+      timestamp: localIsoTimestamp,
       redact: { paths: REDACT_PATHS, censor: '[REDACTED]' },
       formatters: {
         level(label) {

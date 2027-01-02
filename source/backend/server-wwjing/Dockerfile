@@ -20,9 +20,12 @@ COPY server-wwjing ./server-wwjing
 
 WORKDIR /app/server-wwjing
 ENV NODE_ENV=production \
-    PORT=3008
+    PORT=3008 \
+    TZ=Asia/Shanghai
 
 EXPOSE 3008
-RUN mkdir -p /app/logs && chown node:node /app/logs
+RUN apk add --no-cache tzdata \
+    && mkdir -p /app/logs \
+    && chown node:node /app/logs
 USER node
 CMD ["node", "main.js"]

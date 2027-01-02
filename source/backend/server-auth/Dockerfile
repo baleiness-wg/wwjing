@@ -20,9 +20,12 @@ COPY server-auth ./server-auth
 
 WORKDIR /app/server-auth
 ENV NODE_ENV=production \
-    PORT=3007
+    PORT=3007 \
+    TZ=Asia/Shanghai
 
 EXPOSE 3007
-RUN mkdir -p /app/logs && chown node:node /app/logs
+RUN apk add --no-cache tzdata \
+    && mkdir -p /app/logs \
+    && chown node:node /app/logs
 USER node
 CMD ["node", "main.js"]

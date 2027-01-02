@@ -11,6 +11,7 @@ services:
     environment:
       HOST: 0.0.0.0
       PORT: 3007
+      TZ: Asia/Shanghai
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_DIR: /app/logs
     command: sh -c "npm run migrate && npm run dev"
